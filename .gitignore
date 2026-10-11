@@ -1,0 +1,28 @@
+# Private local credentials
+/config/*.env
+
+# Python and test caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.cache/
+
+# Downloaded datasets, dependencies, models, and generated experiment outputs
+/train/
+/dev/
+/external/
+/training_deps/
+/local_eval_deps/
+/parakeet-ultra/
+/moonshine-streaming-med/
+/trained_models/
+/finetuning_data/
+/full_finetuning_data/
+/finetuning_runs/
+/local_parakeet_dev/
+/quick_dev_results/
+/artifacts/*
+!/artifacts/README.md
+/submissions/**/base_model/
+/submissions/**/checkpoint/
+*.zip
