@@ -4,6 +4,9 @@ This workspace prepares SAPC2 data, trains and evaluates ASR models on Modal,
 and builds self-contained competition submissions. Parakeet Ultra is used for
 Track 1 GPU inference; Moonshine Streaming Medium is used for Track 2 CPU
 streaming. Streaming Parakeet and Qwen3-ASR are additional experiment paths.
+The [Cohere Transcribe workflow](docs/guides/COHERE_TRANSCRIBE_FULL.md) adds
+Modal-only zero-shot evaluation, full-weight training with mixed-duration
+batches, and verified Track 1 submission ZIPs.
 The [GLM-ASR-Nano Dev guide](docs/guides/GLM_ASR_NANO_DEV.md) reports a
 zero-shot, whole-recording result of **23.89% WER and 17.62% CER** on the
 official full Dev set, with the model and results kept on Modal.

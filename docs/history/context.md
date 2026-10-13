@@ -388,3 +388,163 @@ rclone size "box:SpeechAccessibility_Research_Release"
 Then change the script so that **each large tar/file gets copied and committed independently**.
 
 I would **not restart the original 565 GB one-shot job as-is**. The copy is resumable, but because your design waits until the entire directory finishes before `volume.commit()`, you'll likely hit the same storage-pressure problem again. :chatgpt-content-reference{index="4"}
+
+
+## October 11, 2026: user-requested pause
+
+Training, packaging, downloads and verification were paused. See [the current pause handoff](../maintenance/PAUSED_TRAINING_20261011.md) before resuming; it supersedes older run IDs and instructions. Do not restart jobs until the user asks.
+
+## October 12, 2026: resumed at user request
+
+The user requested continuation and ready submission ZIPs, then a complete check.
+Moonshine resumed from update 10800 in app `ap-wCyWGccnay8Mwmjk5RJBvx`;
+Parakeet resumed the existing FP32 SOAP state from update 1600 in
+`ap-bWxaT0BwirUCg6WhQNLa2Y`. Both have active L40S workers; do not restart them
+again while active. CPU best-WER retention also resumed.
+
+Downloads revealed incomplete sparse files and a malformed Track 1 destination.
+The new ordered, bounded-prefetch downloader publishes a file only after its
+known SHA-256 passes. `finish_submission_readiness.py` completes the frozen
+seven-candidate Moonshine snapshot, exact competition CPU checks, Track 1 full
+package, and named upload aliases. Failed partial files are not submission-ready.
+The actual Track 1 Model class passed a real-WAV L4 CUDA/BF16 smoke test;
+evidence is `artifacts/parakeet_full_followup/submission_class_smoke.json`.
+Five Parakeet tests and six Moonshine tests passed in the overall recheck.
+Current status and package verification are recorded under `artifacts/`.
+
+## October 12, 2026: Moonshine training ended
+
+The user explicitly ended Moonshine after its metrics stopped improving.
+Training app `ap-wCyWGccnay8Mwmjk5RJBvx` and WER-retention watcher
+`ap-VzUpq3WPwFDrvpUe1Eepzn` are stopped with zero tasks; shutdown evidence is
+`artifacts/moonshine_refinement/apps_after_stop_20261012.json`.
+**Do not resume Moonshine.** Parakeet `ap-bWxaT0BwirUCg6WhQNLa2Y` remains active.
+
+All seven October 11 evening ZIPs are locally saved and SHA/CRC verified.
+Simple upload aliases are `artifacts/submission_ready/track2/best_wer_submission.zip`
+(step 6000) and `best_cer_submission.zip` (step 7500). Each contains full weights,
+Model class, setup script, and tokenizer/configuration files. Ranking uses quick
+Dev500 metrics, not full-Dev CPU streaming scores.
+
+Final later checkpoints are saved in the `20261012_final` snapshot.
+See `final_packaging_20261012.log` and `final_verification_20261012.log` under
+`artifacts/moonshine_refinement/`. All three snapshots are completely saved:
+20 ZIP entries representing 13 unique checkpoint archives, checksum-verified
+in `submissions/local_inventory.json` and indexed by `submissions/README.md`.
+The final six candidates (6000, 6500, 7000, 7500, 10500, 12500) passed exact
+competition-image CPU inference and official one-record scoring; evidence is
+`submissions/20261012_final/competition_verification.json`.
+Simple best-WER/CER aliases are ready in `artifacts/submission_ready/track2/`.
+Exact local CPU scoring needed `torchmetrics==1.8.2` in fi-bench and
+sequential `utt000001` smoke-reference IDs matching the official scorer;
+all corrected one-record scoring checks passed. This does not establish a fix
+for the hosted blank-score issue, whose scoring output remains unavailable.
+
+## October 12, 2026: Parakeet best snapshots downloaded; CPU packaging
+
+Parakeet remains in `ap-bWxaT0BwirUCg6WhQNLa2Y` on L40S. Latest checked
+durable update was 7784, epoch 2. Evaluation 7750 improved to WER 14.4921%
+and CER 9.7755% on the fixed quick-scored Dev500 sample; train-probe NLL
+0.452837 and held-out NLL 0.382977 continue decreasing. Both best upload
+names now select the same step-7750 full checkpoint. Full-Dev evaluation of
+these new weights is not done. The eight-epoch remaining ETA was 67.92 hours.
+
+Complete, checksum/CRC-verified ZIP snapshots are locally saved under
+`artifacts/parakeet_refinement/submissions/`:
+
+- `20261012_best_so_far/`: step 6281, earlier best WER.
+- `20261012_best_cer_cpu/`: step 6750, earlier best CER.
+- `20261012_latest_best/`: step 7750, best on both metrics at this snapshot.
+
+Ready upload files are `artifacts/submission_ready/track1/parakeet_best_wer_submission.zip`
+and `parakeet_best_cer_submission.zip`. Both are hard links to the same verified
+step-7750 ZIP. Older step-named archives remain saved. Each ZIP contains full
+FP32 weights plus Model/setup/tokenizer/config files; inference uses FP32 master
+weights with BF16 autocast, matching the training Dev decoder. Verification is
+in `artifacts/submission_ready/track1/parakeet_verification.json`.
+
+The user requested CPU-only download/packaging. Both earlier L4 packaging apps
+were stopped, and `modal_package_parakeet_refinement.py` now allocates CPU only.
+Do not add GPU checks to ordinary packaging. The earlier WER snapshot passed
+two real-WAV wrapper/native parity checks before this change; later CPU exports
+verify safetensors metadata and complete file/member/archive integrity.
+
+A 15-second live sample measured 71.87% mean L40S utilization, frequent 100%
+samples, and 35.42 GiB occupied memory. Raw observations are in
+`artifacts/parakeet_refinement/gpu_utilization_measured_20261012.json`;
+the detailed progress report is `docs/maintenance/PARAKEET_PROGRESS_20261012.md`.
+No precision, batching, or optimizer change was applied to the active training
+run. TF32 benchmarking was deferred to honor the user's packaging focus.
+The user manually canceled the separate H100 job; do not resume it.
+
+## October 13, 2026: fine-tuning still helps; step 9500 saved locally
+
+The user requested a quality check and stopping if training no longer helps.
+The complete evaluation history showed new best Dev500 scores at both 9000
+and 9500, with decreasing Train-probe and held-out NLL throughout 7750–9500.
+Decision: continue the existing L40S run; no restart or training configuration
+change. The checked event was step 9590, epoch 2, ETA about 64.8 hours for the
+eight-epoch budget. Step 9500 WER is 14.3955%, CER 9.5282%, train-probe NLL
+0.435187, held-out NLL 0.369316. These remain quick Dev500 metrics, not full-Dev.
+
+The new snapshot was CPU-packaged and downloaded to
+`artifacts/parakeet_refinement/submissions/20261013_best_snapshot/`.
+A temporary DNS failure interrupted the initial download; standalone retry
+succeeded, with SHA-256/layout/CRC verified. Both ready upload aliases in
+`artifacts/submission_ready/track1/` now point to the same step-9500 full-weight
+ZIP. All older step-named archives remain saved. No extra GPU was launched.
+
+Evidence: `artifacts/parakeet_refinement/evaluation_history_20261013.json`,
+`docs/maintenance/PARAKEET_PROGRESS_20261013.md`, and the ready-directory
+`parakeet_verification.json`. The status helper now returns the compact complete
+evaluation history for each run as well as the latest three detailed evaluations.
+
+## October 13, 2026: all submission paths indexed; audited Parakeet resume
+
+The user requested current local ZIPs, a Markdown file listing all Moonshine
+and Parakeet submission paths, a cosine/control audit, and resuming the stopped
+run if reliable and still improving. Best WER step 12000 and best CER step
+11250 were CPU-packaged, fully downloaded, hash/CRC verified, and published
+under the existing ready Track 1 names. Their Dev500 scores are WER 14.0894%
+(12000) and CER 9.4465% (11250). Older checkpoints remain saved.
+`SUBMISSIONS.md` indexes 34 local archive paths, 23 unique physical archives,
+and separately lists eight incomplete downloads. Verification data are in
+`artifacts/submission_inventory_20261013.json`.
+
+The prior training app had zero tasks and was closed. The provider stop reason
+was not recovered; the code had an unbounded full-Train loss pass before the
+epoch checkpoint/time-budget check. Durable trainer state was step 12500,
+not the last event step 12565. CPU audit confirmed all model and optimizer
+state finite and 100 actual LRs exactly matching warmup/cosine plus saved
+multiplier 0.5. Peak configured LR 5e-6, warmup 100, cosine floor 5%, plateau
+multiplier reductions, clipping 1, record-weighted accumulation, SOAP/AdamW,
+and both checkpoint generations were verified. Dev early stopping and model
+EMA are intentionally absent. See `docs/maintenance/PARAKEET_RESUME_AUDIT_20261013.md`.
+
+Reliability changes: save the complete trainer before epoch-boundary full-Train
+evaluation; commit resumable loss-pass weighted sums/counts and sampler hash
+every 100 batches; enforce evaluation time slicing with cleanup reserve;
+handle the final epoch's pending evaluation; skip unnecessary DP backward
+calculations during no-gradient loss scoring; allow one train container per app.
+Twelve targeted correctness tests passed. Training objective/precision/optimizer
+settings are unchanged. Resume replayed from 12500 in new detached L40S app
+`ap-YlSK0FZnaLTTmsq6ccTSwo`, call `fc-01M4T46KYY4HJQRP41YA05PYDP`.
+Actual logs confirmed ready at 12500 and finite update 12510. Native TDT
+gradient relative error 4.6689e-6 passed. Evidence is
+`artifacts/parakeet_refinement/resume_verification_20261013.json`.
+Do not start another training worker while this app is active. Moonshine and
+the separate manually canceled H100 workflow remain stopped. All ordinary
+submission packaging must use CPU only.
+# Parakeet evaluation cost correction — 2026-10-13
+
+The intermediate full-Train loss scan covered 325,307 recordings / 25,122
+microbatches and had reached 231,081 records. It paused all learning while
+occupying the GPU. Changed exhaustive evaluation to final epoch only; routine
+Train512/heldout200 loss and Dev500 WER/CER still run every 250 updates and
+epoch end. Policy provenance is separate from immutable learning config.
+CPU audit confirmed finite durable trainer at step12565/epoch2/offset0.
+Stopped app ap-YlSK0FZnaLTTmsq6ccTSwo; resumed one L40S in
+ap-u3gvc80YISjRfwIT3jJjgD, call fc-01M4TJEDX4GCSRF37A7N9J2NEN.
+Actual update12570 observed, 5.756 seconds, loss0.309664, preserved cosine LR.
+13 targeted CPU tests passed. Local submission ZIPs remain ready in SUBMISSIONS.md.
+

@@ -14,6 +14,7 @@ earlier guides describe the state and measurements at their original date.
 
 ## Data and training
 
+- [Cohere Transcribe full training, duration mixture and Track 1 ZIPs](guides/COHERE_TRANSCRIBE_FULL.md)
 - [SAPC2 reading guide and competition interfaces](guides/SAPC2_READING_GUIDE.md)
 - [Modal data inventory and training workflow](guides/MODAL_DATA_AND_TRAINING_PLAN.md)
 - [Parakeet LoRA training](guides/FINETUNING.md)

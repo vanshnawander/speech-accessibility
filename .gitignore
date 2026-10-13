@@ -11,6 +11,9 @@ __pycache__/
 /train/
 /dev/
 /external/
+!/external/
+/external/*
+!/external/soap_optimizer/
 /training_deps/
 /local_eval_deps/
 /parakeet-ultra/
@@ -26,3 +29,4 @@ __pycache__/
 /submissions/**/base_model/
 /submissions/**/checkpoint/
 *.zip
+cohere-transcribe/
