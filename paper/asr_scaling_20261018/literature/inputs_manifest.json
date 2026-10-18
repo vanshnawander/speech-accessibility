@@ -1,0 +1,34 @@
+{
+  "/home/vanshnawander/Documents/autonomus-agent/README.md": {
+    "sha256": "d6c2376151755ec04d3145bc12ce712d8a5e78facf4baf36a2fd6e7155cc4e1c",
+    "bytes": 9347
+  },
+  "/home/vanshnawander/Documents/autonomus-agent/orchestrator/prompts.py": {
+    "sha256": "6e210b9952e61d8ce56f948ec62c246c0c523cf9d09a30b316aab43bf3cb233e",
+    "bytes": 27510
+  },
+  "/home/vanshnawander/Documents/autonomus-agent/orchestrator/roles.py": {
+    "sha256": "71bb5d413832cd9580c514ac26dbff27b5ed5e6f9bbed693860caf72b0fd7a23",
+    "bytes": 5119
+  },
+  "/home/vanshnawander/Documents/autonomus-agent/orchestrator/searxng.py": {
+    "sha256": "5c224853996075e08b30930ea729f95ce32fbafd1d17f91dc721606953bd32ca",
+    "bytes": 3751
+  },
+  "/home/vanshnawander/Documents/autonomus-agent/runs/asr-survey-20261011/RUN_SUMMARY.md": {
+    "sha256": "9a3911a6e9cb335ee910f1ab1172e65e3d69a1d61daec99d64d16cc876f58cac",
+    "bytes": 2567
+  },
+  "/home/vanshnawander/Documents/autonomus-agent/runs/asr-survey-20261011/outputs/literature/sources.jsonl": {
+    "sha256": "d6f9cba84b107fb34111eaf92ffa5676269435c2d88efed0f15c48791abff65f",
+    "bytes": 319204
+  },
+  "/home/vanshnawander/Documents/autonomus-agent/runs/asr-survey-20261011/outputs/literature/survey.md": {
+    "sha256": "8e245b161270e3d79a7825a2484031351f138c07bbc8b8139d3a22a0ac0d789e",
+    "bytes": 27943
+  },
+  "/home/vanshnawander/Documents/autonomus-agent/runs/asr-survey-20261011/outputs/literature/search_log.jsonl": {
+    "sha256": "6c95e0e1486182a77af856398cc59ff74766b6ee235522abdde20619a764e8fd",
+    "bytes": 1691123
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "n_utts": 47929,
+  "wer": 0.23890693485736847,
+  "cer": 0.17618294060230255,
+  "model": "zai-org/GLM-ASR-Nano-2512",
+  "records": 47929,
+  "audio_hours": 106.61667536458333,
+  "scoring": "competition normalization + SCTK + clipped minimum of two references",
+  "config": {
+    "model": "zai-org/GLM-ASR-Nano-2512",
+    "revision": {
+      "model": "zai-org/GLM-ASR-Nano-2512",
+      "revision": "61ba4e0b3309b6656edea3e93e419f7bd5c61957",
+      "weights_sha256": "b8af83ccf6b34dfc7921cedcc46d4a6dc6aaffa661b8f71b44e3a2ff60a90a91"
+    },
+    "manifest_sha256": "c61a993372b6195099c56fab7d9c5ffc4f72dd23caeb266740b51eb081fa4b96",
+    "records": 47929,
+    "segments": 47929,
+    "one_shot_per_recording": true,
+    "batch_size": 64,
+    "max_padded_audio_seconds": 800,
+    "max_new_tokens": 1536,
+    "adaptive_batch_cap": "max(128, ceil(longest_audio_seconds * 12)); retry unfinished clips alone",
+    "individual_retry_cap": "max(500, ceil(audio_seconds * 12)), capped at 1536",
+    "dtype": "bfloat16",
+    "gpu": "NVIDIA A10",
+    "transformers": "5.16.1",
+    "worker_sha256": "330d253a3f0dceeec29c6b6f3cae892496667faa0765f83838e0fcd9b66dea81",
+    "batch_history": [
+      {
+        "batch_size": 8,
+        "max_padded_audio_seconds": 120,
+        "gpu": "NVIDIA L40S",
+        "worker_sha256": "5c54188463e761765689f324f908742be5e8eb0d3aaaa0e318d7cfce184578dd",
+        "completed_at_start": 0
+      },
+      {
+        "batch_size": 64,
+        "max_padded_audio_seconds": 800,
+        "gpu": "NVIDIA A10",
+        "worker_sha256": "585eff5c7f19d0ac02343b256ff70fe83fb7512f0e8d21bdc8af28042f38fc6b",
+        "completed_at_start": 3520
+      },
+      {
+        "batch_size": 64,
+        "max_padded_audio_seconds": 800,
+        "gpu": "NVIDIA A10",
+        "worker_sha256": "63b8573c80c09f5942af055ecd8d87322de225720cbf7675814643a4751ef4bf",
+        "completed_at_start": 4672
+      },
+      {
+        "batch_size": 64,
+        "max_padded_audio_seconds": 800,
+        "gpu": "NVIDIA A10",
+        "worker_sha256": "330d253a3f0dceeec29c6b6f3cae892496667faa0765f83838e0fcd9b66dea81",
+        "completed_at_start": 42597
+      }
+    ]
+  },
+  "completed_utc": "2026-10-06T16:30:47.632660+00:00"
+}

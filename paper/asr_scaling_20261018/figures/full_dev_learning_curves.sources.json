@@ -1,0 +1,18 @@
+{
+  "source": "evidence/experiment_ledger.json",
+  "experiment_ids": [
+    "cohere_base_matched",
+    "cohere_lora_epoch1",
+    "cohere_lora_epoch2",
+    "cohere_lora_epoch3",
+    "cohere_lora_epoch4",
+    "cohere_lora_epoch5",
+    "tiny_gpu_epoch0",
+    "tiny_gpu_epoch1",
+    "tiny_gpu_epoch2",
+    "tiny_gpu_epoch3",
+    "tiny_gpu_epoch4",
+    "tiny_gpu_epoch5"
+  ],
+  "scope": "Single-seed within-family GPU full-Dev trajectories; separate evaluation protocols; circles mark selected epochs; Cohere curve uses unmerged adapters."
+}

@@ -7,6 +7,16 @@ streaming. Streaming Parakeet and Qwen3-ASR are additional experiment paths.
 The [Cohere Transcribe workflow](docs/guides/COHERE_TRANSCRIBE_FULL.md) adds
 Modal-only zero-shot evaluation, full-weight training with mixed-duration
 batches, and verified Track 1 submission ZIPs.
+The [entire-Train Cohere LoRA run](docs/guides/COHERE_LORA_FIVE_EPOCHS.md) trains
+all 336,075 recordings for five epochs on L40S, evaluates Dev1000 every 1,000
+updates and all official Dev after each epoch, then verifies merged submission ZIPs.
+The [local Cohere evaluation](docs/guides/LOCAL_COHERE_DEV.md) uses the downloaded
+checkpoint and official Dev data. The base model scored **18.58% WER and 12.65% CER**
+on all 47,929 Dev recordings, and **15.75% WER and 10.71% CER** on the separate
+short/long Dev-500 sample.
+The [downloaded Parakeet refinement checkpoints](docs/guides/LOCAL_PARAKEET_REFINEMENT_DEV.md)
+were also evaluated locally on all 47,929 official Dev recordings. Step 22,000
+scored **13.12% WER and 8.99% CER**, improving both metrics over step 20,750.
 The [GLM-ASR-Nano Dev guide](docs/guides/GLM_ASR_NANO_DEV.md) reports a
 zero-shot, whole-recording result of **23.89% WER and 17.62% CER** on the
 official full Dev set, with the model and results kept on Modal.
@@ -16,6 +26,11 @@ scores and upload choices, read [the submission results](artifacts/moonshine_str
 Step 6500 scored **17.88% WER and 12.49% CER** on all 47,929 Dev recordings using
 Modal GPU predictions and official local SCTK scoring. Its packaged CPU streaming
 interface was tested separately on the 123-record streaming subset.
+
+The [compact Conformer-CTC experiment](docs/guides/COMPACT_CTC_DISTILLATION.md)
+adds causal CPU streaming students with cached state and the selected fine-tuned
+Cohere model as a sequence-distillation teacher. Its initial comparison uses a
+four-GPU-hour ceiling; model accuracy and paced latency are evaluated after fitting.
 
 ## Find the code
 

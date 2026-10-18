@@ -1,0 +1,84 @@
+{
+  "session_id": "asr-cpu-literature-20261018",
+  "goal": "Extend prior ASR literature review and run critic then independent reviewer; no GPU/training; bounded 4 minutes per stage.",
+  "constraints": [
+    "Only CPU read-only research and local artifact writing.",
+    "All discovery uses bundled local SearXNG, with primary-source validation and ledger.",
+    "No secrets, remote server access, publishing, training, or installation.",
+    "Do not claim novelty, statistical superiority, or sub100ms stable TTFT from unrun experiments."
+  ],
+  "pipeline": [
+    "literature-survey",
+    "critic",
+    "reviewer"
+  ],
+  "approval_mode": "autonomous",
+  "workspace": "/home/vanshnawander/Documents/speech-accessibility/paper/asr_scaling_20261018/literature/framework_runs/bounded_literature",
+  "project_brief_path": "/home/vanshnawander/Documents/speech-accessibility/paper/asr_scaling_20261018/literature/framework_runs/bounded_literature/PROJECT_BRIEF.md",
+  "project_brief_sha256": "11aee93a4917d4bd27ddf3bb81d2b669d74f347518a22d68158f0347139afae9",
+  "orchestrator_model": "z-ai/glm-5.3-flash",
+  "devin_model": "swe-2-high",
+  "agents": {
+    "literature": {
+      "role": "literature-survey",
+      "command": null,
+      "cwd": "/home/vanshnawander/Documents/speech-accessibility/paper/asr_scaling_20261018/literature/framework_runs/bounded_literature",
+      "extra_prompt": null,
+      "kind": "pipeline",
+      "model": null
+    },
+    "critic": {
+      "role": "critic",
+      "command": null,
+      "cwd": "/home/vanshnawander/Documents/speech-accessibility/paper/asr_scaling_20261018/literature/framework_runs/bounded_literature",
+      "extra_prompt": null,
+      "kind": "pipeline",
+      "model": null
+    },
+    "reviewer": {
+      "role": "reviewer",
+      "command": null,
+      "cwd": "/home/vanshnawander/Documents/speech-accessibility/paper/asr_scaling_20261018/literature/framework_runs/bounded_literature",
+      "extra_prompt": null,
+      "kind": "pipeline",
+      "model": null
+    }
+  },
+  "stage_index": 0,
+  "active_agent": "literature",
+  "done": false,
+  "agents_runtime": {
+    "literature": {
+      "status": "error",
+      "devin_session_id": null,
+      "attempt_count": 1,
+      "retry_count": 0,
+      "started_at": 1792339523.518101,
+      "finished_at": 1792339529.859022,
+      "kind": "pipeline",
+      "model": null
+    },
+    "critic": {
+      "status": "idle",
+      "devin_session_id": null,
+      "attempt_count": 0,
+      "retry_count": 0,
+      "started_at": null,
+      "finished_at": null,
+      "kind": "pipeline",
+      "model": null
+    },
+    "reviewer": {
+      "status": "idle",
+      "devin_session_id": null,
+      "attempt_count": 0,
+      "retry_count": 0,
+      "started_at": null,
+      "finished_at": null,
+      "kind": "pipeline",
+      "model": null
+    }
+  },
+  "created_at": 1792339523.4949455,
+  "updated_at": 1792339529.8590274
+}

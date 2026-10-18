@@ -1,0 +1,25 @@
+\section{Results: Accuracy, Compression, and Fitting}
+\label{sec:results}
+\input{evidence/model_results}
+
+\paragraph{Large-model adaptation.}
+The matched full-Dev Cohere baseline is 18.8566\% WER/12.8404\% CER. Unmerged epoch-three adapters score 8.4033\%/5.5940\%, with subsequent epochs slightly worse. The selected merged epoch-three model scores 8.4131\%/5.6031\%; we report the actual deployed teacher's result rather than substituting the slightly better unmerged figure. An earlier local baseline of 18.5821\% WER used another recorded inference setting and is not the matched comparator. Parakeet refinement at step 22,000 scores 13.1171\%/8.9874\%, including 350 empty outputs. Moonshine Streaming Medium step 6,500 scores 17.8823\%/12.4883\% on full Dev under its recorded final-window protocol. These results establish successful adaptation within their protocols, not an effect attributable to parameter count alone.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/full_dev_learning_curves.pdf}
+\caption{Within-family full-Dev GPU learning curves, each evaluated on all 47,929 recordings. Epoch zero is the pretrained baseline; open circles identify selected epochs. Cohere uses unmerged adapters in this plot, and the selected merged model is scored separately in the text. Each family is a single training trajectory, with development-based selection and no seed uncertainty estimate. The plot does not compare parameter count under matched training.}
+\label{fig:learning}
+\end{figure}
+
+\paragraph{A deployable intermediate-size baseline.}
+Moonshine Tiny improves from 39.5012\% WER/27.0259\% CER before adaptation to 20.0050\%/13.9535\% after five supervised epochs in GPU evaluation. The exact FP32 ONNX CPU submission scores 20.1048\%/14.0539\% on all 47,929 recordings, with zero empty outputs. The four-worker CPU workflow's measured setup, full accuracy, and legacy paced pass took 11,287.20 seconds, within its 15,000-second bound. We separately reran latency with the current reference sender/scorer; the official latency in Table~\ref{tab:latency} supersedes the earlier custom-probe values. The full-run deadline observation and later reference-code latency audit are distinct executions.
+
+\paragraph{Aggressive compression did not preserve sufficient accuracy.}
+The adapted 26M CTC model achieves 27.3560\% WER/16.3090\% CER on disjoint CPU Dev1000 with selected INT8 and 80\,ms attention lookahead. The final 1M fitting branch's selected CPU package scores 67.7406\%/36.4548\%; the 5M step-97,500 package scores 53.3127\%/34.7135\%. The one-layer 2M branch remains close to failed recognition and was stopped. A 2.32M scratch Conformer pilot also failed (99.85\% WER on Dev100). It is not evidence that every model of those sizes must fail: architectures, initialization, training trajectories, vocabulary size, and filtering all differ. It does show that more epochs and small forward passes alone did not meet the project's joint below-20\% accuracy goal.
+
+\paragraph{Fitting a subset is not fitting the corpus.}
+A separate diagnostic starts the 5M model from step 59,000 and repeatedly trains on 128 Train recordings, with 32 disjoint Train controls. The original joint objective with augmentation/dropout reaches 4.97\% WER/2.48\% CER after 400 updates. Removing augmentation/dropout reaches 1.44\%/0.69\% after 100 updates; human-only CTC reaches 1.44\%/0.38\%. However, unseen-control WER remains 38.24\% for the clean joint arm. At the matched 100-update point the original arm has 37.25\% control WER, so this diagnostic does not show improved generalization from removing regularization. It demonstrates memorization capacity on a tiny repeated subset. Whole-corpus fitting probes remain poor; we do not describe the compact runs as having overfit the complete training corpus.
+
+\paragraph{Quantization is selected, not presumed.}
+FP32/INT8 selection permits at most 0.5 WER and 0.3 CER percentage-point degradation on Dev500, then chooses the fastest eligible measured chunk p95. For the 5M checkpoint, FP32 and INT8 score 54.01\%/35.41\% and 53.88\%/35.48\%, respectively, on this selection set. Full-selection p95 is 4.43\,ms FP32 versus 4.45\,ms INT8: the negligible measured difference favors retaining FP32, not a general speed claim. Tiny's naive INT8 pilot regresses sharply (81.01\% versus 30.16\% quick WER on Dev100). The 26M model instead selects INT8. Quantization therefore requires model-specific accuracy and latency checks.

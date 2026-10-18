@@ -1,0 +1,1189 @@
+{
+  "created_utc": "2026-10-18T16:09:40.978971+00:00",
+  "scope": "Read-onlyrepository/artifactauditasof2026-10-18;nouploads,noGPUjobslaunched. Userstoppedremaining5Mtrainingduringpaperpreparation.",
+  "metrics_are_dev_not_test": true,
+  "all_rates_fractions_unless_percent_suffix": true,
+  "experiments": [
+    {
+      "id": "cohere_base_matched",
+      "model": "Cohere Transcribe base",
+      "parameters": 2065647872,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.18856647610664368,
+      "cer_fraction": 0.1284039318561554,
+      "source": "artifacts/cohere_lora/comparison.json",
+      "json_key_path": [
+        "baseline"
+      ],
+      "notes": "Matched production protocol; local earlier baseline differs.",
+      "wer_percent": 18.856647610664368,
+      "cer_percent": 12.84039318561554
+    },
+    {
+      "id": "cohere_lora_epoch1",
+      "model": "Cohere Transcribe rank32 LoRA",
+      "parameters": 2065647872,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.08889467269182205,
+      "cer_fraction": 0.06013208627700806,
+      "source": "artifacts/cohere_lora/comparison.json",
+      "json_key_path": [
+        "epochs",
+        "1"
+      ],
+      "notes": "",
+      "trainable_parameters": 65798144,
+      "epoch": 1,
+      "wer_percent": 8.889467269182205,
+      "cer_percent": 6.013208627700806
+    },
+    {
+      "id": "cohere_lora_epoch2",
+      "model": "Cohere Transcribe rank32 LoRA",
+      "parameters": 2065647872,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.08493475615978241,
+      "cer_fraction": 0.057263460010290146,
+      "source": "artifacts/cohere_lora/comparison.json",
+      "json_key_path": [
+        "epochs",
+        "2"
+      ],
+      "notes": "",
+      "trainable_parameters": 65798144,
+      "epoch": 2,
+      "wer_percent": 8.493475615978241,
+      "cer_percent": 5.726346001029015
+    },
+    {
+      "id": "cohere_lora_epoch3",
+      "model": "Cohere Transcribe rank32 LoRA",
+      "parameters": 2065647872,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.08403328061103821,
+      "cer_fraction": 0.05594030022621155,
+      "source": "artifacts/cohere_lora/comparison.json",
+      "json_key_path": [
+        "epochs",
+        "3"
+      ],
+      "notes": "",
+      "trainable_parameters": 65798144,
+      "epoch": 3,
+      "wer_percent": 8.40332806110382,
+      "cer_percent": 5.594030022621155
+    },
+    {
+      "id": "cohere_lora_epoch4",
+      "model": "Cohere Transcribe rank32 LoRA",
+      "parameters": 2065647872,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.08419825881719589,
+      "cer_fraction": 0.0560331828892231,
+      "source": "artifacts/cohere_lora/comparison.json",
+      "json_key_path": [
+        "epochs",
+        "4"
+      ],
+      "notes": "",
+      "trainable_parameters": 65798144,
+      "epoch": 4,
+      "wer_percent": 8.41982588171959,
+      "cer_percent": 5.60331828892231
+    },
+    {
+      "id": "cohere_lora_epoch5",
+      "model": "Cohere Transcribe rank32 LoRA",
+      "parameters": 2065647872,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.08542389422655106,
+      "cer_fraction": 0.05705826357007027,
+      "source": "artifacts/cohere_lora/comparison.json",
+      "json_key_path": [
+        "epochs",
+        "5"
+      ],
+      "notes": "",
+      "trainable_parameters": 65798144,
+      "epoch": 5,
+      "wer_percent": 8.542389422655106,
+      "cer_percent": 5.705826357007027
+    },
+    {
+      "id": "cohere_merged_epoch3",
+      "model": "Cohere Transcribe merged LoRA",
+      "parameters": 2065647872,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.08413080871105194,
+      "cer_fraction": 0.056031230837106705,
+      "source": "artifacts/cohere_lora/comparison.json",
+      "json_key_path": [
+        "merged_metrics",
+        "3"
+      ],
+      "notes": "Selected teacher/Track1; merging slightly alters numerical decoding. Use these exact deployed results.",
+      "epoch": 3,
+      "wer_percent": 8.413080871105194,
+      "cer_percent": 5.6031230837106705
+    },
+    {
+      "id": "cohere_local_base",
+      "model": "Cohere Transcribe base",
+      "parameters": 2065647872,
+      "evaluation_scope": "Full official Dev",
+      "backend": "Local BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.18582072854042053,
+      "cer_fraction": 0.12649457156658173,
+      "source": "artifacts/cohere_local_full_dev_batched/scores/cohere_base_bf16/all_47929/metrics.json",
+      "json_key_path": [],
+      "notes": "Different batch/decode execution from matched Modal baseline; do not substitute into epoch improvement calculation.",
+      "wer_percent": 18.582072854042053,
+      "cer_percent": 12.649457156658173
+    },
+    {
+      "id": "parakeet_lora_step4600",
+      "model": "Parakeet Ultra",
+      "parameters": 627008134,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.15041130781173706,
+      "cer_fraction": 0.10119781643152237,
+      "source": "artifacts/parakeet_full_dev_step004600/wer_cer.json",
+      "json_key_path": [],
+      "notes": "",
+      "wer_percent": 15.041130781173706,
+      "cer_percent": 10.119781643152237
+    },
+    {
+      "id": "parakeet_full_followup",
+      "model": "Parakeet Ultra",
+      "parameters": 627008134,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.14964517951011658,
+      "cer_fraction": 0.10002437978982925,
+      "source": "artifacts/parakeet_full_followup/wer_cer.json",
+      "json_key_path": [],
+      "notes": "",
+      "wer_percent": 14.964517951011658,
+      "cer_percent": 10.002437978982925
+    },
+    {
+      "id": "parakeet_soap_20750",
+      "model": "Parakeet Ultra full SOAP",
+      "parameters": 627008134,
+      "evaluation_scope": "Full official Dev",
+      "backend": "FP32 weights/BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.1319120079278946,
+      "cer_fraction": 0.09039243310689926,
+      "source": "artifacts/parakeet_refinement_local_step020750/results.json",
+      "json_key_path": [
+        "scores",
+        "all_47929"
+      ],
+      "notes": "350 empty outputs at22k,353at20,750, retained in scoring.",
+      "step": 20750,
+      "wer_percent": 13.19120079278946,
+      "cer_percent": 9.039243310689926
+    },
+    {
+      "id": "parakeet_soap_22000",
+      "model": "Parakeet Ultra full SOAP",
+      "parameters": 627008134,
+      "evaluation_scope": "Full official Dev",
+      "backend": "FP32 weights/BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.13117069005966187,
+      "cer_fraction": 0.08987356722354889,
+      "source": "artifacts/parakeet_refinement_local_step022000/results.json",
+      "json_key_path": [
+        "scores",
+        "all_47929"
+      ],
+      "notes": "350 empty outputs at22k,353at20,750, retained in scoring.",
+      "step": 22000,
+      "wer_percent": 13.117069005966187,
+      "cer_percent": 8.987356722354889
+    },
+    {
+      "id": "moonshine_medium_5500",
+      "model": "Moonshine Streaming Medium",
+      "parameters": 265898113,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA final20s windows",
+      "n_utts": 47929,
+      "wer_fraction": 0.18197940289974213,
+      "cer_fraction": 0.12710405886173248,
+      "source": "artifacts/moonshine_streaming/full_dev/step_005500/wer_cer.json",
+      "json_key_path": [],
+      "notes": "FullDev GPU accuracy is not fullDev packaged CPU accuracy.",
+      "step": 5500,
+      "wer_percent": 18.197940289974213,
+      "cer_percent": 12.710405886173248
+    },
+    {
+      "id": "moonshine_medium_6500",
+      "model": "Moonshine Streaming Medium",
+      "parameters": 265898113,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA final20s windows",
+      "n_utts": 47929,
+      "wer_fraction": 0.17882254719734192,
+      "cer_fraction": 0.1248825192451477,
+      "source": "artifacts/moonshine_streaming/full_dev/step_006500/wer_cer.json",
+      "json_key_path": [],
+      "notes": "FullDev GPU accuracy is not fullDev packaged CPU accuracy.",
+      "step": 6500,
+      "wer_percent": 17.882254719734192,
+      "cer_percent": 12.48825192451477
+    },
+    {
+      "id": "moonshine_refinement_6000",
+      "model": "Moonshine Streaming Medium refinement",
+      "parameters": 265898113,
+      "evaluation_scope": "Fixed Dev500 quick normalized edit distance",
+      "backend": "BF16 CUDA",
+      "n_utts": 500,
+      "wer_fraction": 0.15289737025831976,
+      "cer_fraction": 0.10680957220733622,
+      "source": "artifacts/moonshine_refinement/submissions/20261012_final/report.json",
+      "json_key_path": [
+        "selected",
+        0
+      ],
+      "notes": "Not official SCTK; packaging/one-record smoke do not establish fullDev score.",
+      "step": 6000,
+      "wer_percent": 15.289737025831975,
+      "cer_percent": 10.680957220733623
+    },
+    {
+      "id": "moonshine_refinement_6500",
+      "model": "Moonshine Streaming Medium refinement",
+      "parameters": 265898113,
+      "evaluation_scope": "Fixed Dev500 quick normalized edit distance",
+      "backend": "BF16 CUDA",
+      "n_utts": 500,
+      "wer_fraction": 0.15467039366410434,
+      "cer_fraction": 0.10815930511920163,
+      "source": "artifacts/moonshine_refinement/submissions/20261012_final/report.json",
+      "json_key_path": [
+        "selected",
+        1
+      ],
+      "notes": "Not official SCTK; packaging/one-record smoke do not establish fullDev score.",
+      "step": 6500,
+      "wer_percent": 15.467039366410434,
+      "cer_percent": 10.815930511920163
+    },
+    {
+      "id": "moonshine_refinement_7000",
+      "model": "Moonshine Streaming Medium refinement",
+      "parameters": 265898113,
+      "evaluation_scope": "Fixed Dev500 quick normalized edit distance",
+      "backend": "BF16 CUDA",
+      "n_utts": 500,
+      "wer_fraction": 0.15397158164453761,
+      "cer_fraction": 0.10621492413219705,
+      "source": "artifacts/moonshine_refinement/submissions/20261012_final/report.json",
+      "json_key_path": [
+        "selected",
+        2
+      ],
+      "notes": "Not official SCTK; packaging/one-record smoke do not establish fullDev score.",
+      "step": 7000,
+      "wer_percent": 15.397158164453762,
+      "cer_percent": 10.621492413219705
+    },
+    {
+      "id": "moonshine_refinement_7500",
+      "model": "Moonshine Streaming Medium refinement",
+      "parameters": 265898113,
+      "evaluation_scope": "Fixed Dev500 quick normalized edit distance",
+      "backend": "BF16 CUDA",
+      "n_utts": 500,
+      "wer_fraction": 0.15396252763877574,
+      "cer_fraction": 0.10487444608567208,
+      "source": "artifacts/moonshine_refinement/submissions/20261012_final/report.json",
+      "json_key_path": [
+        "selected",
+        3
+      ],
+      "notes": "Not official SCTK; packaging/one-record smoke do not establish fullDev score.",
+      "step": 7500,
+      "wer_percent": 15.396252763877575,
+      "cer_percent": 10.487444608567207
+    },
+    {
+      "id": "moonshine_refinement_10500",
+      "model": "Moonshine Streaming Medium refinement",
+      "parameters": 265898113,
+      "evaluation_scope": "Fixed Dev500 quick normalized edit distance",
+      "backend": "BF16 CUDA",
+      "n_utts": 500,
+      "wer_fraction": 0.1554054054054054,
+      "cer_fraction": 0.10699674086401775,
+      "source": "artifacts/moonshine_refinement/submissions/20261012_final/report.json",
+      "json_key_path": [
+        "selected",
+        4
+      ],
+      "notes": "Not official SCTK; packaging/one-record smoke do not establish fullDev score.",
+      "step": 10500,
+      "wer_percent": 15.54054054054054,
+      "cer_percent": 10.699674086401775
+    },
+    {
+      "id": "moonshine_refinement_12500",
+      "model": "Moonshine Streaming Medium refinement",
+      "parameters": 265898113,
+      "evaluation_scope": "Fixed Dev500 quick normalized edit distance",
+      "backend": "BF16 CUDA",
+      "n_utts": 500,
+      "wer_fraction": 0.1535955317663486,
+      "cer_fraction": 0.10494839171496524,
+      "source": "artifacts/moonshine_refinement/submissions/20261012_final/report.json",
+      "json_key_path": [
+        "selected",
+        5
+      ],
+      "notes": "Not official SCTK; packaging/one-record smoke do not establish fullDev score.",
+      "step": 12500,
+      "wer_percent": 15.35955317663486,
+      "cer_percent": 10.494839171496524
+    },
+    {
+      "id": "tiny_gpu_epoch0",
+      "model": "Moonshine Tiny",
+      "parameters": 27092736,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA final20s windows",
+      "n_utts": 47929,
+      "wer_fraction": 0.3950115144252777,
+      "cer_fraction": 0.2702594995498657,
+      "source": "artifacts/moonshine_tiny/cpu_qualification.json",
+      "json_key_path": [
+        "official_full_cpu_dev_metrics",
+        "config",
+        "provenance",
+        "full_dev_supervised_selection",
+        "full_dev",
+        "0"
+      ],
+      "notes": "",
+      "epoch": 0,
+      "wer_percent": 39.50115144252777,
+      "cer_percent": 27.025949954986572
+    },
+    {
+      "id": "tiny_gpu_epoch1",
+      "model": "Moonshine Tiny",
+      "parameters": 27092736,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA final20s windows",
+      "n_utts": 47929,
+      "wer_fraction": 0.22190514206886292,
+      "cer_fraction": 0.15446160733699799,
+      "source": "artifacts/moonshine_tiny/cpu_qualification.json",
+      "json_key_path": [
+        "official_full_cpu_dev_metrics",
+        "config",
+        "provenance",
+        "full_dev_supervised_selection",
+        "full_dev",
+        "1"
+      ],
+      "notes": "",
+      "epoch": 1,
+      "wer_percent": 22.19051420688629,
+      "cer_percent": 15.446160733699799
+    },
+    {
+      "id": "tiny_gpu_epoch2",
+      "model": "Moonshine Tiny",
+      "parameters": 27092736,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA final20s windows",
+      "n_utts": 47929,
+      "wer_fraction": 0.21027304232120514,
+      "cer_fraction": 0.14713351428508759,
+      "source": "artifacts/moonshine_tiny/cpu_qualification.json",
+      "json_key_path": [
+        "official_full_cpu_dev_metrics",
+        "config",
+        "provenance",
+        "full_dev_supervised_selection",
+        "full_dev",
+        "2"
+      ],
+      "notes": "",
+      "epoch": 2,
+      "wer_percent": 21.027304232120514,
+      "cer_percent": 14.713351428508759
+    },
+    {
+      "id": "tiny_gpu_epoch3",
+      "model": "Moonshine Tiny",
+      "parameters": 27092736,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA final20s windows",
+      "n_utts": 47929,
+      "wer_fraction": 0.2027352899312973,
+      "cer_fraction": 0.14169521629810333,
+      "source": "artifacts/moonshine_tiny/cpu_qualification.json",
+      "json_key_path": [
+        "official_full_cpu_dev_metrics",
+        "config",
+        "provenance",
+        "full_dev_supervised_selection",
+        "full_dev",
+        "3"
+      ],
+      "notes": "",
+      "epoch": 3,
+      "wer_percent": 20.27352899312973,
+      "cer_percent": 14.169521629810333
+    },
+    {
+      "id": "tiny_gpu_epoch4",
+      "model": "Moonshine Tiny",
+      "parameters": 27092736,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA final20s windows",
+      "n_utts": 47929,
+      "wer_fraction": 0.2007724493741989,
+      "cer_fraction": 0.1398811936378479,
+      "source": "artifacts/moonshine_tiny/cpu_qualification.json",
+      "json_key_path": [
+        "official_full_cpu_dev_metrics",
+        "config",
+        "provenance",
+        "full_dev_supervised_selection",
+        "full_dev",
+        "4"
+      ],
+      "notes": "",
+      "epoch": 4,
+      "wer_percent": 20.07724493741989,
+      "cer_percent": 13.98811936378479
+    },
+    {
+      "id": "tiny_gpu_epoch5",
+      "model": "Moonshine Tiny",
+      "parameters": 27092736,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA final20s windows",
+      "n_utts": 47929,
+      "wer_fraction": 0.2000499814748764,
+      "cer_fraction": 0.13953536748886108,
+      "source": "artifacts/moonshine_tiny/cpu_qualification.json",
+      "json_key_path": [
+        "official_full_cpu_dev_metrics",
+        "config",
+        "provenance",
+        "full_dev_supervised_selection",
+        "full_dev",
+        "5"
+      ],
+      "notes": "",
+      "epoch": 5,
+      "wer_percent": 20.00499814748764,
+      "cer_percent": 13.953536748886108
+    },
+    {
+      "id": "tiny_cpu_final",
+      "model": "Moonshine Tiny packaged epoch5",
+      "parameters": 27092736,
+      "evaluation_scope": "Full official Dev",
+      "backend": "ONNX FP32 CPU4workers x1thread",
+      "n_utts": 47929,
+      "wer_fraction": 0.20104752480983734,
+      "cer_fraction": 0.14053918421268463,
+      "source": "artifacts/moonshine_tiny/cpu_qualification.json",
+      "json_key_path": [
+        "official_full_cpu_dev_metrics"
+      ],
+      "notes": "ExactZIP includes real partials in both passes; qualification11287.196s under15000s; scoring outside inference deadline.",
+      "epoch": 5,
+      "wer_percent": 20.104752480983734,
+      "cer_percent": 14.053918421268463
+    },
+    {
+      "id": "compact_scratch_pilot",
+      "model": "Scratch causal Conformer width128",
+      "parameters": 2321351,
+      "evaluation_scope": "Dev100 diagnostic",
+      "backend": "CPU",
+      "n_utts": 100,
+      "wer_fraction": 0.9985390901565552,
+      "cer_fraction": 0.9144608974456787,
+      "source": "artifacts/compact_ctc/quick-quality.json",
+      "json_key_path": [
+        "scorer"
+      ],
+      "notes": "Early failed pilot; four-arm comparison did not finish. Not converged result.",
+      "wer_percent": 99.85390901565552,
+      "cer_percent": 91.44608974456787
+    },
+    {
+      "id": "indra_1m_original",
+      "model": "Indra inspired causal characterCTC",
+      "parameters": 1062215,
+      "evaluation_scope": "Disjoint Dev1000 official SCTK",
+      "backend": "ONNX INT8 CPU1thread",
+      "n_utts": 1000,
+      "wer_fraction": 0.7201306819915771,
+      "cer_fraction": 0.4016978144645691,
+      "source": "artifacts/compact_ctc/cpu_finalize/small-evaluate.json",
+      "json_key_path": [
+        "accuracy"
+      ],
+      "notes": "Original checkpoint290287...; superseded byfitv3.",
+      "wer_percent": 72.01306819915771,
+      "cer_percent": 40.16978144645691
+    },
+    {
+      "id": "indra_1m_fitv3",
+      "model": "Indra inspired causal characterCTC",
+      "parameters": 1062215,
+      "evaluation_scope": "Disjoint Dev1000 official SCTK",
+      "backend": "ONNX FP32 CPU1thread",
+      "n_utts": 1000,
+      "wer_fraction": 0.677405595779419,
+      "cer_fraction": 0.36454787850379944,
+      "source": "artifacts/compact_ctc/track2_variants/1m_package.json",
+      "json_key_path": [
+        "accuracy"
+      ],
+      "notes": "Selectedstep109000; finaltrainingstep185662 is a separate checkpoint.",
+      "step": 109000,
+      "wer_percent": 67.7405595779419,
+      "cer_percent": 36.454787850379944
+    },
+    {
+      "id": "native_2m",
+      "model": "Single-block FastConformerCTC",
+      "parameters": 2707201,
+      "evaluation_scope": "Dev500 quick normalized edit distance",
+      "backend": "GPU",
+      "n_utts": 500,
+      "wer_fraction": 0.9725287097500563,
+      "cer_fraction": 0.9232590973265928,
+      "source": "artifacts/compact_ctc/pretrained_ctc_2m_v1/train.json",
+      "json_key_path": [
+        "training"
+      ],
+      "notes": "Use best_quick_wer/best_quick_cer below; record is priorallocation, userlaterstoppedat~68.5k.",
+      "step": 12000,
+      "wer_percent": 97.25287097500564,
+      "cer_percent": 92.32590973265928,
+      "metric_keys": [
+        "training.best_quick_wer",
+        "training.best_quick_cer"
+      ]
+    },
+    {
+      "id": "native_5m_early",
+      "model": "Three-block FastConformerCTC",
+      "parameters": 5873921,
+      "evaluation_scope": "Dev500 quick normalized edit distance",
+      "backend": "GPU",
+      "n_utts": 500,
+      "wer_fraction": 0.9935282303057353,
+      "cer_fraction": 0.9247487095897854,
+      "source": "artifacts/compact_ctc/pretrained_ctc_5m_v1/train.json",
+      "json_key_path": [
+        "training",
+        "initial_dev500"
+      ],
+      "notes": "Initial pruned student beforeoptimization.",
+      "wer_percent": 99.35282303057353,
+      "cer_percent": 92.47487095897854
+    },
+    {
+      "id": "native_5m_step97500",
+      "model": "Three-block FastConformerCTC",
+      "parameters": 5873921,
+      "evaluation_scope": "Disjoint Dev1000 official SCTK",
+      "backend": "ONNX FP32 CPU4threads",
+      "n_utts": 1000,
+      "wer_fraction": 0.5331270694732666,
+      "cer_fraction": 0.3471348285675049,
+      "source": "artifacts/compact_ctc/latest_packages/5m_step97500_verified/report.json",
+      "json_key_path": [
+        "accuracy"
+      ],
+      "notes": "Frozen latest-at-request checkpoint97500 epoch54; rootstoppedlater5Mtrainingaround106k; do notcall97500thelatestnow.",
+      "step": 97500,
+      "epoch": 54,
+      "wer_percent": 53.31270694732666,
+      "cer_percent": 34.71348285675049
+    },
+    {
+      "id": "native_26m",
+      "model": "Adapted16blockFastConformerCTC",
+      "parameters": 26457601,
+      "evaluation_scope": "Disjoint Dev1000 official SCTK",
+      "backend": "ONNX dynamicINT8 CPU4threads",
+      "n_utts": 1000,
+      "wer_fraction": 0.2735597789287567,
+      "cer_fraction": 0.16309036314487457,
+      "source": "artifacts/compact_ctc/recovered_status_20261018/experiments__compact_ctc_20261016_v1__pretrained_medium__cpu_optimized__report.json",
+      "json_key_path": [
+        "accuracy"
+      ],
+      "notes": "Selectedcontext[70,1],80msattentionlookahead. NotfullDev.",
+      "wer_percent": 27.35597789287567,
+      "cer_percent": 16.309036314487457
+    },
+    {
+      "id": "qwen_base",
+      "model": "Qwen3-ASR-1.7B",
+      "parameters": 2038052480,
+      "evaluation_scope": "Dev200 quick normalized edit distance",
+      "backend": "GPU",
+      "n_utts": 200,
+      "wer_fraction": 0.20493488690884168,
+      "cer_fraction": 0.14335664335664336,
+      "source": "artifacts/model_candidates/qwen3_asr_1_7b/baseline_dev_200_metrics.json",
+      "json_key_path": [],
+      "notes": "Actualwholemodelcountincludesaudio; fulltrainingwasstoppedbyuser,noverifiedfullDevfinalscore.",
+      "wer_percent": 20.493488690884167,
+      "cer_percent": 14.335664335664337
+    },
+    {
+      "id": "qwen_step300",
+      "model": "Qwen3-ASR-1.7B",
+      "parameters": 2038052480,
+      "evaluation_scope": "Dev200 quick normalized edit distance",
+      "backend": "GPU",
+      "n_utts": 200,
+      "wer_fraction": 0.21472602739726027,
+      "cer_fraction": 0.15194822704597546,
+      "source": "artifacts/model_candidates/qwen3_asr_1_7b/resume_step000300_dev_metrics.json",
+      "json_key_path": [],
+      "notes": "Actualwholemodelcountincludesaudio; fulltrainingwasstoppedbyuser,noverifiedfullDevfinalscore.",
+      "wer_percent": 21.472602739726028,
+      "cer_percent": 15.194822704597547
+    },
+    {
+      "id": "nemotron_baseline_dev",
+      "model": "Nemotron Streaming0.6B LoRA",
+      "parameters": null,
+      "evaluation_scope": "Dev200 quick normalized edit distance",
+      "backend": "GPU offline",
+      "n_utts": 200,
+      "wer_fraction": 0.27567195037904896,
+      "cer_fraction": 0.21150729335494328,
+      "source": "artifacts/streaming_parakeet/lora_result.json",
+      "json_key_path": [
+        "baseline_dev"
+      ],
+      "notes": "Marketing0.6B; exactcountnotlocallyverified.300updatesrank16q/vLoRA.",
+      "wer_percent": 27.567195037904895,
+      "cer_percent": 21.15072933549433
+    },
+    {
+      "id": "nemotron_best_dev",
+      "model": "Nemotron Streaming0.6B LoRA",
+      "parameters": null,
+      "evaluation_scope": "Dev200 quick normalized edit distance",
+      "backend": "GPU offline",
+      "n_utts": 200,
+      "wer_fraction": 0.27360441075120606,
+      "cer_fraction": 0.21083198271204753,
+      "source": "artifacts/streaming_parakeet/lora_result.json",
+      "json_key_path": [
+        "best_dev"
+      ],
+      "notes": "Marketing0.6B; exactcountnotlocallyverified.300updatesrank16q/vLoRA.",
+      "wer_percent": 27.360441075120605,
+      "cer_percent": 21.083198271204754
+    },
+    {
+      "id": "nemotron_cpu_base",
+      "model": "Nemotron Streaming0.6B",
+      "parameters": null,
+      "evaluation_scope": "Dev123 quick normalized edit distance",
+      "backend": "CPU",
+      "n_utts": 123,
+      "wer_fraction": 0.25118483412322273,
+      "cer_fraction": 0.1839002267573696,
+      "source": "artifacts/streaming_parakeet/official_123_cpu_streaming_accuracy_latency_summary.json",
+      "json_key_path": [
+        "scores",
+        "base"
+      ],
+      "notes": "Cache-awareHFstreaming; NOTcurrentexactofficialstableTTFTmetric.",
+      "wer_percent": 25.118483412322274,
+      "cer_percent": 18.39002267573696
+    },
+    {
+      "id": "nemotron_cpu_adapter",
+      "model": "Nemotron Streaming0.6B",
+      "parameters": null,
+      "evaluation_scope": "Dev123 quick normalized edit distance",
+      "backend": "CPU",
+      "n_utts": 123,
+      "wer_fraction": 0.25,
+      "cer_fraction": 0.18371040723981902,
+      "source": "artifacts/streaming_parakeet/official_123_cpu_streaming_accuracy_latency_summary.json",
+      "json_key_path": [
+        "scores",
+        "adapter"
+      ],
+      "notes": "Cache-awareHFstreaming; NOTcurrentexactofficialstableTTFTmetric.",
+      "wer_percent": 25.0,
+      "cer_percent": 18.371040723981903
+    },
+    {
+      "id": "glm_nano_zero_shot",
+      "model": "GLM-ASR-Nano-2512",
+      "parameters": null,
+      "evaluation_scope": "Full official Dev",
+      "backend": "BF16 CUDA",
+      "n_utts": 47929,
+      "wer_fraction": 0.23890693485736847,
+      "cer_fraction": 0.17618294060230255,
+      "source": "paper/asr_scaling_20261018/evidence/glm_full_dev.json",
+      "json_key_path": [],
+      "notes": "Canonical remote full-Dev report fetched read-only; exact parameter count unverified.",
+      "wer_percent": 23.890693485736847,
+      "cer_percent": 17.618294060230255
+    },
+    {
+      "id": "native_2m_cpu",
+      "model": "Single-block FastConformer CTC",
+      "parameters": 2707201,
+      "evaluation_scope": "Disjoint Dev1000 official SCTK",
+      "backend": "ONNX FP32 CPU4threads",
+      "n_utts": 1000,
+      "wer_fraction": 0.9742290377616882,
+      "cer_fraction": 0.9255495667457581,
+      "source": "paper/asr_scaling_20261018/evidence/ctc_2m_cpu_report.json",
+      "json_key_path": [
+        "accuracy"
+      ],
+      "notes": "FAILED official early-emission contract:116/123early (94.31%); normalized final consistency123/123. Unusable submission.",
+      "step": 12000,
+      "wer_percent": 97.42290377616882,
+      "cer_percent": 92.5549566745758
+    },
+    {
+      "id": "native_5m_earlier_cpu",
+      "model": "Three-block FastConformer CTC",
+      "parameters": 5873921,
+      "evaluation_scope": "Disjoint Dev1000 official SCTK",
+      "backend": "ONNX FP32 CPU4threads",
+      "n_utts": 1000,
+      "wer_fraction": 0.5580476522445679,
+      "cer_fraction": 0.37517988681793213,
+      "source": "paper/asr_scaling_20261018/evidence/ctc_5m_early_cpu_report.json",
+      "json_key_path": [
+        "accuracy"
+      ],
+      "notes": "Earlier immutable selected weights43c2...; compare separate latest-at-request97500package; not final live checkpoint.",
+      "wer_percent": 55.80476522445679,
+      "cer_percent": 37.51798868179321
+    },
+    {
+      "id": "tiny_distillation_parent",
+      "model": "Moonshine Tiny controlled sequence-distillation pilot",
+      "parameters": 27092736,
+      "evaluation_scope": "Dev1000 official SCTK; teacher pilot comparison",
+      "backend": "BF16 CUDA",
+      "n_utts": 1000,
+      "wer_fraction": 0.19433988630771637,
+      "cer_fraction": 0.13033907115459442,
+      "wer_percent": 19.433988630771637,
+      "cer_percent": 13.033907115459442,
+      "source": "paper/asr_scaling_20261018/evidence/tiny_distillation_decision.json",
+      "json_key_path": [
+        "parent_dev1000"
+      ],
+      "notes": "Parent 19.434% WER; both distilled candidates regress, sample gate false. No full-Dev improvement claim."
+    },
+    {
+      "id": "tiny_distillation_epoch1",
+      "model": "Moonshine Tiny controlled sequence-distillation pilot",
+      "parameters": 27092736,
+      "evaluation_scope": "Dev1000 official SCTK; teacher pilot comparison",
+      "backend": "BF16 CUDA",
+      "n_utts": 1000,
+      "wer_fraction": 0.19617269933223724,
+      "cer_fraction": 0.13215436041355133,
+      "wer_percent": 19.617269933223724,
+      "cer_percent": 13.215436041355133,
+      "source": "paper/asr_scaling_20261018/evidence/tiny_distillation_decision.json",
+      "json_key_path": [
+        "candidates_dev1000",
+        "epoch_01_dev1000"
+      ],
+      "notes": "Parent 19.434% WER; both distilled candidates regress, sample gate false. No full-Dev improvement claim."
+    },
+    {
+      "id": "tiny_distillation_epoch2",
+      "model": "Moonshine Tiny controlled sequence-distillation pilot",
+      "parameters": 27092736,
+      "evaluation_scope": "Dev1000 official SCTK; teacher pilot comparison",
+      "backend": "BF16 CUDA",
+      "n_utts": 1000,
+      "wer_fraction": 0.19466793537139893,
+      "cer_fraction": 0.13116393983364105,
+      "wer_percent": 19.466793537139893,
+      "cer_percent": 13.116393983364105,
+      "source": "paper/asr_scaling_20261018/evidence/tiny_distillation_decision.json",
+      "json_key_path": [
+        "candidates_dev1000",
+        "epoch_02_dev1000"
+      ],
+      "notes": "Parent 19.434% WER; both distilled candidates regress, sample gate false. No full-Dev improvement claim."
+    }
+  ],
+  "official_latency": [
+    {
+      "id": "1mfitv3",
+      "source": "artifacts/compact_ctc/track2_variants/1m_package.json",
+      "json_key_path": [
+        "latency_dev123"
+      ],
+      "n_utts": 123,
+      "ttft_p50_ms": 383.3444118499756,
+      "ttft_p95_ms": 740.2732133865354,
+      "stable_ttft_p50_ms": 615.2431964874268,
+      "stable_ttft_p95_ms": 1217.1644687652586,
+      "ttlt_p50_ms": 58.05397033691406,
+      "ttlt_p95_ms": 98.60007762908936,
+      "scoring": "Officialsender/decoder+compute_latency; commit43a5e5f; model load excluded",
+      "runtime_scope": "5m97500andTinyinpinnecompetitionDocker;1MofficialcodeinCPUqualificationenvironmentbutdonotassertsameDockerwithoutdigestartifact."
+    },
+    {
+      "id": "5m97500",
+      "source": "artifacts/compact_ctc/latest_packages/5m_step97500_verified/report.json",
+      "json_key_path": [
+        "latency_dev123"
+      ],
+      "n_utts": 123,
+      "ttft_p50_ms": 594.9831008911133,
+      "ttft_p95_ms": 1196.6322183609004,
+      "stable_ttft_p50_ms": 697.9572772979736,
+      "stable_ttft_p95_ms": 1917.1458244323705,
+      "ttlt_p50_ms": 59.43036079406738,
+      "ttlt_p95_ms": 98.90429973602295,
+      "scoring": "Officialsender/decoder+compute_latency; commit43a5e5f; model load excluded",
+      "runtime_scope": "5m97500andTinyinpinnecompetitionDocker;1MofficialcodeinCPUqualificationenvironmentbutdonotassertsameDockerwithoutdigestartifact."
+    },
+    {
+      "id": "tinyepoch5",
+      "source": "artifacts/moonshine_tiny/latency_audit/official_latency.json",
+      "json_key_path": [
+        "metrics"
+      ],
+      "n_utts": 123,
+      "ttft_p50_ms": 613.539457321167,
+      "ttft_p95_ms": 1578.5783052444458,
+      "stable_ttft_p50_ms": 1720.0777530670166,
+      "stable_ttft_p95_ms": 5310.447025299072,
+      "ttlt_p50_ms": 170.654296875,
+      "ttlt_p95_ms": 368.12438964843744,
+      "scoring": "Officialsender/decoder+compute_latency; commit43a5e5f; model load excluded",
+      "runtime_scope": "5m97500andTinyinpinnecompetitionDocker;1MofficialcodeinCPUqualificationenvironmentbutdonotassertsameDockerwithoutdigestartifact."
+    }
+  ],
+  "claims": [
+    {
+      "id": "C01",
+      "claim": "This is a heterogeneous model and systems case study, not a controlled scaling law.",
+      "status": "supported",
+      "reason": "Architectures, tokenizers, data filters, pretraining, precision, selection and evaluation populations differ."
+    },
+    {
+      "id": "C02",
+      "claim": "Cohere adaptation improves matched full-Dev WER from 18.85665% to 8.41308%.",
+      "status": "supported",
+      "evidence": [
+        "artifacts/cohere_lora/comparison.json#baseline.wer",
+        "artifacts/cohere_lora/comparison.json#merged_metrics.3.wer"
+      ],
+      "caveat": "Devselectedcheckpointandonlyonesingletrainingseed;notheldouttest."
+    },
+    {
+      "id": "C03",
+      "claim": "A compact 1M, 2M or 5M model achieves both Dev WER and CER below 20%.",
+      "status": "unsupported",
+      "reason": "Qualified CPU scores do not meet this target: 1M 67.74/36.45, 2M 97.42/92.55 and 5M 53.31/34.71."
+    },
+    {
+      "id": "C04",
+      "claim": "The 5M model has 698 ms stable TTFT because CPU computation is slow.",
+      "status": "contradicted",
+      "evidence": [
+        "artifacts/compact_ctc/latest_packages/5m_step97500_verified/report.json#cpu.chunk_p95_ms",
+        "artifacts/compact_ctc/latest_packages/5m_step97500_verified/report.json#latency_dev123.ttft_stable_sec.p50"
+      ],
+      "reason": "Chunk P95 is only 4.59 ms, versus 595 ms first text and 698 ms first stable word. Audio evidence, emission timing and delivery cadence dominate observed latency; no causal component decomposition was performed."
+    },
+    {
+      "id": "C05",
+      "claim": "Stable TTFT below 100 ms is achieved or assured by quantization.",
+      "status": "unsupported",
+      "reason": "No artifact achieves this. First-word stability needs acoustic and linguistic evidence; 100 ms audio delivery and an 80 ms output grid constrain availability."
+    },
+    {
+      "id": "C06",
+      "claim": "Cohere autoregressive logits are directly frame-aligned CTC distillation targets.",
+      "status": "contradicted",
+      "reason": "Cohere supplies transcript sequences for auxiliary CTC. The native 26M CTC teacher supplies compatible frame and vocabulary distributions for native 2M / 5M students."
+    },
+    {
+      "id": "C07",
+      "claim": "The final 1M fitting experiment uses acoustic feature distillation.",
+      "status": "contradicted",
+      "evidence": [
+        "artifacts/compact_ctc/indra_ctc_1m_fit_v2/preflight.json#teacher_grid_diagnostic.feature_kd_enabled"
+      ],
+      "reason": "The teacher grid prerequisite failed; feature KD is disabled, and the unused projector is absent from the deployed model."
+    },
+    {
+      "id": "C08",
+      "claim": "GPUs are fully utilized throughout training.",
+      "status": "contradicted",
+      "evidence": [
+        "artifacts/compact_ctc/gpu_efficiency_audit_20261018.json"
+      ],
+      "reason": "Saved audit windows show lower utilization and multi-second checkpoint pauses. Use explicit windowed measurements rather than claiming full occupancy."
+    },
+    {
+      "id": "C09",
+      "claim": "Every model variant overfits the entire Train corpus.",
+      "status": "unsupported",
+      "reason": "Only the 5M Train128 diagnostic demonstrates memorization. Full-corpus probes remain poor; fitting 128 records does not establish full-corpus fit."
+    },
+    {
+      "id": "C10",
+      "claim": "The clean 5M joint-objective diagnostic achieves 1.44% WER / 0.689% CER on Train128.",
+      "status": "supported_only_on_train128",
+      "evidence": [
+        "artifacts/compact_ctc/fit_diagnostic/report.json#arms.1.final_train128"
+      ],
+      "caveat": "100updateson128Trainrecords;unseenTrain32control38.24%WER;notDevaccuracy."
+    },
+    {
+      "id": "C11",
+      "claim": "Moonshine Tiny has CPU full-Dev WER 20.10475%, CER 14.05392%, and official stable TTFT 1720.08 ms.",
+      "status": "supported",
+      "evidence": [
+        "artifacts/moonshine_tiny/cpu_qualification.json#official_full_cpu_dev_metrics",
+        "artifacts/moonshine_tiny/latency_audit/official_latency.json#metrics"
+      ],
+      "caveat": "Accuracy47929;latency123;legacy619ms/122msareordinaryTTFT/customTTLT,supersededbyofficialaudit."
+    },
+    {
+      "id": "C12",
+      "claim": "Hosted competition test or leaderboard results are reproduced.",
+      "status": "unsupported",
+      "reason": "No held-out Test or hosted scoring report was audited. The evidence covers development-set qualification using official code and Docker."
+    },
+    {
+      "id": "C13",
+      "claim": "INT8 is always faster and preserves recognition accuracy.",
+      "status": "contradicted",
+      "reason": "Naive Tiny INT8 degrades quick Dev100 WER from 30.16% to 81.01%. Later 1M and 5M selection retains FP32, while 26M INT8 is selected."
+    },
+    {
+      "id": "C14",
+      "claim": "All model families use the same training data.",
+      "status": "contradicted",
+      "reason": "Cohere / Tiny use 336,075 recordings and 742.716 hours; compact CTC uses 279,349 and 560.653 hours; earlier Medium uses 284,695 short recordings; broad refinement uses 325,307."
+    },
+    {
+      "id": "C15",
+      "claim": "The student Train holdout is entirely independent of the teacher.",
+      "status": "contradicted",
+      "reason": "The 20 speakers held out from student training were included in the teacher full-Train adaptation. Official Dev speakers remain excluded."
+    },
+    {
+      "id": "C16",
+      "claim": "Indra OCR accuracy transfers directly to speech recognition.",
+      "status": "unsupported",
+      "reason": "Indra provides design inspiration. Causal normalization, prefix SE, audio alignment and streaming state are new task-specific decisions; OCR accuracy does not guarantee ASR accuracy."
+    },
+    {
+      "id": "C17",
+      "claim": "The low first-word latency of the 2M model represents valid progress.",
+      "status": "contradicted",
+      "evidence": [
+        "paper/asr_scaling_20261018/evidence/ctc_2m_cpu_report.json#track2_contract.official_rejection_check"
+      ],
+      "reason": "116 of 123 stable first-word events occur before MFA speech onset; the model also has 97.42% WER. The official contract rejects it."
+    }
+  ],
+  "source_sha256": {
+    "artifacts/cohere_lora/comparison.json": "70cca7b5069ebb3edfe2dbb0bd7eb7bc423449740dcf4cce1c29fa45688f2540",
+    "artifacts/cohere_local_full_dev_batched/scores/cohere_base_bf16/all_47929/metrics.json": "6ae2424e48a9f66fad2abf777c694c7f308b8aa39f8c90a7a9fa74aea1673442",
+    "artifacts/parakeet_full_dev_step004600/wer_cer.json": "aaf7804abd56bbe6cc85543e3a3276264509f4b20a8427050c47dc5ff441aaa8",
+    "artifacts/parakeet_full_followup/wer_cer.json": "af83b02fb183a8add31d580a1e3bda4078afca53e0d6c57d83a0602992314142",
+    "artifacts/parakeet_refinement_local_step020750/results.json": "c0304094668d989c9e15cb3b29479bc50c92bd1165e3080acdb70610482e43de",
+    "artifacts/parakeet_refinement_local_step022000/results.json": "d0aad11f21fb5e1bc46366ad5949c3aa355324c194d7471d4fc839d2a1175625",
+    "artifacts/moonshine_streaming/full_dev/step_005500/wer_cer.json": "184afa41bc9029964d6e424dc83b646d31f27eca587c64ddb6f84000f7116383",
+    "artifacts/moonshine_streaming/full_dev/step_006500/wer_cer.json": "15b34da344a502cafbcabe18abe4c649b8811748c4a904b0c4d9ef7e559fe37a",
+    "artifacts/moonshine_refinement/submissions/20261012_final/report.json": "cf6646c308aff188939c1a18b8289ffa37ee99c9a5006bf58b6c9a23a2ed78f3",
+    "artifacts/moonshine_tiny/cpu_qualification.json": "a6c933bc98d152b3bff6f62049caa38c5a63aa8287cbf8544ac23b63fcac8062",
+    "artifacts/compact_ctc/quick-quality.json": "044b61c963b6c20005bd0e235cb1a32a87747c94a6114866adcf46e27ae4000d",
+    "artifacts/compact_ctc/cpu_finalize/small-evaluate.json": "4f601d398a55f5f26e1c25f636693cb45844b38dd848a9fb614561473a47cac7",
+    "artifacts/compact_ctc/track2_variants/1m_package.json": "acc838484726fff303d453a6aae790571450a70c06686d4183ade4329720c86d",
+    "artifacts/compact_ctc/pretrained_ctc_2m_v1/train.json": "32a020551edd0ad22697e58639d41ededd6ffa3ee5488052d0903ca83e2b462b",
+    "artifacts/compact_ctc/pretrained_ctc_5m_v1/train.json": "4f9af6e804a49c64a347191969c5172d4c739efa3704dff5536c652c07f74621",
+    "artifacts/compact_ctc/latest_packages/5m_step97500_verified/report.json": "f235091f8657011a4264590fe873b8fe1d4af27e8815a3d1b653bff7de72fe8d",
+    "artifacts/compact_ctc/recovered_status_20261018/experiments__compact_ctc_20261016_v1__pretrained_medium__cpu_optimized__report.json": "da57bbbe23442744e9aa4b884b9d07617eda5986f3eb99160bdad8adf87919fe",
+    "artifacts/model_candidates/qwen3_asr_1_7b/baseline_dev_200_metrics.json": "15e1f191d029309b9aa047f7a53923c593a90cddc7403a6e59e55c1ce24e6a1c",
+    "artifacts/model_candidates/qwen3_asr_1_7b/resume_step000300_dev_metrics.json": "435ea128ae9150fad611378e39dc7b8a98e8294527c7a3b435e260352bd4576a",
+    "artifacts/streaming_parakeet/lora_result.json": "04a2042f03a40d24a45fb325a3985d96c88d267f6d05568183f3a9f0ca79d050",
+    "artifacts/streaming_parakeet/official_123_cpu_streaming_accuracy_latency_summary.json": "a629dc398b54f81f75900259850e27fee5f1492f406577c5fb4c591dab5a1ff5",
+    "artifacts/moonshine_tiny/latency_audit/official_latency.json": "b062b23942e03134353cff6b78fb67c8ffee0b35f7fd39518f9664926d1396bd",
+    "paper/asr_scaling_20261018/evidence/glm_full_dev.json": "8fd9539faef76fda244057b6333a30125625b9574bf03506a57c194113806db2",
+    "paper/asr_scaling_20261018/evidence/ctc_2m_cpu_report.json": "7977506d02c24e171d8e4bc4beddbd97aa16f0a14fb910e7a5fa8df4bc1bfbaa",
+    "paper/asr_scaling_20261018/evidence/ctc_5m_early_cpu_report.json": "5cd8e98a3ecad52187a6ff95ca2761862bd0b0dd24b7c0ca4247a6b888a36833",
+    "artifacts/cohere_transcribe/status.json": "18eaa6205e38907013f366ddaa3fedcaef67e0b9acfe58496e38e81901a09254",
+    "artifacts/model_candidates/qwen3_asr_1_7b/smoke_result.json": "3264f704a74b751c7157931e5fa7f29f9a94407a0cfe55479dfa6075ed3bc60b",
+    "artifacts/parakeet_refinement/resume_verification_20261013.json": "38f5e5814570550984d3f17360148798c1eb276f03e7c4e224bfa565261a1696",
+    "artifacts/moonshine_refinement/launch_v2_console.log": "ba7bacf4342d6117d2a4982c6eb4b5ba8feeeda4687d10bc003ab7751dbe1797",
+    "artifacts/moonshine_tiny/status_current.json": "fe621cdfc6f9a5a0de014774f5925a96fcd36e13a691f22297304b5a89fc6c45",
+    "artifacts/compact_ctc/pretrained_medium/convert.json": "447c10828972ffb19db6951a91c9f709cde562e7000722052a7a4a0881696424",
+    "artifacts/compact_ctc/pretrained_ctc_5m_v1/preflight.json": "f19fad6e965c3e0da50b076a05c750cbef17e371c0f3ffe061501096d6a2db3f",
+    "artifacts/compact_ctc/pretrained_ctc_2m_v1/preflight.json": "d77215909f6cdc43f154985f7d2e04ed8dad420b27f89b96b14dd278f638a15e",
+    "paper/asr_scaling_20261018/evidence/ctc_26m_final_progress.json": "4ed5a6cd5c6cc59586ee4efe749b621f7b5d36e6aeba2aa85092181d604d0fce",
+    "paper/asr_scaling_20261018/evidence/ctc_26m_final_export.json": "e6d29142156907f1a6b395a713895b6a6ed28db481e65db14ba2d6be142bd488",
+    "paper/asr_scaling_20261018/evidence/tiny_distillation_decision.json": "736b61d0cd2d5caedcc75c56b5fca543502d2c49d86ee2765ea646306878c94e"
+  },
+  "training_stop": {
+    "5m_source": "artifacts/compact_ctc/long_resume/stopped_5m.json",
+    "5m_step": 106000,
+    "5m_epoch": 59,
+    "5m_qualified_package_step": 97500,
+    "automatic_restart_allowed": false,
+    "2m_source": "artifacts/compact_ctc/long_resume/stopped_2m.json",
+    "2m_last_logged_committed_step": 68500,
+    "1m_training_complete": true
+  },
+  "dataset_summary": {
+    "official_train_records": 336075,
+    "official_train_speakers": 875,
+    "official_train_hours": 742.7159022916636,
+    "full_dev_records": 47929,
+    "full_dev_speakers": 124,
+    "full_dev_hours": 106.61667536458333,
+    "ctc_train_records": 279349,
+    "ctc_train_speakers": 855,
+    "ctc_train_hours": 560.6529143923611,
+    "ctc_feature_bytes": 32286104320,
+    "ctc_teacher_decoded": 259522,
+    "ctc_accepted_teacher_targets": 248881,
+    "earlier_moonshine_train_records": 284695,
+    "refinement_train_records": 325307,
+    "caveat": "Different audited corpora; teacher adaptation includes the student-heldout Train speakers, but official Dev speakers remain excluded."
+  },
+  "parameter_evidence": [
+    {
+      "model": "Cohere",
+      "parameters": 2065647872,
+      "source": "artifacts/cohere_transcribe/status.json",
+      "json_key_path": [
+        "workflow.json",
+        "smoke",
+        "total_parameters"
+      ]
+    },
+    {
+      "model": "Qwen3-ASR-1.7B",
+      "parameters": 2038052480,
+      "source": "artifacts/model_candidates/qwen3_asr_1_7b/smoke_result.json",
+      "json_key_path": [
+        "trainable_parameters"
+      ]
+    },
+    {
+      "model": "Parakeet Ultra",
+      "parameters": 627008134,
+      "source": "artifacts/parakeet_refinement/resume_verification_20261013.json",
+      "json_key_path": [
+        "parameters"
+      ]
+    },
+    {
+      "model": "Moonshine Streaming Medium",
+      "parameters": 265898113,
+      "source": "artifacts/moonshine_refinement/launch_v2_console.log",
+      "event": "ready",
+      "key": "parameters"
+    },
+    {
+      "model": "Moonshine Tiny",
+      "parameters": 27092736,
+      "source": "artifacts/moonshine_tiny/status_current.json",
+      "json_key_path": [
+        "workflow.json",
+        "model_parameters"
+      ]
+    },
+    {
+      "model": "FastConformer CTC",
+      "parameters": 26457601,
+      "source": "artifacts/compact_ctc/pretrained_medium/convert.json",
+      "json_key_path": [
+        "pure_ctc_parameters"
+      ]
+    },
+    {
+      "model": "Pruned3block",
+      "parameters": 5873921,
+      "source": "artifacts/compact_ctc/pretrained_ctc_5m_v1/preflight.json",
+      "json_key_path": [
+        "parameters"
+      ]
+    },
+    {
+      "model": "Pruned1block",
+      "parameters": 2707201,
+      "source": "artifacts/compact_ctc/pretrained_ctc_2m_v1/preflight.json",
+      "json_key_path": [
+        "parameters"
+      ]
+    },
+    {
+      "model": "Indra inspired CTC",
+      "parameters": 1062215,
+      "source": "artifacts/compact_ctc/track2_variants/1m_package.json",
+      "json_key_path": [
+        "model",
+        "parameters"
+      ]
+    }
+  ],
+  "ctc_26m_completed_training": {
+    "step": 14256,
+    "epochs": 8,
+    "epoch_index": 7,
+    "training_complete": true,
+    "source": "paper/asr_scaling_20261018/evidence/ctc_26m_final_progress.json",
+    "export_source": "paper/asr_scaling_20261018/evidence/ctc_26m_final_export.json",
+    "warning": "Local artifacts/compact_ctc/pretrained_medium/training/progress.json is a stale precompletion snapshot at11900."
+  }
+}

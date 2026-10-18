@@ -1,0 +1,151 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\citation{sapc2website}
+\citation{edwardsson2026,indra2026}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\citation{kim2008uaspeech}
+\citation{rudzicz2012torgo}
+\citation{zheng2025sap}
+\citation{sapc2website}
+\citation{graves2006ctc}
+\citation{gulati2020conformer}
+\citation{rekesh2023fastconformer}
+\citation{edwardsson2026}
+\citation{indra2026}
+\citation{noroozi2024streaming}
+\citation{yu2021fastemit}
+\citation{mahadeokar2021alignment}
+\citation{shinohara2022minimum}
+\citation{tian2023peakfirst}
+\citation{tian2023bayesrisk}
+\citation{li2025delayedkd}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Related Work}{2}{section.2}\protected@file@percent }
+\newlabel{sec:related}{{2}{2}{Related Work}{section.2}{}}
+\@writefile{toc}{\contentsline {paragraph}{Accessible speech recognition and evaluation.}{2}{section*.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Compact sequence models and the OCR analogy.}{2}{section*.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Stateful streaming and emission latency.}{2}{section*.3}\protected@file@percent }
+\citation{hinton2015distilling}
+\citation{kim2016sequence}
+\citation{cohere2026}
+\citation{kurata2019guiding}
+\citation{tian2022carl}
+\citation{hu2022lora}
+\citation{park2019specaugment}
+\citation{radford2023whisper}
+\citation{moonshine2024}
+\citation{moonshinestreaming2026}
+\citation{parakeetultra2026}
+\citation{parakeet2025}
+\citation{qwen3asr2026}
+\citation{glmasrnano2025}
+\citation{onnxruntime2026}
+\citation{shangguan2021latency}
+\citation{sapc2website}
+\@writefile{toc}{\contentsline {paragraph}{Teacher supervision and parameter-efficient adaptation.}{3}{section*.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Larger pretrained baselines.}{3}{section*.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Deployment optimizations and the measurement boundary.}{3}{section*.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}Experimental Setting and Model Families}{3}{section.3}\protected@file@percent }
+\newlabel{sec:methods}{{3}{3}{Experimental Setting and Model Families}{section.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Data, targets, and evaluation populations}{3}{subsection.3.1}\protected@file@percent }
+\citation{cohere2026}
+\citation{hu2022lora}
+\citation{parakeetultra2026}
+\citation{moonshine2024}
+\citation{rekesh2023fastconformer,noroozi2024streaming}
+\@writefile{toc}{\contentsline {paragraph}{Competition error aggregation.}{4}{section*.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Large pretrained recognizers}{4}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Cohere teacher (2.066B).}{4}{section*.8}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Parakeet, Moonshine, and auxiliary baselines.}{4}{section*.9}\protected@file@percent }
+\citation{indra2026}
+\citation{graves2006ctc}
+\citation{kim2016sequence}
+\citation{hinton2015distilling}
+\citation{park2019specaugment}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Pretrained CTC and native layer compression}{5}{subsection.3.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Indra-inspired causal convolutional CTC (1.06M)}{5}{subsection.3.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.5}Compatible supervision and recovery}{5}{subsection.3.5}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Development-set recognition results. Full Dev contains 47,929 recordings. The compact CTC models use a disjoint 1,000-record Dev subset, so their errors must not be compared as a controlled scaling curve. $^{\dagger }$The 2.71M model failed the official early-emission contract (116/123 recordings), despite matching final batch and streaming transcripts. All scores use the official normalization and SCTK dual-reference protocol.}}{6}{table.1}\protected@file@percent }
+\newlabel{tab:model_results}{{1}{6}{Development-set recognition results. Full Dev contains 47,929 recordings. The compact CTC models use a disjoint 1,000-record Dev subset, so their errors must not be compared as a controlled scaling curve. $^{\dagger }$The 2.71M model failed the official early-emission contract (116/123 recordings), despite matching final batch and streaming transcripts. All scores use the official normalization and SCTK dual-reference protocol}{table.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Results: Accuracy, Compression, and Fitting}{6}{section.4}\protected@file@percent }
+\newlabel{sec:results}{{4}{6}{Results: Accuracy, Compression, and Fitting}{section.4}{}}
+\@writefile{toc}{\contentsline {paragraph}{Large-model adaptation.}{6}{section*.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{A deployable intermediate-size baseline.}{6}{section*.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Aggressive compression did not preserve sufficient accuracy.}{6}{section*.12}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Within-family full-Dev GPU learning curves, each evaluated on all 47,929 recordings. Epoch zero is the pretrained baseline; open circles identify selected epochs. Cohere uses unmerged adapters in this plot, and the selected merged model is scored separately in the text. Each family is a single training trajectory, with development-based selection and no seed uncertainty estimate. The plot does not compare parameter count under matched training.}}{7}{figure.1}\protected@file@percent }
+\newlabel{fig:learning}{{1}{7}{Within-family full-Dev GPU learning curves, each evaluated on all 47,929 recordings. Epoch zero is the pretrained baseline; open circles identify selected epochs. Cohere uses unmerged adapters in this plot, and the selected merged model is scored separately in the text. Each family is a single training trajectory, with development-based selection and no seed uncertainty estimate. The plot does not compare parameter count under matched training}{figure.1}{}}
+\@writefile{toc}{\contentsline {paragraph}{Fitting a subset is not fitting the corpus.}{7}{section*.13}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Quantization is selected, not presumed.}{7}{section*.14}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Why Millisecond Computation Still Produces a Late First Word}{7}{section.5}\protected@file@percent }
+\newlabel{sec:latency}{{5}{7}{Why Millisecond Computation Still Produces a Late First Word}{section.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Reference contract and timing definitions}{7}{subsection.5.1}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Dev123 reference-code latency in milliseconds. Values are P50/P95. The 5M and Tiny runs use the pinned official Docker image with four CPU cores; the 1M measurement uses the same pinned reference code in its CPU qualification image. Different acoustic/partial policies and process lifetimes remain confounds. No row is a hosted test score.}}{8}{table.2}\protected@file@percent }
+\newlabel{tab:latency}{{2}{8}{Dev123 reference-code latency in milliseconds. Values are P50/P95. The 5M and Tiny runs use the pinned official Docker image with four CPU cores; the 1M measurement uses the same pinned reference code in its CPU qualification image. Different acoustic/partial policies and process lifetimes remain confounds. No row is a hosted test score}{table.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Latency of the step-97,500 5.87M CTC package on Dev123. Left: empirical distributions, including the full observed tail. TTFT is measured from MFA utterance onset; TTLT is measured from oracle audio end. Right: paired first and stable TTFT. The dotted target is 100\,ms. In 91/123 recordings the first emitted word remains unchanged; none reaches onset-based stable TTFT at most 100\,ms. These are emission measurements, not a correctness guarantee or chunk-computation distribution.}}{8}{figure.2}\protected@file@percent }
+\newlabel{fig:latency}{{2}{8}{Latency of the step-97,500 5.87M CTC package on Dev123. Left: empirical distributions, including the full observed tail. TTFT is measured from MFA utterance onset; TTLT is measured from oracle audio end. Right: paired first and stable TTFT. The dotted target is 100\,ms. In 91/123 recordings the first emitted word remains unchanged; none reaches onset-based stable TTFT at most 100\,ms. These are emission measurements, not a correctness guarantee or chunk-computation distribution}{figure.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Observed 5M emission behavior}{8}{subsection.5.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}What would be required for sub-100 ms stable TTFT?}{8}{subsection.5.3}\protected@file@percent }
+\citation{tian2023peakfirst}
+\citation{yu2021fastemit}
+\citation{mahadeokar2021alignment}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Resource Use, Limitations, and Broader Impact}{9}{section.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Training efficiency.}{9}{section*.15}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Limitations and interpretation.}{9}{section*.16}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Accessibility and research governance.}{9}{section*.17}\protected@file@percent }
+\bibstyle{plainnat}
+\bibdata{literature/references}
+\bibcite{cohere2026}{{1}{2026}{{Cohere Labs}}{{}}}
+\bibcite{indra2026}{{2}{2026}{{Datalab}}{{}}}
+\bibcite{edwardsson2026}{{3}{2026}{{Edwardsson}}{{}}}
+\bibcite{graves2006ctc}{{4}{2006}{{Graves et~al.}}{{Graves, Fernández, Gomez, and Schmidhuber}}}
+\bibcite{gulati2020conformer}{{5}{2020}{{Gulati et~al.}}{{Gulati, Qin, Chiu, Parmar, Zhang, Yu, Han, Wang, Zhang, Wu, and Pang}}}
+\bibcite{hinton2015distilling}{{6}{2015}{{Hinton et~al.}}{{Hinton, Vinyals, and Dean}}}
+\bibcite{hu2022lora}{{7}{2022}{{Hu et~al.}}{{Hu, Shen, Wallis, Allen-Zhu, Li, Wang, Wang, and Chen}}}
+\bibcite{moonshinestreaming2026}{{8}{2026}{{Hugging Face Transformers Contributors}}{{}}}
+\bibcite{moonshine2024}{{9}{2024}{{Jeffries et~al.}}{{Jeffries, King, Kudlur, Nicholson, Wang, and Warden}}}
+\bibcite{kim2008uaspeech}{{10}{2008}{{Kim et~al.}}{{Kim, Hasegawa-Johnson, Perlman, Gunderson, Huang, Watkin, and Frame}}}
+\bibcite{kim2016sequence}{{11}{2016}{{Kim and Rush}}{{}}}
+\bibcite{kurata2019guiding}{{12}{2019}{{Kurata and Audhkhasi}}{{}}}
+\bibcite{li2025delayedkd}{{13}{2025}{{Li et~al.}}{{Li, Li, Xue, Liu, Fang, Wang, and Xie}}}
+\@writefile{toc}{\contentsline {section}{\numberline {7}Conclusion}{10}{section.7}\protected@file@percent }
+\bibcite{mahadeokar2021alignment}{{14}{2021}{{Mahadeokar et~al.}}{{Mahadeokar, Shangguan, Le, Keren, Su, Le, Yeh, Fuegen, and Seltzer}}}
+\bibcite{parakeetultra2026}{{15}{2026}{{Moondream}}{{}}}
+\bibcite{noroozi2024streaming}{{16}{2024}{{Noroozi et~al.}}{{Noroozi, Majumdar, Kumar, Balam, and Ginsburg}}}
+\bibcite{parakeet2025}{{17}{2025}{{NVIDIA}}{{}}}
+\bibcite{onnxruntime2026}{{18}{2026}{{ONNX Runtime Developers}}{{}}}
+\bibcite{park2019specaugment}{{19}{2019}{{Park et~al.}}{{Park, Chan, Zhang, Chiu, Zoph, Cubuk, and Le}}}
+\bibcite{radford2023whisper}{{20}{2023}{{Radford et~al.}}{{Radford, Kim, Xu, Brockman, McLeavey, and Sutskever}}}
+\bibcite{rekesh2023fastconformer}{{21}{2023}{{Rekesh et~al.}}{{Rekesh, Koluguri, Kriman, Majumdar, Noroozi, Huang, Hrinchuk, Puvvada, Kumar, Balam, and Ginsburg}}}
+\bibcite{rudzicz2012torgo}{{22}{2012}{{Rudzicz et~al.}}{{Rudzicz, Namasivayam, and Wolff}}}
+\bibcite{sapc2website}{{23}{2026}{{SAPC2 Organizers}}{{}}}
+\bibcite{shangguan2021latency}{{24}{2021}{{Shangguan et~al.}}{{Shangguan, Prabhavalkar, Su, Mahadeokar, Shi, Zhou, Wu, Le, Kalinli, Fuegen, and Seltzer}}}
+\bibcite{qwen3asr2026}{{25}{2026}{{Shi et~al.}}{{Shi, Wang, Guo, Wang, Zhang, Zhang, Guo, Hao, Xi, Yang, Xu, Zhou, and Lin}}}
+\bibcite{shinohara2022minimum}{{26}{2022}{{Shinohara and Watanabe}}{{}}}
+\bibcite{tian2023bayesrisk}{{27}{2023{a}}{{Tian et~al.}}{{Tian, Yan, Yu, Weng, Yu, and Watanabe}}}
+\bibcite{tian2022carl}{{28}{2022}{{Tian et~al.}}{{Tian, Deng, Li, Ye, Cheng, Li, and Yan}}}
+\bibcite{tian2023peakfirst}{{29}{2023{b}}{{Tian et~al.}}{{Tian, Xiang, Li, Lin, Ding, and Wan}}}
+\bibcite{vyas2024soap}{{30}{2024}{{Vyas et~al.}}{{Vyas, Morwani, Zhao, Kwun, Shapira, Brandfonbrener, Janson, and Kakade}}}
+\bibcite{yu2021fastemit}{{31}{2021}{{Yu et~al.}}{{Yu, Chiu, Li, Chang, Sainath, He, Narayanan, Han, Gulati, Wu, and Pang}}}
+\bibcite{glmasrnano2025}{{32}{2025}{{Z.ai}}{{}}}
+\bibcite{zheng2025sap}{{33}{2025}{{Zheng et~al.}}{{Zheng, Phukon, Na, Cutrell, Han, Hasegawa-Johnson, Jiang, Kuila, Lea, MacDonald, Mantena, Ravichandran, Sari, Tomanek, Yoo, and Zwilling}}}
+\citation{vyas2024soap}
+\@writefile{toc}{\contentsline {section}{\numberline {A}Reproducibility and Evidence Inventory}{13}{appendix.A}\protected@file@percent }
+\newlabel{app:repro}{{A}{13}{Reproducibility and Evidence Inventory}{appendix.A}{}}
+\@writefile{toc}{\contentsline {paragraph}{Frozen artifacts and final stop.}{13}{section*.19}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Runtime and validation.}{13}{section*.20}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {B}Training Recipes and Continuation Histories}{13}{appendix.B}\protected@file@percent }
+\newlabel{app:recipes}{{B}{13}{Training Recipes and Continuation Histories}{appendix.B}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Executed recipe summaries. Limits are packing maxima, not fixed-length truncation. Run-local updates and explicit extensions must be interpreted with their recorded schedule plans. Full configuration, source, and data hashes are linked in the experiment ledger.}}{14}{table.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {C}Additional Model Histories and Negative Results}{14}{appendix.C}\protected@file@percent }
+\newlabel{app:families}{{C}{14}{Additional Model Histories and Negative Results}{appendix.C}{}}
+\@writefile{toc}{\contentsline {paragraph}{Qwen and GLM.}{14}{section*.21}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Nemotron streaming pilot.}{14}{section*.22}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Tiny's negative teacher pilot.}{14}{section*.23}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Earlier Parakeet and Moonshine selections.}{14}{section*.24}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Architecture failures.}{15}{section*.25}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D}Prospective Low-Latency Experiment Plan}{15}{appendix.D}\protected@file@percent }
+\newlabel{app:plan}{{D}{15}{Prospective Low-Latency Experiment Plan}{appendix.D}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E}Agent-Assisted Research Process}{15}{appendix.E}\protected@file@percent }
+\newlabel{app:agents}{{E}{15}{Agent-Assisted Research Process}{appendix.E}{}}
+\gdef \@abspage@last{15}

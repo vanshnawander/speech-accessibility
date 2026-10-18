@@ -1,0 +1,224 @@
+{
+  "accuracy": {
+    "n_utts": 1000,
+    "wer": 0.9742290377616882,
+    "cer": 0.9255495667457581
+  },
+  "weights_sha256": "0aa913f10dbc2bef15eceeea04a2e00d25276f8b606a2cb77f255a9de3dc71ae",
+  "context": [
+    70,
+    0
+  ],
+  "backend": {
+    "precision": "fp32",
+    "threads": 4,
+    "thread_benchmark": [
+      {
+        "threads": 1,
+        "p95_ms": 3.443069150009137
+      },
+      {
+        "threads": 2,
+        "p95_ms": 3.952701150015514
+      },
+      {
+        "threads": 4,
+        "p95_ms": 3.229001150032218
+      }
+    ],
+    "selection_metrics": {
+      "n_utts": 500,
+      "wer": 0.9733150601387024,
+      "cer": 0.9273895621299744
+    },
+    "p95_ms": 3.3352040000181655
+  },
+  "candidates": [
+    {
+      "precision": "fp32",
+      "threads": 4,
+      "thread_benchmark": [
+        {
+          "threads": 1,
+          "p95_ms": 3.443069150009137
+        },
+        {
+          "threads": 2,
+          "p95_ms": 3.952701150015514
+        },
+        {
+          "threads": 4,
+          "p95_ms": 3.229001150032218
+        }
+      ],
+      "selection_metrics": {
+        "n_utts": 500,
+        "wer": 0.9733150601387024,
+        "cer": 0.9273895621299744
+      },
+      "p95_ms": 3.3352040000181655
+    },
+    {
+      "precision": "int8",
+      "threads": 2,
+      "thread_benchmark": [
+        {
+          "threads": 1,
+          "p95_ms": 3.4506544000066697
+        },
+        {
+          "threads": 2,
+          "p95_ms": 3.1384996000156207
+        },
+        {
+          "threads": 4,
+          "p95_ms": 3.7239355999815866
+        }
+      ],
+      "selection_metrics": {
+        "n_utts": 500,
+        "wer": 0.9730870127677917,
+        "cer": 0.9272072315216064
+      },
+      "p95_ms": 3.389457399998718
+    }
+  ],
+  "parity": {
+    "context": [
+      70,
+      0
+    ],
+    "graphs": [
+      {
+        "stage": "first",
+        "frames": 1,
+        "bytes": 21221545,
+        "max_absolute_error": 1.6689300537109375e-06,
+        "reachable_cache_parity_cases": 1
+      },
+      {
+        "stage": "next",
+        "frames": 17,
+        "bytes": 21222497,
+        "max_absolute_error": 3.159046173095703e-05,
+        "reachable_cache_parity_cases": 6
+      }
+    ],
+    "parity": "strict valid-length tests with reachable encoder histories",
+    "frontend_max_error": 0.00011157989501953125,
+    "predictions": [
+      "what to",
+      "what",
+      "what",
+      "what",
+      "what listening"
+    ],
+    "paired_torch_chunk_p50_ms": 5.845351000004939,
+    "paired_torch_chunk_p95_ms": 10.810812100027078,
+    "chunk_p50_ms": 2.4717290000353387,
+    "chunk_p95_ms": 4.830950000007306,
+    "runtime_dependencies": [
+      "numpy",
+      "onnxruntime",
+      "sentencepiece",
+      "threadpoolctl"
+    ],
+    "scope": "Checkpoint standalone runtime parity; full WER/CER is reported separately"
+  },
+  "quantization_gate": "Dev500 WER increase <=0.5 percentage points and CER increase <=0.3 points vs FP32; fastest eligible p95",
+  "selection": "Backend/threads use Dev500; final Dev1000 has no overlapping recording IDs",
+  "cpu": {
+    "chunk_p50_ms": 1.796364000028916,
+    "chunk_p95_ms": 3.652048999811086,
+    "chunk_p99_ms": 5.153716999984681,
+    "deadline_misses": 87,
+    "chunks": 80101,
+    "rtf": 0.02428701454463086
+  },
+  "empty_predictions": 0,
+  "artifact_hashes": {
+    "README.md": "18865ef8ec50d29c8195e7c5a818ce35bfa7fb600874da20ac2add80c8064e16",
+    "first.onnx": "04211759ca9b1dcf5eee012c9e42aa35edcb8a0630dae235866dbb6e729fa1b9",
+    "frontend.npz": "256d9c01a05587fc1ad738e7a273b93fb972f652a1d8314107cf85016a52348e",
+    "model.py": "02332d02d003a7f4a0d4f5522144043188ed4f51af75b439341e876029e47279",
+    "next.onnx": "03434664ad984556fab8d914984036b9edecbfa10c190b70ab2e02f1cf1d4b14",
+    "runtime.json": "f282c96571b43cdcabf076979469f7ed21e324b774e3cba853dc53ec3054877a",
+    "setup.sh": "7c8c341b53128e59a0373ea5979decc8c6cb0ad1fd0efc30fc8fa933a26e8205",
+    "tokenizer.model": "9ab271052c36db501c0907b32377008e1d7b0f757a642f8098463c31b58de648"
+  },
+  "submission_zip": "/runs/experiments/compact_ctc_20261016_v1/pretrained_ctc_2m_v1/cpu_candidates/0aa913f10dbc2bef15eceeea04a2e00d25276f8b606a2cb77f255a9de3dc71ae/cpu_optimized/submission_track2.zip",
+  "submission_sha256": "18e376648e316e7222f479e584106457431b793b91bd73ea7b4462f98162135f",
+  "latency_status": "complete",
+  "latency_dev123": {
+    "n_utts_total": 123,
+    "n_utts_with_timing": 123,
+    "n_utts_with_mfa_start": 123,
+    "ttft_definition": "first_non_empty_partial_or_last - (audio_send_start + mfa_speech_start)",
+    "ttft_stable_definition": "first_stable_partial_or_last - (audio_send_start + mfa_speech_start)",
+    "ttlt_definition": "final_visible - audio_end_oracle",
+    "ttft_sec": {
+      "count": 123,
+      "median": -1.3346283435821533,
+      "p50": -1.3346283435821533,
+      "p90": -0.5149425983428956,
+      "p95": -0.3746936798095705
+    },
+    "ttft_stable_sec": {
+      "count": 123,
+      "median": -1.2919211387634277,
+      "p50": -1.2919211387634277,
+      "p90": -0.37738571166992196,
+      "p95": -0.02694885730743698
+    },
+    "ttlt_sec": {
+      "count": 123,
+      "median": 0.060327768325805664,
+      "p50": 0.060327768325805664,
+      "p90": 0.09559040069580078,
+      "p95": 0.09960880279541015
+    }
+  },
+  "latency_execution": "Official per-record sender/decoder in fresh processes; model load precedes audio timing; resumable after each recording",
+  "track2_contract": {
+    "submission_sha256": "18e376648e316e7222f479e584106457431b793b91bd73ea7b4462f98162135f",
+    "official_evaluator_commit": "43a5e5f074ae7793cc8cd96016048711ec94d9dc",
+    "probe": {
+      "records": 123,
+      "cpu_only": true,
+      "offline_decoding": true,
+      "constructor": "Model()",
+      "edge_sample_counts": [
+        0,
+        1,
+        159,
+        160,
+        161,
+        733,
+        1600,
+        1601
+      ],
+      "numpy_version": "2.2.6",
+      "threads": 4
+    },
+    "official_rejection_check": {
+      "early_emission": {
+        "n_utts_checked": 123,
+        "n_utts_early": 116,
+        "early_emission_rate": 0.943089430894309
+      },
+      "early_emission_threshold": 0.05,
+      "pass_consistency": {
+        "n_utts_compared": 123,
+        "n_utts_missing": 0,
+        "n_utts_mismatch": 0,
+        "final_match_rate": 1.0
+      },
+      "rejected": true,
+      "reasons": [
+        "early first-word emission: 0.9431 > 0.0500"
+      ]
+    },
+    "ready_for_submission": false,
+    "scope": "Exact ZIP setup + Model() CPU batch pass; paced Dev123 from identical runtime bytes; official early-emission and normalized final-transcript checks"
+  }
+}

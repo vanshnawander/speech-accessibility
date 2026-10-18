@@ -1,0 +1,20 @@
+{
+  "reviewer_role": "Independent manuscript acceptance review; prior evidence curator, not manuscript author",
+  "review_started_utc": "2026-10-18T16:23:29.012867+00:00",
+  "scope": "User-requested NeurIPS-style draft, not formal NeurIPS scientific acceptance or successful orchestrator gate",
+  "files": {
+    "main.tex": "36eed5d130ed746406268aca14af9faa1cd17d1b13fd8a77331488fa6b39bb0e",
+    "main.pdf": "e463f3bc5bc19709d06e87ef2275ad3e7520a02c1c071b63cfe4dae4ef743ed4",
+    "evidence/model_results.tex": "b9ab48a690870118cc3e4942c1d97178d2e18697f8f441e8782e3bb3b0d6da3d",
+    "literature/related_work.tex": "3a979670a87ea498d31a83a0f398ee162475caed819e7437a61f6724119f7388",
+    "literature/references.bib": "c01920eacb10a0c27770a41f922b4cad098be5ae80fd7c9b29db02ae225e2f1e",
+    "sections/appendix.tex": "90ef01bc9e1a504527ef55fa4e6174ca0cb6720da1e7a5ef6556795d95998138",
+    "sections/discussion.tex": "16edd43e87f2e6c139036993fb10fde8ed42d4c5ed21bdcc7c763a42ec88961a",
+    "sections/introduction.tex": "412eb20282adc228691df40f1305a895116a28645613058af5bf54c308ebfd4b",
+    "sections/latency.tex": "21853e4a462021cdda77ad4263faa8525122b320f4e38b74dd1c96154b633a30",
+    "sections/methods.tex": "3c53bac8e373d3cf9a11943071aa5d23fbfbf0dca6556ad2d70f7bef93015735",
+    "sections/results.tex": "05ea95876a170697746f0482790869d7ed49b3f104d3f33cc78382db77a7af09"
+  },
+  "known_source_pdf_mismatch": true,
+  "review_status": "needs_changes_pending_rebuild_and_citation_recipe_fixes"
+}

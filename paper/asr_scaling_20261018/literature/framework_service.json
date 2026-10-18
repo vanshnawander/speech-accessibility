@@ -1,0 +1,8 @@
+{
+  "pid": 75655,
+  "port": 8787,
+  "model": "glm-5.2",
+  "reason": "framework README default; privateenv swe-2-high not supported by current authenticated CLI",
+  "walltime_limit_per_agent_seconds": 240,
+  "max_retries": 0
+}

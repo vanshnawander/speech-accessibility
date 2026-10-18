@@ -4,9 +4,13 @@ All command paths are relative to the repository root. Use the `fi-bench` enviro
 
 | File | Execution | Purpose |
 | --- | --- | --- |
+| [benchmark_compact_ctc.py](benchmark_compact_ctc.py) | Local CPU CLI | Measure incremental frontend/encoder/greedy-decode cost across compact CTC sizes, frame rates, thread counts and optional dynamic INT8. |
 | [finalize_moonshine_full_dev.py](finalize_moonshine_full_dev.py) | Local command; no options | Download Modal predictions and score all Dev records with local SCTK. |
 | [local_moonshine_track2_latency.py](local_moonshine_track2_latency.py) | Local CLI | Real-time paced local CPU Track 2 probe for selected Moonshine packages. |
 | [local_parakeet_full_dev.py](local_parakeet_full_dev.py) | Local CLI | Prepare official Dev, resume local Parakeet decoding, and score accuracy and token timing. |
+| [local_parakeet_refinement_dev.py](local_parakeet_refinement_dev.py) | Local CLI | Downloaded full-refinement FP32 checkpoints with BF16 autocast: complete official Dev, resumable memory-bounded batches, official overall/short/long WER and CER. |
+| [local_cohere_dev.py](local_cohere_dev.py) | Local CLI | Offline BF16 Cohere baseline on 500 short/long Dev clips, official SCTK scores, and saved Parakeet comparison on the same IDs. |
+| [local_cohere_dev_batched.py](local_cohere_dev_batched.py) | Local CLI | Memory-bounded full local Cohere Dev evaluation; benchmark, resume, and official scoring. |
 | [local_streaming_parakeet_probe.py](local_streaming_parakeet_probe.py) | Local CLI | Measure genuine cache-aware Nemotron streaming on the local CPU. |
 | [modal_full_dev.py](modal_full_dev.py) | Modal CLI | Full official Parakeet Dev validation on one L40S, followed by CPU scoring. |
 | [modal_full_dev_followup.py](modal_full_dev_followup.py) | Modal CLI | Official 47,929-file Dev comparison for full-weight Ultra step 300. |

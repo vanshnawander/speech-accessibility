@@ -1,0 +1,4 @@
+{"event_id": "7ba57812728c:1", "type": "agent_started", "session_id": "asr-cpu-literature-20261018-v2", "agent_id": "literature", "data": {"role": "literature-survey", "resume": false, "attempt": 1, "recording_attempt": "0001", "devin_model": "glm-5.2", "kind": "pipeline"}, "timestamp": 1792339658.4319417}
+{"event_id": "7ba57812728c:2", "type": "terminal_output", "session_id": "asr-cpu-literature-20261018-v2", "agent_id": "literature", "data": "\u001b]10;?\u0007\u001b]11;?\u0007\u001b[c", "timestamp": 1792339658.550496}
+{"event_id": "7ba57812728c:3", "type": "terminal_output", "session_id": "asr-cpu-literature-20261018-v2", "agent_id": "literature", "data": "Error: Unknown model: 'glm-5.2'\r\nAvailable: \r\n", "timestamp": 1792339664.6085618}
+{"event_id": "7ba57812728c:4", "type": "agent_died", "session_id": "asr-cpu-literature-20261018-v2", "agent_id": "literature", "data": {"retries_exhausted": true}, "timestamp": 1792339664.777552}

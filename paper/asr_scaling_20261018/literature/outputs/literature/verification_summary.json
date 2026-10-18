@@ -1,0 +1,14 @@
+{
+  "included_sources": 33,
+  "research_papers": 24,
+  "arxiv_metadata_verified": 19,
+  "ledger_rows": 247,
+  "unique_queries": 12,
+  "prior_pdf_hash_checks": 7,
+  "prior_pdf_hash_failures": [],
+  "source_notes": 33,
+  "duplicate_bibkeys": [],
+  "missing_citation_keys": [],
+  "related_work_cited_keys": 32,
+  "related_work_word_estimate": 834
+}

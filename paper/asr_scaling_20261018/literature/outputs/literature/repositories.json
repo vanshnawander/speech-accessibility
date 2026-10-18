@@ -1,0 +1,13 @@
+[
+  {
+    "repository_url": "https://github.com/datalab-to/indra.git",
+    "local_path": "/home/vanshnawander/Documents/speech-accessibility/external/indra",
+    "commit": "3d773aeedc5d79d1d0a2a04007a9075cd71a59f4",
+    "code_license": "Apache-2.0",
+    "model_license": "modified OpenRAIL-M per modelcard; not assumed to be code license",
+    "linked_source_keys": [
+      "indra2026"
+    ],
+    "verification": "existing canonical checkout remote and commit read; local prior ONNX graph audit inspected; repository code not executed by this literature work"
+  }
+]

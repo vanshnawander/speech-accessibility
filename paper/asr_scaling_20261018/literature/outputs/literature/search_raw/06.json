@@ -1,0 +1,743 @@
+{
+  "query": "Guiding CTC Posterior Spike Timings knowledge distillation",
+  "results": [
+    {
+      "template": "default.html",
+      "title": "[1904.08311] Guiding CTC Posterior Spike Timings for Improved ...",
+      "content": "17 Apr 2019 ... Title:Guiding CTC Posterior Spike Timings for Improved Posterior Fusion and Knowledge Distillation ... Abstract:Conventional automatic speech\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        1
+      ],
+      "score": 1.0,
+      "category": "general",
+      "url": "https://arxiv.org/abs/1904.08311",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/abs/1904.08311",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Guiding Frame-Level CTC Alignments Using Self-knowledge ... - arXiv",
+      "content": "12 Jun 2024 ... spike timings to ... Audhkhasi, \u201cGuiding CTC Posterior Spike Tim- ings for Improved Posterior Fusion and Knowledge Distillation,\u201d in Proc.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        5
+      ],
+      "score": 0.2,
+      "category": "general",
+      "url": "https://arxiv.org/pdf/2406.07909",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/pdf/2406.07909",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "\u202aKartik Audhkhasi\u202c - \u202aGoogle Scholar\u202c",
+      "content": "Guiding CTC posterior spike timings for improved posterior fusion and knowledge distillation. G Kurata, K Audhkhasi. arXiv preprint arXiv:1904.08311, 2019. 68\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        6
+      ],
+      "score": 0.16666666666666666,
+      "category": "general",
+      "url": "https://scholar.google.com/citations?user=exfd3QsAAAAJ&hl=en",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "scholar.google.com",
+        "/citations",
+        "",
+        "user=exfd3QsAAAAJ&hl=en",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "cr-ctc: consistency regularization on ctc - ICLR Proceedings",
+      "content": "enforced exclusively on the CTC spike frames. Cons-KD (Yoon et al ... Guiding frame-level ctc alignments using self- knowledge distillation. arXiv\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        12
+      ],
+      "score": 0.08333333333333333,
+      "category": "general",
+      "url": "https://proceedings.iclr.cc/paper_files/paper/2025/file/432540ba4d35a2010ebfbaa3d5cb4640-Paper-Conference.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "proceedings.iclr.cc",
+        "/paper_files/paper/2025/file/432540ba4d35a2010ebfbaa3d5cb4640-Paper-Conference.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "[IBM] IBM Research advances in end-to-end speech recognition at ...",
+      "content": "18 Oct 2019 ... \u201cGuiding CTC Posterior Spike Timings for Improved Posterior Fusion and Knowledge Distillation,\u201d G. Kurata and K. Audhkhasi Traditional ASR\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        14
+      ],
+      "score": 0.07142857142857142,
+      "category": "general",
+      "url": "https://www.facebook.com/ITexam/posts/ibm-ibm-research-advances-in-end-to-end-speech-recognition-at-interspeech-2019-e/2991070704243182/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.facebook.com",
+        "/ITexam/posts/ibm-ibm-research-advances-in-end-to-end-speech-recognition-at-interspeech-2019-e/2991070704243182/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Delayed Knowledge Distillation based CTC for Low-Latency ...",
+      "content": "17 Aug 2025 ... Audhkhasi, \u201cGuiding ctc posterior spike timings for improved posterior fusion and knowledge distillation,\u201d arXiv preprint arXiv:1904.08311, 2019\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        16
+      ],
+      "score": 0.0625,
+      "category": "general",
+      "url": "https://www.isca-archive.org/interspeech_2025/li25u_interspeech.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.isca-archive.org",
+        "/interspeech_2025/li25u_interspeech.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Delayed Knowledge Distillation based CTC for Low-Latency ... - arXiv",
+      "content": "28 May 2025 ... Audhkhasi, \u201cGuiding ctc posterior spike timings for improved posterior fusion and knowledge distillation,\u201d arXiv preprint arXiv:1904.08311, 2019\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        20
+      ],
+      "score": 0.05,
+      "category": "general",
+      "url": "https://arxiv.org/pdf/2505.22069",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/pdf/2505.22069",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Knowledge Distillation For CTC-based Speech Recognition Via ...",
+      "content": "22 Sept 2022 ... Guiding-CTC [25] can align the spike timings be- tween teacher and ... Audhkhasi, \u201cGuiding ctc posterior spike tim- ings for improved\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTNde7v73ogP3kH1HMVA3vshWTVKufrnQxs-PneW5uc7EG2LtuGloUk3Q4&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        2
+      ],
+      "score": 0.5,
+      "category": "general",
+      "url": "https://www.isca-archive.org/interspeech_2022/tian22_interspeech.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.isca-archive.org",
+        "/interspeech_2022/tian22_interspeech.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Factorized and progressive knowledge distillation for CTC-based ...",
+      "content": "However, applying KD to connectionist temporal classification (CTC) ASR model is challenging due to its peaky posterior property. In this paper, we propose to\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTiT1ZXRM0jRIeZXgZ1UA2us16sQ9mfTPSyLlLi8X9IguftEMK4wVK8fA&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        3
+      ],
+      "score": 0.3333333333333333,
+      "category": "general",
+      "url": "https://www.sciencedirect.com/science/article/abs/pii/S0167639324000438",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.sciencedirect.com",
+        "/science/article/abs/pii/S0167639324000438",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "What is CTC? | Activeloop Glossary",
+      "content": "Distilling the Knowledge of BERT for CTC-based ASR http ... .Guiding CTC Posterior Spike Timings for Improved Posterior Fusion and Knowledge Distillation\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSxOZ-3TUhs-AN5z3AV_SmI7LDefUBUXlQ4tnJfzaXVIC3kStzs5FiC8lOH&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        4
+      ],
+      "score": 0.25,
+      "category": "general",
+      "url": "https://www.activeloop.ai/resources/glossary/connectionist-temporal-classification-ctc/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.activeloop.ai",
+        "/resources/glossary/connectionist-temporal-classification-ctc/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "EM-Network: Oracle Guided Self-distillation for Sequence Learning",
+      "content": "Guiding ctc posterior spike timings for improved posterior fusion and knowledge distillation. In Proc. INTERSPEECH, 2019. Liang, X. et al. R-drop\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTRhjAy-X36dl-8G36uSwhzIPQvyHQjO1x9g9dmJgGrNrkodrF0R5Z8trE&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        7
+      ],
+      "score": 0.14285714285714285,
+      "category": "general",
+      "url": "https://proceedings.mlr.press/v202/yoon23a/yoon23a.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "proceedings.mlr.press",
+        "/v202/yoon23a/yoon23a.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "CTC Alignments Improve Autoregressive Translation - alphaXiv",
+      "content": "11 Oct 2022 ... Guiding CTC Posterior Spike Timings for Improved Posterior Fusion and Knowledge Distillation02 Jul 2019 Improving CTC-based speech\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQYGsTNHiuobNrwOfoQURHbv3BX-u3qWvVd15iYZV9fKpbHUGTw8voCtw&s=0",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        8
+      ],
+      "score": 0.125,
+      "category": "general",
+      "url": "https://www.alphaxiv.org/abs/2210.05200",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.alphaxiv.org",
+        "/abs/2210.05200",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Frame and sequence level knowledge distillation. - ResearchGate",
+      "content": "In [7], the student is trained in a way that the CTC spike timings align with those of the teacher. ... ... While one solution would be to have the teacher\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ9-md4_IO0mu6AP93JVXAg4pLg8UrrP_spVK8zKNyHeHb9UVoqnoSaNRY&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        9
+      ],
+      "score": 0.1111111111111111,
+      "category": "general",
+      "url": "https://www.researchgate.net/figure/Frame-and-sequence-level-knowledge-distillation_fig1_327389374",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.researchgate.net",
+        "/figure/Frame-and-sequence-level-knowledge-distillation_fig1_327389374",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Knowledge Distillation from Offline to Streaming RNN Transducer for ...",
+      "content": "... CTC for end-to-end speech recognition,\u201d in Proc. SLT, 2018, pp. 411\u2013417. [29] \u2014\u2014, \u201cGuiding CTC posterior spike timings for improved poste- rior fusion and\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQLwiDiw2-2tpNjjLjb0ZlAYSpBSDnr2oOTOGF3wGiQoR_iVr8tjDSSwqZ1&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        10
+      ],
+      "score": 0.1,
+      "category": "general",
+      "url": "http://www.interspeech2020.org/uploadfile/pdf/Wed-1-5-3.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "http",
+        "www.interspeech2020.org",
+        "/uploadfile/pdf/Wed-1-5-3.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Probabilistic Co-Control in Brain-Computer Interfaces - bioRxiv",
+      "content": "6 Apr 2026 ... Guiding ctc posterior spike timings for improved posterior fusion and knowledge distillation. arXiv preprint arxiv:1904.08311, 2019. Google\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT4WVIMSvF5fWhem7c6i9nCqzlC-mXHDhM-oxMwsS9axPsElYTA8d2mUA&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        11
+      ],
+      "score": 0.09090909090909091,
+      "category": "general",
+      "url": "https://www.biorxiv.org/content/10.64898/2026.04.02.715749v1.full-text",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.biorxiv.org",
+        "/content/10.64898/2026.04.02.715749v1.full-text",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Cons-KD: Dropout-Robust Knowledge Distillation for CTC-Based ...",
+      "content": "23 Sept 2024 ... In the Guided CTC framework, the approach focuses on distilling the spike timings from the teacher model. ... Audhkhasi, ''Guiding CTC posterior\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRJcLlUYuR1TG_U-zKXghvFKiVkOysxRa_X5Cc1GNqa-YEOPlQf8Dq1d5c&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        13
+      ],
+      "score": 0.07692307692307693,
+      "category": "general",
+      "url": "https://ieeexplore.ieee.org/iel8/6287639/10380310/10676954.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "ieeexplore.ieee.org",
+        "/iel8/6287639/10380310/10676954.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "ASR IS ALL YOU NEED: CROSS-MODAL DISTILLATION FOR LIP ...",
+      "content": "[26] Gakuto Kurata and Kartik Audhkhasi, \u201cGuiding CTC Posterior Spike. Timings for Improved Posterior Fusion and Knowledge Distillation,\u201d in INTERSPEECH, 2019.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRCGIETlkZPv84FRxn9_M-uaBXpIpbyaM_GvTnaw-z89O9pk0EVVmbU3iir&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        15
+      ],
+      "score": 0.06666666666666667,
+      "category": "general",
+      "url": "https://ora.ox.ac.uk/objects/uuid:4dd00d72-8361-4409-acba-ca559df98f0a/files/s8623hx882",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "ora.ox.ac.uk",
+        "/objects/uuid:4dd00d72-8361-4409-acba-ca559df98f0a/files/s8623hx882",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Recent Advances in End-to-End Automatic Speech Recognition",
+      "content": "Audhkhasi, \u201cGuiding CTC posterior spike tim- ings for improved posterior fusion and knowledge distillation,\u201d in. Proc. Interspeech, 2019, pp. 1616\u20131620. [113]\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRZw40lrMkODkgj7G1v3wYQ1SrU7QjihUMRAgLmuy6PCjqVKxk8W0BmOUw&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        17
+      ],
+      "score": 0.058823529411764705,
+      "category": "general",
+      "url": "https://www.microsoft.com/en-us/research/wp-content/uploads/2022/05/Overview_E2EASR.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.microsoft.com",
+        "/en-us/research/wp-content/uploads/2022/05/Overview_E2EASR.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Recent Progresses in Deep Learning Based Acoustic Models",
+      "content": "Abstract \u00b7 Attention model, \u00b7 convolutional neural network (CNN), \u00b7 connectionist temporal classification (CTC), \u00b7 deep learning (DL), \u00b7 long short-term memory (LSTM)\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSLuKvVGKGcf3ZrbwTMHYmgBREh2LozwuEH6ZQM2B6GjcbJt3mMo3VtFEM&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        18
+      ],
+      "score": 0.05555555555555555,
+      "category": "general",
+      "url": "https://www.ieee-jas.net/article/doi/10.1109/JAS.2017.7510508",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.ieee-jas.net",
+        "/article/doi/10.1109/JAS.2017.7510508",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Extracting Phonetic Posterior-Based Features for Detecting Multiple ...",
+      "content": "proposed posterior posteriorgram ... Audhkhasi, \u201cGuiding CTC posterior spike timings for improved posterior fusion and knowledge distillation,\u201d in Proc.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTsEfOQJCzm4843t0IzvBIiFdArwDkzUJ0SQzM4t6VdvzApTHLQfZ6R1pg&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        19
+      ],
+      "score": 0.05263157894736842,
+      "category": "general",
+      "url": "https://www.inf.u-szeged.hu/~ggabor/publlist/2023-tnsre-sm.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.inf.u-szeged.hu",
+        "/~ggabor/publlist/2023-tnsre-sm.pdf",
+        "",
+        "",
+        ""
+      ]
+    }
+  ],
+  "answers": [],
+  "corrections": [],
+  "infoboxes": [],
+  "suggestions": [],
+  "unresponsive_engines": [
+    [
+      "brave",
+      "Suspended: too many requests"
+    ],
+    [
+      "duckduckgo",
+      "CAPTCHA"
+    ],
+    [
+      "startpage",
+      "Suspended: CAPTCHA"
+    ]
+  ]
+}

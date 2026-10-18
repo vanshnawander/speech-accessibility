@@ -1,0 +1,14 @@
+[
+  {
+    "local": "paper/asr_scaling_20261018/evidence/ctc_26m_final_progress.json",
+    "remote": "experiments/compact_ctc_20261016_v1/pretrained_medium/training/progress.json"
+  },
+  {
+    "local": "paper/asr_scaling_20261018/evidence/ctc_26m_final_export.json",
+    "remote": "experiments/compact_ctc_20261016_v1/pretrained_medium/training/export.json"
+  },
+  {
+    "local": "paper/asr_scaling_20261018/evidence/tiny_distillation_decision.json",
+    "remote": "experiments/moonshine_tiny_20261016_v1/distillation/student_pilot/decision.json"
+  }
+]

@@ -1,0 +1,66 @@
+{
+  "candidates": [
+    {
+      "policy": {
+        "max_items": 96,
+        "padded_seconds": 768,
+        "attention_cost": 80000,
+        "accumulation": 1
+      },
+      "audio_seconds_per_compute_second": 5332.6161420581075,
+      "audio_seconds_per_wall_second": 5208.474639742007,
+      "wall_seconds": 26.510272429004544,
+      "measured_steps": 236,
+      "teacher_targets_used": 16907,
+      "data_wait_seconds": 0.01456107699777931,
+      "peak_allocated_gb": 7.957902848,
+      "gpu_utilization_samples": 106,
+      "gpu_utilization_mean_percent": 82.91509433962264,
+      "gpu_utilization_recent_mean_percent": 82.91509433962264
+    },
+    {
+      "policy": {
+        "max_items": 192,
+        "padded_seconds": 1536,
+        "attention_cost": 160000,
+        "accumulation": 1
+      },
+      "audio_seconds_per_compute_second": 5586.170418115966,
+      "audio_seconds_per_wall_second": 5491.016108656062,
+      "wall_seconds": 25.74207560600189,
+      "measured_steps": 130,
+      "teacher_targets_used": 19065,
+      "data_wait_seconds": 0.04297884101833915,
+      "peak_allocated_gb": 15.578126336,
+      "gpu_utilization_samples": 103,
+      "gpu_utilization_mean_percent": 94.76699029126213,
+      "gpu_utilization_recent_mean_percent": 94.76699029126213
+    },
+    {
+      "policy": {
+        "max_items": 384,
+        "padded_seconds": 3072,
+        "attention_cost": 240000,
+        "accumulation": 1
+      },
+      "audio_seconds_per_compute_second": 5099.984401273494,
+      "audio_seconds_per_wall_second": 5054.693328474701,
+      "wall_seconds": 25.62535636300163,
+      "measured_steps": 63,
+      "teacher_targets_used": 16661,
+      "data_wait_seconds": 0.012313160019402858,
+      "peak_allocated_gb": 29.979606528,
+      "gpu_utilization_samples": 103,
+      "gpu_utilization_mean_percent": 97.30097087378641,
+      "gpu_utilization_recent_mean_percent": 97.30097087378641
+    }
+  ],
+  "selected": {
+    "max_items": 192,
+    "padded_seconds": 1536,
+    "attention_cost": 160000,
+    "accumulation": 1
+  },
+  "minimum_sustained_utilization_percent": 60,
+  "feature_cache_sha256": "591c09e9d0aaa341075fd58e255f1cace7cb04e111a6b12a112dc7a41571d488"
+}

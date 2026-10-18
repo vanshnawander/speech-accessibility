@@ -1,0 +1,59 @@
+{
+  "query": "CTC compact ASR 1M 5M dysarthric stable first word latency CPU",
+  "results": [
+    {
+      "template": "default.html",
+      "title": "MedAca 2.0 Word List Analysis | PDF | Cancer | Medicine - Scribd",
+      "content": "3E3CF80F497AA3EFC186DD5859D_F7992C9D_1A07A3 - Free download as Excel Spreadsheet (.xls / .xlsx), PDF File (.pdf), Text File (.txt) or read online for free.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQPnNdKYOJA7bKUkVqWpKx0ZQelOHAo6hf_2uXnvH5lV38rZ5-YxR4eNe0&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        1
+      ],
+      "score": 1.0,
+      "category": "general",
+      "url": "https://www.scribd.com/document/867833593/3E3CF80F497AA3EFC186DD5859D-F7992C9D-1A07A3",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.scribd.com",
+        "/document/867833593/3E3CF80F497AA3EFC186DD5859D-F7992C9D-1A07A3",
+        "",
+        "",
+        ""
+      ]
+    }
+  ],
+  "answers": [],
+  "corrections": [],
+  "infoboxes": [],
+  "suggestions": [],
+  "unresponsive_engines": [
+    [
+      "brave",
+      "Suspended: too many requests"
+    ],
+    [
+      "duckduckgo",
+      "timeout"
+    ],
+    [
+      "startpage",
+      "Suspended: CAPTCHA"
+    ]
+  ]
+}

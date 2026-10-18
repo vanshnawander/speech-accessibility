@@ -1,0 +1,743 @@
+{
+  "query": "Moonshine streaming speech recognition 2026 original 2024",
+  "results": [
+    {
+      "template": "default.html",
+      "title": "Moonshine Voice \u2014 A fast, accurate open-source speech ... - AI Deck",
+      "content": "4 Mar 2026 ... An open-source voice processing toolkit developed by Moonshine AI in the United States. It bundles speech-to-text, text-to-speech,\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRgzeS-RhlEeWSpNf6Uqd_5VBJeoMYTnjoK4_C1v-LsXwSQQfDqF7zOHXed&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        1
+      ],
+      "score": 1.0,
+      "category": "general",
+      "url": "https://ai-deck.app/blog/moonshine-voice/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "ai-deck.app",
+        "/blog/moonshine-voice/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Moonshine Streaming - Hugging Face",
+      "content": "4 Feb 2026 ... Moonshine Streaming is a streaming variant of the Moonshine speech recognition model, optimized for real-time transcription with low latency.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQhPDioUJSrzc5eT_wSwJVzLsWtz-EcoiYtkD7i5tYXbUcQKP-ll0bXCeM&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        2
+      ],
+      "score": 0.5,
+      "category": "general",
+      "url": "https://huggingface.co/docs/transformers/en/model_doc/moonshine_streaming",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "huggingface.co",
+        "/docs/transformers/en/model_doc/moonshine_streaming",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Moonshine AI - GitHub",
+      "content": "Very low latency speech to text, intent recognition, and text to speech, for building voice agents and interfaces - moonshine-ai/moonshine.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQrqV09eiBb4SIxio6P9o_kTWCOVAzHCxJuc8AgvxA75RF37CAntVxoMjM_&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        4
+      ],
+      "score": 0.25,
+      "category": "general",
+      "url": "https://github.com/moonshine-ai/moonshine",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "github.com",
+        "/moonshine-ai/moonshine",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Moonshine Tiny Context, Specs & Sources (October 2026)",
+      "content": "They do not produce a weighted text-model score. ... Read this first. Moonshine Tiny has no weighted text-model benchmark rows. Its Fermion speech evaluation\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRNA2ILb1fy_KWYJtfSrmAPoQPhhsG_Mz_WNUTAgJZSjppP_awDQDWrgik&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        5
+      ],
+      "score": 0.2,
+      "category": "general",
+      "url": "https://benchlm.ai/models/moonshine-tiny",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "benchlm.ai",
+        "/models/moonshine-tiny",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Moonshine v2: Ergodic Streaming Encoder ASR for Latency-Critical ...",
+      "content": "2 May 2026 ... Latency-critical speech applications (e.g., live transcription, voice commands, and real-time translation) demand low time-to-first-token\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSmIpprfAHg_5imyzoQ5KsD9p8KKAsiXDZgm5VavKeWkYG6o061saUMo78&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        6
+      ],
+      "score": 0.16666666666666666,
+      "category": "general",
+      "url": "https://www.researchgate.net/publication/400742422_Moonshine_v2_Ergodic_Streaming_Encoder_ASR_for_Latency-Critical_Speech_Applications",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.researchgate.net",
+        "/publication/400742422_Moonshine_v2_Ergodic_Streaming_Encoder_ASR_for_Latency-Critical_Speech_Applications",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Moonshine Voice is a free, open-source AI toolkit that ... - GIGAZINE",
+      "content": "25 Feb 2026 ... -ai/moonshine: Fast and accurate automatic speech recognition (ASR) for edge devices https://github.com/moonshine-ai/moonshine Moonshine Voice\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSviN1hgx0BScjDRt7gOl0rgcJQBX_eqnJisqqFRAJmBRuYva3r3E_An-s&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        8
+      ],
+      "score": 0.125,
+      "category": "general",
+      "url": "https://gigazine.net/gsc_news/en/20260225-moonshine-voice/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "gigazine.net",
+        "/gsc_news/en/20260225-moonshine-voice/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Best open-source speech-to-text models for voice applications in 2026",
+      "content": "30 Sept 2026 ... Compare the best models for 2026 \u2014 Whisper, NVIDIA Canary, Parakeet, Moonshine \u2014 and when to buy instead. Abstract green sphere illustration.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQZnMYSDPG5NEqSz9MtXrQZNgLUqLrkszENoFOgLhvgB2sB3tyU7Qy1YLkq&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        10
+      ],
+      "score": 0.1,
+      "category": "general",
+      "url": "https://www.assemblyai.com/blog/top-open-source-stt-options-for-voice-applications",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.assemblyai.com",
+        "/blog/top-open-source-stt-options-for-voice-applications",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "transformers/docs/source/en/model_doc/moonshine_streaming.md ...",
+      "content": "Moonshine Streaming is a streaming variant of the Moonshine speech recognition model, optimized for real-time transcription with low latency.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTAE-MKflEkJ9E0c9aZAlTx5HGaZz4aS3fp6JN3ScuDqwvNBMhF-E7MCz4&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        11
+      ],
+      "score": 0.09090909090909091,
+      "category": "general",
+      "url": "https://github.com/huggingface/transformers/blob/main/docs/source/en/model_doc/moonshine_streaming.md",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "github.com",
+        "/huggingface/transformers/blob/main/docs/source/en/model_doc/moonshine_streaming.md",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Best open-source speech-to-text models in 2026 - Gladia",
+      "content": "14 Apr 2026 ... Purpose-built for edge and on-device deployment: Moonshine by Useful Sensors is designed for real-time speech recognition on resource-\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRj-nOVanVbO84vBBQt1c4Kw4CmUkjq5k0YWdC7myYIrP9SnNMUSO0rYaQ&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        12
+      ],
+      "score": 0.08333333333333333,
+      "category": "general",
+      "url": "https://www.gladia.io/blog/best-open-source-speech-to-text-models",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.gladia.io",
+        "/blog/best-open-source-speech-to-text-models",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Moonshine v2: Ergodic Streaming Encoder ASR for Latency-Critical ...",
+      "content": "12 Feb 2026 ... Latency-critical speech applications\u2014including live transcription, voice commands, and real-time translation\u2014demand low time-to-first-token\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        3
+      ],
+      "score": 0.3333333333333333,
+      "category": "general",
+      "url": "https://arxiv.org/html/2602.12241v1",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/html/2602.12241v1",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Moonshine v2: Ergodic Streaming Encoder ASR for Latency ... - arXiv",
+      "content": "12 Feb 2026 ... in the original Moonshine work (Jeffries et al., 2024). ... Moonshine: Speech recognition for live transcription and voice commands, 2024.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        7
+      ],
+      "score": 0.14285714285714285,
+      "category": "general",
+      "url": "https://arxiv.org/pdf/2602.12241",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/pdf/2602.12241",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Speech Recognition (ASR) \u2014 CTC, RNN-T, Attention",
+      "content": "In 2026, SOTA WER on LibriSpeech test-clean is 1.4% (Parakeet-TDT-1.1B, NVIDIA) and 1.58% (Whisper-Large-v3-turbo). The differences are tiny; the deployment\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        9
+      ],
+      "score": 0.1111111111111111,
+      "category": "general",
+      "url": "https://aiengineeringfromscratch.com/lesson?path=phases%2F06-speech-and-audio%2F04-speech-recognition-asr",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "aiengineeringfromscratch.com",
+        "/lesson",
+        "",
+        "path=phases%2F06-speech-and-audio%2F04-speech-recognition-asr",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "AI Voice Recognition: A Beginner's Guide (2026) - Deepgram",
+      "content": "21 Apr 2026 ... Test latency on your target hardware first. Enterprise deployment (contact center, sales analytics): Prioritize streaming accuracy on noisy\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQy44gWYnZDlNBlHQZ81yo67K3hVBjKYUlzW9pOIuV5FL_csBaR8o_RhAg&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        13
+      ],
+      "score": 0.07692307692307693,
+      "category": "general",
+      "url": "https://deepgram.com/learn/ai-voice-recognition-beginners-guide",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "deepgram.com",
+        "/learn/ai-voice-recognition-beginners-guide",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Moonshine Web: Real-time in-browser speech recognition that's ...",
+      "content": "18 Dec 2024 ... 2, which added support for Moonshine, a family of speech-to-text models optimized for fast and accurate automatic speech recognition on resource\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTmPpCV4J2OLKCXjLNRbBsFG5Gn9QtFwJGJVhL5AYU6BYTSF1Mjb3s502OK&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        14
+      ],
+      "score": 0.07142857142857142,
+      "category": "general",
+      "url": "https://www.reddit.com/r/LocalLLaMA/comments/1hh5y87/moonshine_web_realtime_inbrowser_speech/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.reddit.com",
+        "/r/LocalLLaMA/comments/1hh5y87/moonshine_web_realtime_inbrowser_speech/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Top 6 speech to text AI solutions in 2026 - Fingoweb",
+      "content": "5 Jun 2025 ... It offers both real-time and batch transcription, making it suitable for use cases like live captioning, call analysis, and content indexing.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQaDQwYURAOLqJ_W2qaPIHRahYXomuSYUsdkTneKbD0nb_Yx-92tVlCTuU&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        15
+      ],
+      "score": 0.06666666666666667,
+      "category": "general",
+      "url": "https://www.fingoweb.com/blog/top-6-speech-to-text-ai-solutions-in-2026/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.fingoweb.com",
+        "/blog/top-6-speech-to-text-ai-solutions-in-2026/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Whisper in the Browser: Local Speech-to-Text, Reviewed - Loft Tools",
+      "content": "10 Jul 2026 ... Whisper and Moonshine can transcribe speech fully on your device via WASM or WebGPU. How accurate and fast each path is, and where the\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRm8pvHIXJM9aQzuDnI5cF6VS5ErxHxOS85FveyiW06BWkmlUY_ReNZlC4&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        16
+      ],
+      "score": 0.0625,
+      "category": "general",
+      "url": "https://lofttools.com/blog/local-whisper-browser-speech-to-text/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "lofttools.com",
+        "/blog/local-whisper-browser-speech-to-text/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Best open source speech-to-text (STT) model in 2026 ... - Northflank",
+      "content": "6 Jan 2026 ... Whisper Large V3 Turbo or Distil-Whisper when you need much faster throughput; Parakeet TDT for ultra low-latency streaming; Moonshine for edge\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRdN5I7akplpRnfqQDAGBNNHrqLs1CjiOgWZZmGjs0FLWHgpNjk5o-GKe6f&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        17
+      ],
+      "score": 0.058823529411764705,
+      "category": "general",
+      "url": "https://northflank.com/blog/best-open-source-speech-to-text-stt-model-in-2026-benchmarks",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "northflank.com",
+        "/blog/best-open-source-speech-to-text-stt-model-in-2026-benchmarks",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Top 6 Real-Time Speech-to-Speech APIs and Libraries To Build ...",
+      "content": "6 Oct 2025 ... Moonshine: Advanced speech recognition with Whisper-level accuracy. ... ai's Pulse speech-to-text API: Streaming transcription paired with\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRtQAAlk3WXjICFg-H04U4uBxuua8cKYRS6Fs8YZU-XqbRMlJdrXeiT4Fom&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        18
+      ],
+      "score": 0.05555555555555555,
+      "category": "general",
+      "url": "https://getstream.io/blog/speech-apis/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "getstream.io",
+        "/blog/speech-apis/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Manjunath Kudlur | alphaXiv",
+      "content": "We present the Flavors of Moonshine, a suite of tiny automatic speech recognition (ASR) models specialized for a range of underrepresented languages. Prevailing\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTl_hJFNTO14n1y_lRKcN43VxUN4jfjghzaCS9x3ANT2ygJbpD7G4EgQQ&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        19
+      ],
+      "score": 0.05263157894736842,
+      "category": "general",
+      "url": "https://www.alphaxiv.org/@manjunath-kudlur",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.alphaxiv.org",
+        "/@manjunath-kudlur",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Measuring benchmark optimization in speech recognition",
+      "content": "21 Aug 2026 ... CohereLabs/cohere-transcribe-03-2026, \u274c Mr President\u2026 \u274c Mr ... moonshine-ai/moonshine-streaming-medium, \u2713 thank you mr president\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTvBvsW9mQGyooZfUpK30CN_NWsYD4OToKrz-9AQhgNzgJ2ex9J8v-72s07&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        20
+      ],
+      "score": 0.05,
+      "category": "general",
+      "url": "https://huggingface.co/blog/asr-benchmark-optimization",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "huggingface.co",
+        "/blog/asr-benchmark-optimization",
+        "",
+        "",
+        ""
+      ]
+    }
+  ],
+  "answers": [],
+  "corrections": [],
+  "infoboxes": [],
+  "suggestions": [],
+  "unresponsive_engines": [
+    [
+      "brave",
+      "Suspended: too many requests"
+    ],
+    [
+      "duckduckgo",
+      "CAPTCHA"
+    ],
+    [
+      "startpage",
+      "Suspended: CAPTCHA"
+    ]
+  ]
+}

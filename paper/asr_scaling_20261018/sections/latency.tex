@@ -1,0 +1,47 @@
+\section{Why Millisecond Computation Still Produces a Late First Word}
+\label{sec:latency}
+\subsection{Reference contract and timing definitions}
+Track 2 accepts 1,600-sample, 16\,kHz mono float32 chunks through five model methods. The unpaced accuracy pass and real-time 100\,ms streaming pass must yield identical normalized final transcripts. We pin the reference evaluator to commit \texttt{43a5e5f074ae7793cc8cd96016048711ec94d9dc} and use the competition runtime image by digest. Package setup, runtime/member SHA-256, CPU providers, reset, short/empty inputs, repeated EOF, and offline inference are checked. The 5M package uses only NumPy, ONNX Runtime, SentencePiece, and threadpoolctl at inference.
+
+For utterance $u$, let $s_u$ be the reference sender's audio-start timestamp, $a_u$ the MFA utterance speech-start offset, $D_u$ audio duration, and $f_u$ final-visible time. If $e_u$ is the first nonempty text event and $c_u$ the earliest event after which the final hypothesis's first word never changes, the reference metrics are
+\begin{equation}
+ \mathrm{TTFT}_u=e_u-(s_u+a_u),\quad
+ \mathrm{TTFT}^{\rm stable}_u=c_u-(s_u+a_u),\quad
+ \mathrm{TTLT}_u=f_u-(s_u+D_u).
+\end{equation}
+The empty-output fallback is the final event. Stability concerns the final hypothesis, not agreement with the reference word. Incorrect fluent output can therefore have favorable latency, making WER/CER indispensable. The reference ranking combines $[P50(\mathrm{TTFT}^{\rm stable})+P50(\mathrm{TTLT})]/2$. It rejects more than 5\% early stable emissions and any normalized batch/stream final mismatch.
+
+\begin{table}[t]
+\centering\small
+\caption{Dev123 reference-code latency in milliseconds. Values are P50/P95. The 5M and Tiny runs use the pinned official Docker image with four CPU cores; the 1M measurement uses the same pinned reference code in its CPU qualification image. Different acoustic/partial policies and process lifetimes remain confounds. No row is a hosted test score.}
+\label{tab:latency}
+\begin{tabular}{lrrr}
+\toprule Model & TTFT & Stable TTFT & TTLT \\
+\midrule
+1.06M causal CTC & 383/740 & 615/1217 & 58/99 \\
+5.87M CTC, step 97,500 & 595/1197 & 698/1917 & 59/99 \\
+27.09M Moonshine Tiny & 614/1579 & 1720/5310 & 171/368 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Observed 5M emission behavior}
+The frozen step-97,500 5M model processes 80,101 Dev1000 input chunks with median 2.36\,ms and p95 4.59\,ms computation, at compute real-time factor 0.0312, in its Debian/Python~3.12 CPU qualification image. A separate pinned official-Docker/Python~3.11 run measures paced Dev123: median ordinary TTFT is 594.98\,ms, stable TTFT is 697.96\,ms, and TTLT is 59.43\,ms (Table~\ref{tab:latency}). The archive and pinned core inference dependencies are unchanged, but these are not same-run instrumentation measurements. Its median-based ranking latency is 378.69\,ms. All 123 normalized final transcripts match across passes, with zero early emissions. The raw timing traces and rejection checks were independently recomputed locally and matched the Docker report exactly. Model initialization precedes audio timing.
+
+These computation and latency quantiles are measured on different populations and cannot be subtracted to produce an exact causal decomposition. Their scales make CPU arithmetic an unlikely dominant explanation under the measured qualification conditions. Figure~\ref{fig:latency} shows that 91/123 first emitted words already equal the eventual first word. In the remaining 32, subword pieces extend or change it; the per-record first-to-stable gap has p90 501\,ms and maximum 2.70\,s. Its median is zero. Subtracting the population medians, 698 minus 595\,ms, would incorrectly suggest that every utterance spends about 103\,ms revising text.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{figures/5m_latency_mechanism.pdf}
+\caption{Latency of the step-97,500 5.87M CTC package on Dev123. Left: empirical distributions, including the full observed tail. TTFT is measured from MFA utterance onset; TTLT is measured from oracle audio end. Right: paired first and stable TTFT. The dotted target is 100\,ms. In 91/123 recordings the first emitted word remains unchanged; none reaches onset-based stable TTFT at most 100\,ms. These are emission measurements, not a correctness guarantee or chunk-computation distribution.}
+\label{fig:latency}
+\end{figure}
+
+\subsection{What would be required for sub-100 ms stable TTFT?}
+The model already uses zero attention lookahead. Its 10\,ms frontend hop and stride-eight encoder give an 80\,ms acoustic output grid; the centered 512-point FFT requires 16\,ms of future samples, and the official sender delivers 100\,ms chunks. The 70-frame cache is past context, not a 5.6-second wait. There is no additional confidence timer before partial emission. Moreover, the reference sender queues the first chunk immediately and then sleeps: the input cadence is not a universal 100\,ms lower bound, nor an exact microphone-acquisition model.
+
+The scorer measures from speech onset, not first-word end. Some words require more than 100\,ms of acoustic evidence before they can be identified accurately. Current manifests contain utterance MFA boundaries but no first-word offsets, and saved traces do not expose frame logits. We therefore cannot separate first-word duration from learned CTC alignment delay or prove a universal lower bound. The fastest observed stable emission is 197\,ms. Neither smaller weights nor quantization establishes a path to the requested target.
+
+A defensible next experiment first records Train-derived word alignments and inference token/blank timestamps, then evaluates both official onset-based stable TTFT and separately named first-word-end emission delay. CTC-specific peak advancement~\citep{tian2023peakfirst} is directly relevant; aligned constrained CTC is another candidate requiring audited labels and valid frame maps. Current native frame distillation may preserve late teacher peaks, but that mechanism has not been isolated. A separately trained stride-four student would refine output cadence to 40\,ms at increased sequence cost. Causal/shorter frontend windows and vocabulary/word-boundary choices also need accuracy-controlled comparisons. Smaller pieces can reveal an earlier prefix while delaying completion of the first word.
+
+FastEmit~\citep{yu2021fastemit} and alignment-restricted RNN-T~\citep{mahadeokar2021alignment} motivate an alternative transducer branch; their objectives are not drop-in CTC losses. Published token delays from reference boundaries cannot be compared numerically with SAPC onset-based stable TTFT without matched protocols. No latency-aware loss, stride-four student, or sub-100\,ms result is claimed as an experiment completed in this work.

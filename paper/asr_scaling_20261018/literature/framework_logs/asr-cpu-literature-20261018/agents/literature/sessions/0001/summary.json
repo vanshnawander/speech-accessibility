@@ -1,0 +1,18 @@
+{
+  "agent_id": "literature",
+  "role": "literature-survey",
+  "status": "error",
+  "devin_session_id": null,
+  "started_at": 1792339523.518101,
+  "finished_at": 1792339529.859022,
+  "summary": "",
+  "last_decision": null,
+  "raw_log_path": "/home/vanshnawander/Documents/speech-accessibility/paper/asr_scaling_20261018/literature/framework_logs/asr-cpu-literature-20261018/agents/literature/sessions/0001/raw.pty.log",
+  "raw_log_bytes": 66,
+  "screen_snapshots": 0,
+  "audit_entries": 0,
+  "command": null,
+  "cwd": "/home/vanshnawander/Documents/speech-accessibility/paper/asr_scaling_20261018/literature/framework_runs/bounded_literature",
+  "cols": 120,
+  "rows": 40
+}

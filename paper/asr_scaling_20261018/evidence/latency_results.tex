@@ -1,0 +1,16 @@
+% Sources: experiment_ledger.json official_latency; milliseconds.
+\begin{table}[t]
+\centering
+\small
+\caption{CPU streaming latency on 123 official Dev recordings. TTFT and TTLT are distinct from chunk compute time. The 5.87M and Tiny rows use the pinned competition Docker and exact packaged weights; the 1.06M row uses official evaluator code in its CPU qualification environment. All rows pass final consistency and early-emission checks.}
+\label{tab:latency}
+\begin{tabular}{lrrrr}
+\toprule
+Model & TTFT & Stable TTFT & Stable P95 & TTLT \\
+\midrule
+1.06M CTC & 383.3 & 615.2 & 1217.2 & 58.1 \\
+5.87M CTC & 595.0 & 698.0 & 1917.1 & 59.4 \\
+27.09M Tiny & 613.5 & 1720.1 & 5310.4 & 170.7 \\
+\bottomrule
+\end{tabular}
+\end{table}

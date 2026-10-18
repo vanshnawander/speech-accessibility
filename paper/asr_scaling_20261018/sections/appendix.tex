@@ -1,0 +1,63 @@
+\section{Reproducibility and Evidence Inventory}
+\label{app:repro}
+This draft is based on repository artifacts audited on 18 October 2026. The machine-readable \texttt{evidence/experiment\_ledger.json} links each reported metric to its source JSON path/key, evaluation scope, and source hash; \texttt{claim\_ledger.json} records supported and rejected claims. Source snapshots and immutable checkpoint generations remain separate from inference ZIPs. Literature references and their claim mappings are stored under \texttt{literature/}. The supplied \texttt{neurips\_2026.sty} is copied from the operator's autonomous-agent paper template without modifying the style file.
+
+The audit distinguishes verification levels. Recognition results are checked against canonical source reports and recorded metadata, not all recomputed from every saved hypothesis in this paper preparation. The 5M latency metrics and official rejection checks, in contrast, were recomputed from downloaded raw events and matching manifest and reproduced exactly. No independent test-set rerun or blanket human validation of all reports is implied.
+
+\paragraph{Frozen artifacts and final stop.}
+The 5M package uses step 97,500/epoch 54, with 62,512,649 ZIP bytes and SHA-256 prefix \texttt{7fe7b0dec7d23ae3}. Its full SHA, member hashes, report, raw traces, batch predictions, and matching MFA manifest are retained in the evidence inventory. Training subsequently advanced; the operator stopped the remaining Modal GPU run on 18 October, preserving the last committed step 106,000/epoch 59, next epoch cursor 862. That full 70,760,577-byte recovery was downloaded and checksum verified. It is not the checkpoint used in the reported CPU package. The 1M branch reached its planned end; the 2M branch was previously stopped by the operator. No additional training was launched for this paper.
+
+The bulk local export contains 327,963 files and approximately 115.04\,GB unpacked across 217 checksummed transfer shards. It includes audio/manifests, feature caches, teacher assets, recovery snapshots, and code; snapshots reflect export time, with later recoveries downloaded separately. Completed verified shards are skipped on restart; interrupted shards restart at shard boundaries. Download completion and subsequent local training are pending operational work, not completed experimental results.
+
+\paragraph{Runtime and validation.}
+The pinned CPU image is \url{xiuwenz2/sapc2-runtime@sha256:bc58ba72721bb17c2f7b7c3f00df2b888e3300f3711d9dbf0977fef49c19c406}. Native CTC inference uses ONNX Runtime 1.23.2 and NumPy 2.2.6. SCTK is pinned to commit \texttt{9688a26882a688132a5e414cadcb4c19b6fffaba}. Official scoring includes competition normalization, reference-specific SCTK/UNK processing, independent minimum-of-two-reference word/character errors, and per-record clipping. Ordinary single-reference WER implementations are not substitutes. Latency reproduction uses the frozen scorer rather than reimplementing its stable-word scan. The latency audit script \texttt{evidence/analyze\_5m\_latency.py} verifies raw-trace agreement and regenerates Figure~\ref{fig:latency}. Checkpoint/export/pace-resume regression tests passed; these tests establish covered implementation properties, not population accuracy.
+
+\section{Training Recipes and Continuation Histories}
+\label{app:recipes}
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Executed recipe summaries. Limits are packing maxima, not fixed-length truncation. Run-local updates and explicit extensions must be interpreted with their recorded schedule plans. Full configuration, source, and data hashes are linked in the experiment ledger.}
+\begin{tabular}{@{}p{2.1cm}p{4.0cm}p{7.0cm}@{}}
+\toprule Family & Optimizer and schedule & Data packing, trajectory, and evaluated selection \\
+\midrule
+Cohere LoRA & AdamW, peak $10^{-4}$, 552 warmup updates, cosine, clip 1 & 64 records/256 padded audio seconds/8,192 decoder tokens; accumulation 4; five whole-Train epochs, 18,411 updates; selected epoch 3 and reevaluated after merge. \\
+Tiny & AdamW, peak $5\!\times\!10^{-5}$, 326 warmup updates, cosine, clip 1 & 256 records/1,536 padded seconds/32,768 decoder tokens; accumulation 2; five whole-Train epochs, 6,535 updates; selected epoch 5. \\
+26M CTC & AdamW, peak $2\!\times\!10^{-4}$, 300 warmup updates, cosine & Feature-cached 192-record/1,536-second maximum; eight planned passes, 14,256 updates; source for native compression. \\
+1M CTC & Random initialization, then state-preserving fitting continuations; fitting peak $3\!\times\!10^{-4}$, later peak $10^{-4}$ & Shared CTC corpus; final fitting removes augmentation/dropout and feature KD. Branch v3 ends at step 185,662/branch epoch 90, selects step 109,000. Branch counters are not uniform epochs from initialization. \\
+2M/5M CTC & Native pretrained block selection; AdamW, initial peak $2\!\times\!10^{-4}$, 200 warmup updates, floor $10^{-5}$ & 192 records/1,536 padded seconds; later explicit cosine-segment extensions preserve optimizer/RNG/cursor. Evaluated 2M step 12,000 and 5M step 97,500; user-stopped final 5M recovery 106,000 is separate. \\
+Medium & AdamW, initial $2\!\times\!10^{-5}$; continuation warmup to $8\!\times\!10^{-6}$ & Initial maximum 96 records and short-record corpus; first pass ends 4,449; nonimprovement stopping at 7,500. Main full-Dev selection is step 6,500. \\
+Parakeet & Initial LoRA AdamW $10^{-4}$; later full refinement peak $5\!\times\!10^{-6}$, SOAP + AdamW & Initial short-record LoRA; broader refinement uses duration/attention limits and accumulated batches. Main later full-Dev selection is step 22,000; full-run epoch completion is not established. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The exact 26M initialization is \path{nvidia/stt_en_fastconformer_hybrid_medium_streaming_80ms}, revision \texttt{4207369a331fbeb613ec686cba970c2f76f8c30d}. Its serialized context $[70,13]$ is explicitly changed during adaptation to mixed $[70,0]/[70,1]$; the selected 26M CPU package uses $[70,1]$. Native small students use $[70,0]$. Initial scratch configurations (six-layer widths 128/192, about 2.32M/5.18M) are distinct from these later one-/three-layer native students; only the failed early scratch pilot is reported as executed accuracy evidence.
+
+Parakeet refinement uses SOAP~\citep{vyas2024soap}, which applies Adam-style adaptation in a preconditioner's eigenbasis. The implemented optimizer groups eligible two-dimensional hidden matrices separately, refreshes preconditioners every 25 updates with maximum preconditioned dimension 1,024, and uses AdamW for remaining tensors. The selected optimizer pilot is not a controlled full-run comparison proving SOAP superiority. The exact 192-versus-384 CTC cached-batch benchmark is preserved as \texttt{evidence/ctc\_final\_feature\_benchmark.json}: approximately 26-second windows measure 5,491 versus 5,055 useful audio seconds per wall second, with 94.77\% versus 97.30\% NVML utilization. These windows cannot establish sustained whole-allocation occupancy.
+
+\section{Additional Model Histories and Negative Results}
+\label{app:families}
+\paragraph{Qwen and GLM.}
+The public Qwen model's advertised 1.7B size differs from the measured complete acoustic/text model count of 2,038,052,480 parameters. Its quick Dev200 baseline scores 20.49\% WER/14.34\% CER; a resumed step-300 checkpoint scores 21.47\%/15.19\%. This pilot regressed and does not provide a full-Dev trained-model result. GLM-ASR-Nano was evaluated zero-shot on full Dev, yielding 23.89\% WER/17.62\% CER under its recorded mixed-GPU batching protocol. Its exact local parameter count was not verified in the initial audit and is not invented from a marketing label. Neither result establishes a CPU streaming system.
+
+\paragraph{Nemotron streaming pilot.}
+A separately pretrained cache-aware FastConformer/RNN-T at its 560\,ms operating point received rank-16 query/value LoRA for 300 updates. Quick Dev200 WER changes from 27.57\% to 27.36\%. A CPU8 streaming Dev123 probe changes quick WER/CER from 25.12\%/18.39\% to 25.00\%/18.37\%, with 10 empty adapted outputs. These local quick metrics and legacy ordinary-TTFT probes are not inserted into the official full-Dev or current stable-TTFT tables. A native streaming encoder alone did not complete Track 2 deadline/package qualification.
+
+\paragraph{Tiny's negative teacher pilot.}
+The completed 4,096-record Train-only teacher pilot accepts 3,866 targets. Starting from the supervised parent, two pilot epochs (56 L4 updates) give Dev1000 WER/CER 19.6173\%/13.2154\% and 19.4668\%/13.1164\%, compared with the matching supervised parent's 19.4340\%/13.0339\%. The improvement gate fails, so no full-Dev distilled comparison is claimed and the supervised package is retained. This comparison does not establish that distillation is ineffective under other training budgets or target policies.
+
+\paragraph{Earlier Parakeet and Moonshine selections.}
+Parakeet LoRA step 4,600 yields full-Dev 15.0411\% WER/10.1198\% CER; a subsequent full-model follow-up yields 14.9645\%/10.0024\%, before the later 13.1171\%/8.9874\% refinement. Later Moonshine Streaming Medium selections achieve quick Dev500 WER near 15.3\%, but no matching full-Dev result for those checkpoints was audited. We retain the full-Dev step-6,500 result in the main table instead of promoting the smaller selection sample. The complete ledger preserves these histories and individual Cohere/Tiny epoch scores.
+
+\paragraph{Architecture failures.}
+The initial scratch CTC pilot, the one-layer native student, and rejected 1M feature-grid distillation are distinct failures. We cannot infer a parameter-count threshold from them. Small-model errors may reflect lost pretrained depth, restricted output vocabularies, data filtering, optimization, augmentation, or teacher alignment. Identifying those effects requires controlled runs that were not executed here.
+
+\section{Prospective Low-Latency Experiment Plan}
+\label{app:plan}
+No new experiment in this appendix has been run. After local data download completes, preserve current checkpoints and establish a latency development partition that is separate from checkpoint selection. Keep a human-label-only control and compare the existing joint objective against CTC-specific peak advancement at fixed architecture and update budget. Derive any alignment constraints from Train only, verify vocabulary/frame compatibility, and log CTC blank/posterior peaks and first-word boundaries. Compare current stride eight with a separately trained stride-four variant, reporting additional sequence cost rather than assuming smaller stride is free. Add 10--20\,ms input delivery only as a separate microphone protocol; leave the official 100\,ms evaluator unchanged.
+
+Measure official stable TTFT, first-word-end emission delay, final WER/CER, early emissions, batch/stream agreement, initialization, p95 chunk computation, memory, useful audio throughput, and checkpoint overhead. A lower visible-token latency is rejected as an improvement if it merely commits an incorrect word earlier. Under-100\,ms onset-based stable TTFT is an open target; under-100\,ms post-word delay is a different proposed target. An RNN-T/FastEmit branch requires a new model/loss comparison rather than relabeling the current CTC objective.
+
+\section{Agent-Assisted Research Process}
+\label{app:agents}
+The work was human-directed: the operator selected CPU streaming, expanded the model range, changed compute limits, requested resumable preservation, and eventually stopped cloud training. Coding and analysis agents inspected code, implemented and tested pipelines, retrieved literature, and checked artifact claims. The inherited ASR survey contains a logged discovery corpus; its summary statements are hypotheses to verify against primary papers, not automatically accepted evidence. The literature extension uses the operator's autonomous-research framework, with its actual service/run status and critic/reviewer outcomes recorded separately under \texttt{literature/}. The draft must not treat a launch, a failed provider call, or an uncompleted review as approval. The framework trace and final literature audit document the work actually performed. Human authors must confirm authorship, data permissions, substantive claims, and venue requirements before submission.

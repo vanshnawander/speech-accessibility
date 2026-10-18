@@ -1,0 +1,743 @@
+{
+  "query": "CohereLabs cohere transcribe 03 2026 model card technical report",
+  "results": [
+    {
+      "template": "default.html",
+      "title": "Cohere Transcribe",
+      "content": "The model supports a total of 14 languages. Model details. Input: Audio waveform; Output: Text; Model name: cohere-transcribe-03-2026; Languages covered\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        1
+      ],
+      "score": 1.0,
+      "category": "general",
+      "url": "https://docs.cohere.com/docs/transcribe",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "docs.cohere.com",
+        "/docs/transcribe",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "An Overview of Cohere's Models - Cohere Documentation",
+      "content": "Cohere Transcribe is available on Microsoft Foundry under 'coherelabs-cohere-transcribe-03-2026'. ... Command A Technical Report \u00b7 Command A Translate\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        6
+      ],
+      "score": 0.16666666666666666,
+      "category": "general",
+      "url": "https://docs.cohere.com/docs/models",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "docs.cohere.com",
+        "/docs/models",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "When Audio-Language Models Fail to Leverage Multimodal Context ...",
+      "content": "https:// \u00b7 huggingface.co/CohereLabs/cohere-transcribe-03-2026, March 2026. ... Qwen3-omni technical report. arXiv preprint arXiv:2509.17765, 2025. URL https\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        9
+      ],
+      "score": 0.1111111111111111,
+      "category": "general",
+      "url": "https://arxiv.org/pdf/2605.02782",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/pdf/2605.02782",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Cohere Transcribe 03-2026 vs Step 5 Preview - BenchLM",
+      "content": "4 days ago ... The public evidence has no benchmark result shared by both models, so it does not support a quality verdict. The page therefore keeps the\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        10
+      ],
+      "score": 0.1,
+      "category": "general",
+      "url": "https://benchlm.ai/compare/cohere-transcribe-03-2026-vs-step-5-preview",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "benchlm.ai",
+        "/compare/cohere-transcribe-03-2026-vs-step-5-preview",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Deep-unlearning/nano-cohere-transcribe - GitHub",
+      "content": "Pure-PyTorch inference for CohereLabs/cohere-transcribe-03-2026 \u2014 a 2B-parameter Conformer encoder + Transformer decoder ASR model covering 14 languages.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        14
+      ],
+      "score": 0.07142857142857142,
+      "category": "general",
+      "url": "https://github.com/Deep-unlearning/nano-cohere-transcribe",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "github.com",
+        "/Deep-unlearning/nano-cohere-transcribe",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Cohere's Rerank Model (Details and Application)",
+      "content": "This page describes how Cohere's Rerank models work and how to use them.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        15
+      ],
+      "score": 0.06666666666666667,
+      "category": "general",
+      "url": "https://docs.cohere.com/docs/rerank",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "docs.cohere.com",
+        "/docs/rerank",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Cohere's Command A+ Model",
+      "content": "Open Source Deployment: Command A+ is available under an Apache 2.0 License on Hugging Face . Technical Integration and Required Software (if any): For Cohere\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        17
+      ],
+      "score": 0.058823529411764705,
+      "category": "general",
+      "url": "https://docs.cohere.com/docs/command-a-plus",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "docs.cohere.com",
+        "/docs/command-a-plus",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Cohere's Command R Model",
+      "content": "Cohere's flagship text-generation models, Command R and Command R+, received a substantial update in August 2024. We chose to designate these models with time\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        19
+      ],
+      "score": 0.05263157894736842,
+      "category": "general",
+      "url": "https://docs.cohere.com/docs/command-r",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "docs.cohere.com",
+        "/docs/command-r",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "OpenASR/cohere-transcribe-03-2026 - Hugging Face",
+      "content": "Cohere Transcribe 03-2026 is Cohere and Cohere Labs' open release of a 2B-parameter automatic speech recognition model. It is a dedicated audio-in, text-out\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcShnsfUAVJoButWhQC4OeUFY2r44W7FSYBs_MYSYyslYsC3LJVhy01NPgs&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        2
+      ],
+      "score": 0.5,
+      "category": "general",
+      "url": "https://huggingface.co/OpenASR/cohere-transcribe-03-2026",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "huggingface.co",
+        "/OpenASR/cohere-transcribe-03-2026",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Cohere Transcribe: Open-Source Speech Recognition",
+      "content": "26 Mar 2026 ... Model overview. Name, cohere-transcribe-03-2026. Architecture, conformer-based encoder-decoder. Input, audio waveform \u2192 log-Mel spectrogram.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQyePuqan7-U79j8XxSj2FoWltdV9Wfv7TDSq1p35HT4uqWrqON8Yxyjq8&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        3
+      ],
+      "score": 0.3333333333333333,
+      "category": "general",
+      "url": "https://cohere.com/blog/transcribe",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "cohere.com",
+        "/blog/transcribe",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "cohere-transcribe-03-2026.md - GitHub",
+      "content": "The model takes a 16 kHz mono WAV and produces a transcript. Cohere uses an encoder-decoder with cross-attention, decoding is autoregressive. See Cohere's model\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSXnmUCNAcnW0BfxH2FYZ3jGnWplpIQEq7pB0bZso689RLfKsd0sMi8BUs&s=0",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        4
+      ],
+      "score": 0.25,
+      "category": "general",
+      "url": "https://github.com/handy-computer/transcribe.cpp/blob/main/docs/models/cohere-transcribe-03-2026.md",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "github.com",
+        "/handy-computer/transcribe.cpp/blob/main/docs/models/cohere-transcribe-03-2026.md",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Cohere Transcribe (03-2026) on H100 - Inference Bench",
+      "content": "16 Jun 2026 ... Cohere's new transcription model benchmarked on 4 ASR datasets + duration/concurrency sweeps. 1.46% WER on LibriSpeech-clean, 13.65% average\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSVqBh5-dvHl9ioN-p7ysDd4m9McTWqJYORuV2KikzzA7ptDZenBjJWHvs&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        5
+      ],
+      "score": 0.2,
+      "category": "general",
+      "url": "https://inferencebench.io/blog/cohere-transcribe-03-2026-benchmark",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "inferencebench.io",
+        "/blog/cohere-transcribe-03-2026-benchmark",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Cohere Transcribe 03-2026 vs BERT base / Pretrained from scratch ...",
+      "content": "Updated October 14, 2026. We do not rank this pair: at least one has no public score. Public scores include evidence status and uncertainty.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSkEDsRnSjWagZqQa6K1aUo1Qmh1bzLQdr1Zh2ITF6NutGAuc0aDEPYyRHw&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        7
+      ],
+      "score": 0.14285714285714285,
+      "category": "general",
+      "url": "https://benchlm.ai/compare/cohere-transcribe-03-2026-vs-native-contractnli-bert-base-pretrained-from-scratch-using-a-case-law-corpus-zheng-et-al-2021",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "benchlm.ai",
+        "/compare/cohere-transcribe-03-2026-vs-native-contractnli-bert-base-pretrained-from-scratch-using-a-case-law-corpus-zheng-et-al-2021",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Automating Fork Maintenance with AI Agents | Cohere",
+      "content": "25 Jun 2026 ... ... CohereLabs/cohere-transcribe-03-2026\", 11.92),. The test runs the model over a filtered slice of the earnings-22 validation set and asserts\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTyS_Q4Om9ETOtuv7igp_uA8Qt3nzKX3QMXnocNo3KPTiXQpeBJPw4vAwA&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        8
+      ],
+      "score": 0.125,
+      "category": "general",
+      "url": "https://cohere.com/blog/automating-fork-maintenance-with-ai-agents",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "cohere.com",
+        "/blog/automating-fork-maintenance-with-ai-agents",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Latest open artifacts (Artifacts Log #20) - Interconnects AI",
+      "content": "30 Mar 2026 ... cohere-transcribe-03-2026 by CohereLabs: A speech-to-text model by Cohere based on the conformer architecture, similar to NVIDIA's Parakeet.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTCrZeBmqgT7Mwt2aWA4Le-0Ep5u4RXHDxO0ZVyJsVbWZr0yyRyHf4ftgw&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        11
+      ],
+      "score": 0.09090909090909091,
+      "category": "general",
+      "url": "https://www.interconnects.ai/p/latest-open-artifacts-20-new-orgs",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.interconnects.ai",
+        "/p/latest-open-artifacts-20-new-orgs",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Cohere launches automatic speech recognition tool Transcribe",
+      "content": "28 Mar 2026 ... Artificial intelligence company Cohere has launched Transcribe, an open source speech recognition model designed for consumer-grade GPUs,\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQKKLyG9evhn7SkZGLblnHs6k2VjgR40axkqrDroSv0PO92WCuN77wh92uD&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        12
+      ],
+      "score": 0.08333333333333333,
+      "category": "general",
+      "url": "https://www.linkedin.com/news/story/cohere-launches-automatic-speech-recognition-tool-transcribe-8600506/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.linkedin.com",
+        "/news/story/cohere-launches-automatic-speech-recognition-tool-transcribe-8600506/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Towards Quantifying Benchmark Optimization in ASR Models - arXiv",
+      "content": "20 Aug 2026 ... Hugging Face model card and release blog, 2026. URL https://huggingface.co/CohereLabs/cohere-transcribe-03-2026. ... Phi-4-mini technical report\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTs1UDsZa9k4m-wIB3CW4ZNSjZ74JQgD93rAtXIM0qBuo5HlfwThUSiPNE&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        13
+      ],
+      "score": 0.07692307692307693,
+      "category": "general",
+      "url": "https://arxiv.org/pdf/2608.19936",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/pdf/2608.19936",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "reson8/canary-1b-v2-vllm \u00b7 Hugging Face",
+      "content": "17 Sept 2025 ... Canary-1B-v2 Technical Report \u00b7 CohereLabs/cohere-transcribe-03-2026. \u2014 and, of course, NVIDIA NeMo for the underlying training framework and\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSNilDK0CSn5pRVeZfqsTuv5vknuB5lTFm_qrXQ9aFbGFdlvXpUn6qyBrU&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        16
+      ],
+      "score": 0.0625,
+      "category": "general",
+      "url": "https://huggingface.co/reson8/canary-1b-v2-vllm",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "huggingface.co",
+        "/reson8/canary-1b-v2-vllm",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Enterprise AI: Private, Secure, Customizable | Cohere",
+      "content": "Cohere builds powerful models and AI solutions enabling enterprises to automate processes, empower employees, and turn fragmented data into actionable\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSg0no226r1eThCMi7OXBqAMlgLmMgafmdQsvM5CYEGGHXpzIxGZL1GtL8Z&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        18
+      ],
+      "score": 0.05555555555555555,
+      "category": "general",
+      "url": "https://cohere.com/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "cohere.com",
+        "/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Aya | Cohere Labs",
+      "content": "Cohere's research lab, Cohere Labs, released the Aya model, a state-of-the-art, open source, massively multilingual, research LLM covering 101 languages\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSHXE7Zhrx0W_MHngHBOxTKGjltWo4Rc6QlC6BJIKTp50SlDVywXs7jUbAn&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        20
+      ],
+      "score": 0.05,
+      "category": "general",
+      "url": "https://cohere.com/research/aya",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "cohere.com",
+        "/research/aya",
+        "",
+        "",
+        ""
+      ]
+    }
+  ],
+  "answers": [],
+  "corrections": [],
+  "infoboxes": [],
+  "suggestions": [],
+  "unresponsive_engines": [
+    [
+      "brave",
+      "too many requests"
+    ],
+    [
+      "duckduckgo",
+      "CAPTCHA"
+    ],
+    [
+      "startpage",
+      "Suspended: CAPTCHA"
+    ]
+  ]
+}

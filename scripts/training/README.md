@@ -4,6 +4,13 @@ All command paths are relative to the repository root. Use the `fi-bench` enviro
 
 | File | Execution | Purpose |
 | --- | --- | --- |
+| [modal_moonshine_tiny.py](modal_moonshine_tiny.py) | Modal CLI | Five full epochs of 27M Moonshine Tiny on L4, complete Train coverage and full-Dev evaluation; see [the guide](../../docs/guides/MOONSHINE_TINY_CPU.md). |
+| [modal_moonshine_tiny_distill.py](modal_moonshine_tiny_distill.py), [modal_cohere_tiny_teacher.py](modal_cohere_tiny_teacher.py) | Modal CLI | Controlled Train-only sequence-distillation pilot using the selected Cohere teacher. |
+| [modal_moonshine_tiny_qualification.py](modal_moonshine_tiny_qualification.py) | Modal CLI | Official sample scoring, checkpoint selection, verified ZIP extraction and a measured four-core full-Dev CPU deadline test. |
+| [modal_compact_ctc.py](modal_compact_ctc.py) | Modal CLI | Audited causal Conformer-CTC training with the selected Cohere teacher, a four-GPU-hour initial comparison, measured batch policies and automatic CPU accuracy/latency evaluation. |
+| [compact_ctc.py](compact_ctc.py), [compact_ctc_worker.py](compact_ctc_worker.py) | Shared model / worker | Bounded streaming caches, character CTC, teacher-label gates, feature caching and recoverable training; see [the guide](../../docs/guides/COMPACT_CTC_DISTILLATION.md). |
+| [modal_cohere_lora.py](modal_cohere_lora.py) | Modal CLI | Five-epoch entire-Train encoder/decoder LoRA on L40S, Dev1000 every 1,000 steps, full Dev every epoch, recovery and verified merged ZIPs. |
+| [cohere_lora_worker.py](cohere_lora_worker.py) | Modal worker | Complete coverage, duration and decoder padding bounds, token-weighted updates, exact optimizer/RNG recovery, official evaluation and merged export. |
 | [modal_cohere_transcribe.py](modal_cohere_transcribe.py) | Modal CLI | Zero-shot tests, eight-epoch full-weight Cohere fitting with duration mixing, official Dev scoring and verified Track 1 ZIPs; see [the guide](../../docs/guides/COHERE_TRANSCRIBE_FULL.md). |
 | [cohere_transcribe_worker.py](cohere_transcribe_worker.py) | Modal worker | Broad Train audit, prompt-aligned cross entropy, mixed batches, full-weight recovery and before/after accuracy. |
 | [finetune_parakeet.py](finetune_parakeet.py) | Local CLI | Local Ultra TDT LoRA training; see docs/guides/FINETUNING.md for recipe and limitations. |

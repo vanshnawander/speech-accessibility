@@ -4,6 +4,15 @@ All command paths are relative to the repository root. Use the `fi-bench` enviro
 
 | File | Execution | Purpose |
 | --- | --- | --- |
+| [modal_cohere_hf_backup.py](modal_cohere_hf_backup.py) | Modal CPU CLI | Upload and hash-verify private Cohere checkpoint backups directly from Modal; optionally watch future snapshots. |
+| [cohere_hf_backup_worker.py](cohere_hf_backup_worker.py) | Modal CPU worker | Pin recovery and evaluation snapshots, archive the frozen base and aggregate metadata, and verify private HF commits. |
+| [package_cohere_local.py](package_cohere_local.py) | Offline local CPU CLI | Build and verify a Track 1 ZIP from an already-local merged Cohere model and matching full-Dev metrics; performs no downloads. |
+| [finalize_cohere_submissions.py](finalize_cohere_submissions.py) | Offline local CPU CLI | Independently verify downloaded best-WER/CER ZIPs and full-Dev selection, extract both models, and publish simple upload filenames. |
+| [modal_cohere_zip_delta.py](modal_cohere_zip_delta.py) | Modal CPU CLI | For identical selected models, capture only ZIP provenance/metadata differences after verifying both original archive hashes. |
+| [reconstruct_cohere_twin_zip.py](reconstruct_cohere_twin_zip.py) | Offline local CPU CLI | Reuse downloaded shared weights to recreate the second selected ZIP; require an exact whole-file match to its independently runtime-tested remote SHA-256. |
+| [cohere_lora_package_worker.py](cohere_lora_package_worker.py) | Modal worker | Verify fully merged LoRA submission ZIPs using actual setup dependencies and full-Dev metrics. |
+| [watch_cohere_lora_completion.py](watch_cohere_lora_completion.py) | Local CPU watcher | Wait for verified completion and download selected Cohere ZIPs; respects a local-download pause marker when present. |
+| [extract_parakeet_refinement.py](extract_parakeet_refinement.py) | Local CPU CLI | Extract downloaded full-refinement checkpoints into immutable step directories with every member SHA verified. |
 | [cohere_package_worker.py](cohere_package_worker.py) | Modal worker | Build self-contained Cohere Track 1 ZIPs after official full-Dev scoring; verify member hashes and extracted-wrapper GPU predictions. |
 | [check_parakeet_ingestion_imports.sh](check_parakeet_ingestion_imports.sh) | Local Docker CLI | Install a Parakeet submission in the pinned competition runtime and check `Model` import through its base interpreter, without using a GPU. |
 | [download_moonshine_selected.py](download_moonshine_selected.py) | Local command; no options | Download and verify the two selected full-weight Moonshine checkpoints. |
@@ -43,6 +52,8 @@ marked **no options** perform their documented work immediately; they have no he
 or action parser. Worker and helper files are called by the corresponding entrypoints.
 
 See [the root guide](../../README.md) and [development notes](../../docs/maintenance/DEVELOPMENT.md) for dependencies, data paths, and testing.
+For the active Cohere private backup, download pause, and future offline ZIP
+command, see [the Cohere backup guide](../../docs/guides/COHERE_PRIVATE_HF_BACKUP.md).
 
 For the Parakeet ingestion dependency check (requires Docker and package downloads):
 

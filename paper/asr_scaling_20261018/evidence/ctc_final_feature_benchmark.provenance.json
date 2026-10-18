@@ -1,0 +1,6 @@
+{
+  "modal_volume": "sapc2-training-runs",
+  "remote": "experiments/compact_ctc_20261016_v1/pretrained_medium/gpu_benchmark.json",
+  "sha256": "4290f4274e398f8c51e6ded02c971d9abff9eb8ea6294cc18574131d63470901",
+  "scope": "Existing result read only; no compute job launched"
+}

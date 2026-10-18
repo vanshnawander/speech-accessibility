@@ -6,6 +6,7 @@ The source template folder alone may not contain all the weights for an upload.
 
 | Template | Interface | Packaging entrypoint |
 | --- | --- | --- |
+| [track1/cohere_lora](track1/cohere_lora/model.py) | GPU whole-recording Cohere inference with complete merged BF16 weights | `scripts/training/modal_cohere_lora.py --action finalize`, then `scripts/submission/finalize_cohere_submissions.py` after download |
 | [track1/ultra_lora](track1/ultra_lora/model.py) | GPU `Model.predict(wav_path)` with the base model and LoRA adapter | `scripts/submission/finalize_modal_track1.py` |
 | [track1/ultra_merged](track1/ultra_merged/model.py) | GPU inference using merged Parakeet step 4600 weights | `scripts/submission/package_merged_track1.py` |
 | [track1/ultra_full_step0300](track1/ultra_full_step0300/model.py) | GPU inference using full-finetuned step 300 weights | `scripts/submission/package_full_step0300_track1.py` |

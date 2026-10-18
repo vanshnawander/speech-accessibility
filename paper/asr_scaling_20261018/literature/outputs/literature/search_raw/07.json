@@ -1,0 +1,743 @@
+{
+  "query": "Peak First CTC low latency Tian 2023",
+  "results": [
+    {
+      "template": "default.html",
+      "title": "Reducing the Peak Latency of CTC Models by Applying Peak-First ...",
+      "content": "7 Nov 2022 ... The recognition latency of CTC models can be reduced by encouraging the model to predict peaks earlier. Existing methods to reduce latency\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        1
+      ],
+      "score": 1.0,
+      "category": "general",
+      "url": "https://arxiv.org/abs/2211.03284",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/abs/2211.03284",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Delayed Knowledge Distillation based CTC for Low-Latency ...",
+      "content": "17 Aug 2025 ... IEEE, 2023 ... Tian, H. Xiang, M. Li, F. Lin, K. Ding, and G. Wan, \u201cPeak-first ctc: reducing the peak latency of ctc models by applying peak-first.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        4
+      ],
+      "score": 0.25,
+      "category": "general",
+      "url": "https://www.isca-archive.org/interspeech_2025/li25u_interspeech.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.isca-archive.org",
+        "/interspeech_2025/li25u_interspeech.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Non-autoregressive Text Editing with Copy-aware Latent Alignments",
+      "content": "6 Dec 2023 ... To the best of our knowledge, this is the first attempt to adapt CTC to deal with ... CTC to reach the peak results, while 40 iterations for\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        8
+      ],
+      "score": 0.125,
+      "category": "general",
+      "url": "https://aclanthology.org/2023.emnlp-main.437.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "aclanthology.org",
+        "/2023.emnlp-main.437.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "CTC-YOLO: an improved YOLOv11 algorithm for steel surface defect ...",
+      "content": "20 Aug 2025 ... CTC-YOLO: an improved YOLOv11 algorithm for steel surface defect detection, Yang, Long, Li, Zhiwu, Hu, Xiaohui, Shao, Mingqi, Zhao, Yuhang,\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        10
+      ],
+      "score": 0.1,
+      "category": "general",
+      "url": "https://iopscience.iop.org/article/10.1088/2631-8695/adf9bf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "iopscience.iop.org",
+        "/article/10.1088/2631-8695/adf9bf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Explainable Connectionist-Temporal-Classification-Based Scene ...",
+      "content": "This speed gain comes with a maximum reduction in total word recognition accuracy of 3.1%. Hence, the ViT-CTC model is particularly attractive for low-latency,\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        11
+      ],
+      "score": 0.09090909090909091,
+      "category": "general",
+      "url": "https://www.mdpi.com/2313-433X/9/11/248",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.mdpi.com",
+        "/2313-433X/9/11/248",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "ReflexPilot: Startup-Aware Dependent Task Scheduling Based on ...",
+      "content": "ReflexPilot consistently maintains low latency. Fig. 5(c) shows the ... 639\u2013652, First Quarter2023. [23]X. Chen, J. Cao, Z. Liang, Y. Sahni, and M\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        12
+      ],
+      "score": 0.08333333333333333,
+      "category": "general",
+      "url": "https://www.computer.org/csdl/journal/cc/2025/02/10943261/25qHOcezdqU",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.computer.org",
+        "/csdl/journal/cc/2025/02/10943261/25qHOcezdqU",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Delayed Knowledge Distillation based CTC for Low-Latency ... - arXiv",
+      "content": "28 May 2025 ... IEEE, 2023 ... Tian, H. Xiang, M. Li, F. Lin, K. Ding, and G. Wan, \u201cPeak-first ctc: reducing the peak latency of ctc models by applying peak-first.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        14
+      ],
+      "score": 0.07142857142857142,
+      "category": "general",
+      "url": "https://arxiv.org/pdf/2505.22069",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/pdf/2505.22069",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "White Paper: A Standardised Protocol for Life Force Quantification ...",
+      "content": "16 Jul 2026 ... White Paper: A Standardised Protocol for Life Force Quantification using the CTC Formula as a Foundational Algorithm ... But first, the parameters\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        16
+      ],
+      "score": 0.0625,
+      "category": "general",
+      "url": "https://www.genesispub.org/jscr/white-paper-a-standardised-protocol-for-life-force-quantification-using-the-ctc-formula-as-a-foundational-algorithm",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.genesispub.org",
+        "/jscr/white-paper-a-standardised-protocol-for-life-force-quantification-using-the-ctc-formula-as-a-foundational-algorithm",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Low-complexity enhancement VVC encoder for vehicular networks",
+      "content": "27 Nov 2023 ... Essentially, low-complexity video encoders can speed up real-time video transmission and make low-latency video streaming possible.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        18
+      ],
+      "score": 0.05555555555555555,
+      "category": "general",
+      "url": "https://asp-eurasipjournals.springeropen.com/articles/10.1186/s13634-023-01083-2",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "asp-eurasipjournals.springeropen.com",
+        "/articles/10.1186/s13634-023-01083-2",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "arXiv:2211.03284v2 [eess.AS] 16 Mar 2023",
+      "content": "16 Mar 2023 ... PEAK-FIRST CTC: REDUCING THE PEAK LATENCY OF CTC MODELS. BY APPLYING PEAK-FIRST REGULARIZATION. Zhengkun Tian, Hongyu Xiang, Min Li, Feifei\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSeU6Yv7sW6Som7ZgJu7rd2SC0GR8hcpaMX00bttY4RbyucgcI8HCEtSec&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        2
+      ],
+      "score": 0.5,
+      "category": "general",
+      "url": "https://arxiv.org/pdf/2211.03284",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/pdf/2211.03284",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "ALIGN WITH PURPOSE: OPTIMIZE DESIRED PROPER",
+      "content": "field of low latency in CTC training: BayesRisk CTC (Tian et al., 2022), Peak First CTC (Tian et al.,. 2023) and TrimTail (Song et al., 2023). It can be seen\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTwSoz7trmwc0XSbkrJ1wfET3BkQThTcOQU79EO0yV1EaKUISHp-aPPIi0&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        3
+      ],
+      "score": 0.3333333333333333,
+      "category": "general",
+      "url": "https://proceedings.iclr.cc/paper_files/paper/2024/file/5aadf1e309cc03cab3ec35afb7c9d0c8-Paper-Conference.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "proceedings.iclr.cc",
+        "/paper_files/paper/2024/file/5aadf1e309cc03cab3ec35afb7c9d0c8-Paper-Conference.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Overcoming Automatic Speech Recognition Challenges: The Next ...",
+      "content": "29 Mar 2023 ... [62] Tian, Zhengkun, et al. \"Peak-First CTC: Reducing the Peak Latency of CTC Models by Applying Peak-First Regularization.\" ArXiv, 2022\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR_JzP1Jc0myj6UwB_9R1mM_BSE3vEHZpuvlEjhi3BQ4YdFH9E3dCglf1c&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        5
+      ],
+      "score": 0.2,
+      "category": "general",
+      "url": "https://towardsdatascience.com/overcoming-automatic-speech-recognition-challenges-the-next-frontier-e26c31d643cc/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "towardsdatascience.com",
+        "/overcoming-automatic-speech-recognition-challenges-the-next-frontier-e26c31d643cc/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "11129256.pdf - IEEE Xplore",
+      "content": "... low-latency and ro- bust communication. ... Another strategy is hierarchical transmission, where the transmitter sends low-resolution or low-rate data first, and.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRd9BpVw0X7gx2YEQN9aUFl60xu6sGlGpC2CLuzhxGkHvgAtwzW-3Btsu0&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        6
+      ],
+      "score": 0.16666666666666666,
+      "category": "general",
+      "url": "https://ieeexplore.ieee.org/iel8/6287639/6514899/11129256.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "ieeexplore.ieee.org",
+        "/iel8/6287639/6514899/11129256.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "A CTC-Based Speech Recognition Network Fusing Local ... - PMC",
+      "content": "This inductive bias conflict\u2014between global semantic bias and the need for local alignment precision\u2014often induces temporal shifts in predicted peaks or\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR0IEeWEEcF_cmVGYqQnWEJwgL6hhyAnd6zuFU1rUy7OrKGQv7ZRPhe5RQc&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        7
+      ],
+      "score": 0.14285714285714285,
+      "category": "general",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13030727/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "pmc.ncbi.nlm.nih.gov",
+        "/articles/PMC13030727/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Connectionist temporal classification loss for vector quantized ...",
+      "content": "This section first briefly describes the CTC loss and then shows how to combine CTC with VQ-VAE. ... 2023, Speech Communication. Citation Excerpt : The\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTXyxfHbB41uvedJbE1hrXM-FlYMYfbgsAwJNq0Ns4VzJJwT2pQuBZUmQw&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        9
+      ],
+      "score": 0.1111111111111111,
+      "category": "general",
+      "url": "https://www.sciencedirect.com/science/article/abs/pii/S1051200421001494",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.sciencedirect.com",
+        "/science/article/abs/pii/S1051200421001494",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Efficient subcarrier allocation for smart grid communications in ...",
+      "content": "7 Nov 2025 ... Rigorous simulations demonstrate AH-MORO's superiority over state-of-the-art methods, achieving 37.5% higher throughput, 34.2% lower latency, 24\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQfMcXhTz1AF8GRbaxZYG-ESo467E6_riENwh6ouYj8cAX6Hbwhe4fyMAw&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        13
+      ],
+      "score": 0.07692307692307693,
+      "category": "general",
+      "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0334161",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "journals.plos.org",
+        "/plosone/article",
+        "",
+        "id=10.1371/journal.pone.0334161",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Transducers at InterSpeech 2023 - Desh Raj",
+      "content": "28 Aug 2023 ... ... low-latency ASR. Proc. INTERSPEECH 2023, 4963-4967, doi: 10.21437 ... (2023) Blank-regularized CTC for Frame Skipping in Neural Transducer.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQhfGuV1KMhIJrCuv9UDxBnGbAAv2TcT4gLJJE5lF2i8PfGwBYeGCDjA-zw&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        15
+      ],
+      "score": 0.06666666666666667,
+      "category": "general",
+      "url": "https://desh2608.github.io/2023-08-28-interspeech-23-transducers/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "desh2608.github.io",
+        "/2023-08-28-interspeech-23-transducers/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Multi-view Self-supervised Learning and Multi-scale Feature Fusion ...",
+      "content": "8 May 2024 ... ... low-latency ASR. arXiv preprint arXiv:2305.11571. Gao Z, Li Z, Wang J ... Fang Y, Li X (2023) Unimodal aggregation for CTC-based speech\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcS9BWGuarGt84IpF1pUEefoKYfLrRnTTn75EOWyyGTbF01ZuGHgVr0KlK4&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        17
+      ],
+      "score": 0.058823529411764705,
+      "category": "general",
+      "url": "https://link.springer.com/article/10.1007/s11063-024-11614-z",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "link.springer.com",
+        "/article/10.1007/s11063-024-11614-z",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Towards Tamper-Proof Trust Evaluation of Internet of Things Nodes ...",
+      "content": "30 Jul 2025 ... ... initial trust score, which is zero. ... : Given the highest weight since low latency is critical for real-time communication and network\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR0IEeWEEcF_cmVGYqQnWEJwgL6hhyAnd6zuFU1rUy7OrKGQv7ZRPhe5RQc&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        19
+      ],
+      "score": 0.05263157894736842,
+      "category": "general",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12349422/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "pmc.ncbi.nlm.nih.gov",
+        "/articles/PMC12349422/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Streamable Context-Aware Language Modeling for Real-time Zero ...",
+      "content": "16 Aug 2024 ... As the first LM-based zero-shot VC model without any future look-ahead, the total pipeline only has 124 ms latency to per- form the conversion,\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        20
+      ],
+      "score": 0.05,
+      "category": "general",
+      "url": "https://aclanthology.org/2024.acl-long.396.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "aclanthology.org",
+        "/2024.acl-long.396.pdf",
+        "",
+        "",
+        ""
+      ]
+    }
+  ],
+  "answers": [],
+  "corrections": [],
+  "infoboxes": [],
+  "suggestions": [],
+  "unresponsive_engines": [
+    [
+      "brave",
+      "Suspended: too many requests"
+    ],
+    [
+      "duckduckgo",
+      "CAPTCHA"
+    ],
+    [
+      "startpage",
+      "Suspended: CAPTCHA"
+    ]
+  ]
+}

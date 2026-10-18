@@ -1,0 +1,167 @@
+{
+  "gulati2020conformer": {
+    "note": "gulati2020conformer.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "rekesh2023fastconformer": {
+    "note": "rekesh2023fastconformer.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "noroozi2024streaming": {
+    "note": "noroozi2024streaming.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "yu2021fastemit": {
+    "note": "yu2021fastemit.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "mahadeokar2021alignment": {
+    "note": "mahadeokar2021alignment.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "shinohara2022minimum": {
+    "note": "shinohara2022minimum.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "li2025delayedkd": {
+    "note": "li2025delayedkd.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "kurata2019guiding": {
+    "note": "kurata2019guiding.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "hinton2015distilling": {
+    "note": "hinton2015distilling.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "kim2016sequence": {
+    "note": "kim2016sequence.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "hu2022lora": {
+    "note": "hu2022lora.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "park2019specaugment": {
+    "note": "park2019specaugment.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "moonshine2024": {
+    "note": "moonshine2024.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "radford2023whisper": {
+    "note": "radford2023whisper.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "zheng2025sap": {
+    "note": "zheng2025sap.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "tian2023peakfirst": {
+    "note": "tian2023peakfirst.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "tian2023bayesrisk": {
+    "note": "tian2023bayesrisk.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "qwen3asr2026": {
+    "note": "qwen3asr2026.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "vyas2024soap": {
+    "note": "vyas2024soap.md",
+    "verification": "primary_metadata_verified",
+    "independent_per_paper_subagent": false
+  },
+  "graves2006ctc": {
+    "note": "graves2006ctc.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "tian2022carl": {
+    "note": "tian2022carl.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "shangguan2021latency": {
+    "note": "shangguan2021latency.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "kim2008uaspeech": {
+    "note": "kim2008uaspeech.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "rudzicz2012torgo": {
+    "note": "rudzicz2012torgo.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "cohere2026": {
+    "note": "cohere2026.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "indra2026": {
+    "note": "indra2026.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "edwardsson2026": {
+    "note": "edwardsson2026.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "sapc2website": {
+    "note": "sapc2website.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "onnxruntime2026": {
+    "note": "onnxruntime2026.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "moonshinestreaming2026": {
+    "note": "moonshinestreaming2026.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "parakeet2025": {
+    "note": "parakeet2025.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "parakeetultra2026": {
+    "note": "parakeetultra2026.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  },
+  "glmasrnano2025": {
+    "note": "glmasrnano2025.md",
+    "verification": "primary_page_or_local_source_checked",
+    "independent_per_paper_subagent": false
+  }
+}

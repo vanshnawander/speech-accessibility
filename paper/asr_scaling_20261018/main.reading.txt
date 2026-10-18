@@ -1,0 +1,856 @@
+       From One Million to Two Billion Parameters:
+    Accuracy, Latency, and Failure Modes in Accessible
+                   Speech Recognition
+
+
+                                       Anonymous Author(s)
+                           Research draft; author information to be supplied
+
+
+
+                                              Abstract
+
+            Accessible speech recognition requires both accurate transcription of atypical
+            speech and practical response time on constrained devices. We report an artifact-
+            audited case study spanning a 1.06M-parameter causal convolutional CTC model,
+            2.71M and 5.87M compressed FastConformers, intermediate pretrained systems,
+            and a 2.066B-parameter Cohere teacher. The strongest merged teacher achieves
+            8.41% word error rate (WER) and 5.60% character error rate (CER) on all 47,929
+            development recordings. A 27.09M-parameter Moonshine Tiny CPU package
+            achieves 20.10% WER and 14.05% CER on the same full development set. Com-
+            pact students remain substantially worse: the 1.06M and 5.87M CPU models obtain
+            67.74% and 53.31% WER on a separate 1,000-record development subset. The
+            5.87M model’s CPU qualification measures 4.59 ms p95 chunk computation; a
+            separate official-Docker paced evaluation measures 698 ms median stable first-
+            word latency. Raw traces establish that fast computation does not imply early
+            stable transcription. We document unsuccessful compression, alignment failures,
+            quantization regressions, checkpoint recovery, and GPU input bottlenecks. These
+            heterogeneous experiments support an engineering case study, not a controlled
+            model-scaling law or an achieved sub-100 ms accuracy-preserving system.
+
+
+1    Introduction
+
+ASR quality for people with speech disabilities cannot be inferred from performance on typical
+read speech. The Speech Accessibility Project (SAP) and its challenges motivate evaluation on this
+population, while the CPU streaming track introduces a separate systems constraint: useful text must
+become visible as speech arrives. An accurate offline recognizer, a fast neural-network forward pass,
+and a responsive streaming recognizer solve overlapping but distinct problems. This study examines
+their interaction in the SAPC2 development environment [SAPC2 Organizers, 2026].
+Our investigation began with adaptation of pretrained recognizers and subsequently pursued much
+smaller CPU models. A pronunciation-assessment CTC implementation and the compact Indra
+OCR recognizer motivated direct CTC decoding and convolutional efficiency [Edwardsson, 2026,
+Datalab, 2026]. Both references require care: pronunciation token errors are not English ASR WER,
+OCR receives an entire visual line, and neither reference establishes an open, transferable training
+recipe for causal atypical-speech recognition. We therefore distinguish architectural inspiration from
+reproduced methods and measured outcomes.
+The central question is practical: how much accuracy survives aggressive compression, and what
+actually determines the first stable word on CPU? We adapted a large Cohere encoder–decoder and
+used its filtered transcripts as auxiliary supervision. A pretrained 26.46M CTC model additionally
+supplied compatible frame distributions for smaller native students. We also evaluated or adapted
+
+
+Preprint.
+Moonshine, Parakeet, Qwen, and GLM variants. The sequence includes failed pilots and early-stopped
+branches, rather than only selected favorable checkpoints.
+Three findings organize the paper. First, pretrained model adaptation was effective: the selected
+merged Cohere teacher achieved 8.41% WER on full Dev, whereas the 1M–5M students did not
+reach the requested joint WER/CER target below 20%. Second, deployment optimizations required
+measurement: INT8 was beneficial for one intermediate CTC package but regressed accuracy or
+failed to improve speed in other models. Third, the 5M model’s roughly 700 ms stable first-word
+latency coexists with millisecond chunk computation; its emission behavior requires analysis beyond
+parameter count, quantization, or encoder lookahead.
+Our contributions are (i) an evidence-linked inventory of adaptation and compression experiments
+across roughly three orders of magnitude in parameter count; (ii) a deployment procedure that checks
+the same frozen weights, runtime bytes, frontend, caches, and batch/streaming outputs; and (iii) a
+trace-based analysis separating computation from the benchmark’s stable-word timing criterion. The
+scope is a retrospective systems study. Architectures, pretraining, training data eligibility, precision,
+and evaluation populations differ. We do not fit a scaling law, claim a new state of the art, or treat
+development scores as held-out challenge-test performance.
+
+
+2   Related Work
+
+Accessible speech recognition and evaluation. Recognition of atypical speech has a different
+empirical setting from recognition of typical read speech. UASpeech introduced an isolated-word
+resource for dysarthric speech research [Kim et al., 2008]; TORGO additionally provides acoustic
+and articulatory recordings from speakers with dysarthria and matched controls [Rudzicz et al., 2012].
+These are separate corpora with different recording conditions and units of evaluation, and neither
+supplies the training data reported here. The Speech Accessibility Project (SAP) broadens collection
+to diverse speech disabilities. The 2025 SAP Challenge established an evaluation of recognition
+and semantic fidelity [Zheng et al., 2025], whereas SAP Challenge 2 introduces the particular CPU
+streaming contract used in this study [SAPC2 Organizers, 2026]. Results across these challenges
+cannot be pooled: their releases, reference conventions, and evaluation protocols differ. Here, atypical
+articulation, pauses, and disfluencies make both transcript fidelity and the time at which evidence
+becomes available relevant. Our comparisons therefore preserve the challenge’s normalization and
+reference handling instead of treating a more fluent teacher transcript as automatically more accurate.
+
+Compact sequence models and the OCR analogy. Connectionist temporal classification (CTC)
+learns from unsegmented sequence labels by marginalizing blank-and-label paths [Graves et al., 2006].
+Its framewise output permits inexpensive greedy decoding, but the objective does not itself constrain
+future acoustic access or emission delay. Conformer combines convolution and self-attention for
+local and longer-range acoustic modeling [Gulati et al., 2020]; Fast Conformer changes subsampling
+and attention to improve efficiency [Rekesh et al., 2023]. Our small-model investigation was also
+motivated by two implementation reports. Edwardsson’s compact Mandarin pronunciation system
+uses Conformer–CTC with pronunciation-oriented targets [Edwardsson, 2026]. Indra OCR provides
+a small convolutional CTC recognizer and CPU ONNX inference code [Datalab, 2026]. These are a
+technical blog and primary software documentation, respectively, rather than peer-reviewed evidence
+for accessible English ASR. Moreover, our inspection of the pinned Indra graph found symmetric
+convolution and full-line squeeze/excitation. Replacing them with causal operations is necessary
+for audio arriving over time. Neither OCR accuracy nor a pronunciation-token score establishes the
+WER, data requirements, or latency attainable by a similarly sized speech model.
+
+Stateful streaming and emission latency. Cache-aware Conformer work explicitly constrains
+context and reuses activations across chunks, supporting both CTC and transducer heads [Noroozi
+et al., 2024]. This addresses repeated computation and train–inference context mismatch. A separate
+line of work addresses when a recognizer emits text: FastEmit regularizes sequence-transducer
+emissions [Yu et al., 2021], alignment-restricted RNN-T uses acoustic–text alignments [Mahadeokar
+et al., 2021], and minimum-latency training introduces an expected-delay term [Shinohara and
+Watanabe, 2022]. Those methods operate on transducer objectives; we do not describe them as losses
+already implemented in our CTC students. Directly relevant CTC alternatives include Peak-First
+regularization, which shifts posterior peaks through framewise distillation [Tian et al., 2023b], Bayes-
+
+
+                                                   2
+risk CTC, which preferences alignment paths [Tian et al., 2023a], and Delayed-KD, which aligns
+offline and streaming posteriors within a temporal buffer [Li et al., 2025]. Their reported peak, token,
+or chunk latency is distinct from a stable first word measured from its onset. They motivate controlled
+future ablations, not a claim that our present checkpoints have achieved the same trade-off.
+
+Teacher supervision and parameter-efficient adaptation. Knowledge distillation transfers infor-
+mation through teacher targets [Hinton et al., 2015]. Sequence-level distillation instead supervises
+complete generated sequences [Kim and Rush, 2016]; the original study concerns machine translation,
+so it provides a methodological distinction rather than an ASR accuracy baseline. That distinction
+matters here: Cohere Transcribe is documented as a Conformer encoder with an autoregressive
+Transformer decoder trained with token cross-entropy [Cohere Labs, 2026]. Its decoder distributions
+are indexed by text positions, not CTC acoustic frames. Cohere-generated transcripts can thus serve as
+auxiliary CTC sequence targets without asserting direct frame-logit equivalence. Even between CTC
+models, arbitrary posterior spike timings complicate framewise supervision [Kurata and Audhkhasi,
+2019]; blank-aware and representation-based approaches address related difficulties [Tian et al., 2022].
+LoRA reduces trainable adaptation parameters [Hu et al., 2022], but merging its updates retains the
+large teacher’s inference architecture. Likewise, SpecAugment supplies an established speech-feature
+regularizer [Park et al., 2019]; its presence alone does not establish appropriate regularization strength
+for every student capacity.
+
+Larger pretrained baselines. Large-scale weakly supervised systems such as Whisper provide
+useful recognition baselines [Radford et al., 2023]. The original Moonshine models use an encoder–
+decoder Transformer and variable-duration audio to support efficient transcription [Jeffries et al.,
+2024]. Our original Moonshine Tiny checkpoint and its growing-prefix wrapper must be distinguished
+from the newer Moonshine Streaming implementation [Hugging Face Transformers Contributors,
+2026]. Other families inspected or evaluated in the experiment history include Moondream Para-
+keet Ultra [Moondream, 2026], a post-trained derivative of NVIDIA’s FastConformer–TDT Para-
+keet [NVIDIA, 2025], Qwen3-ASR [Shi et al., 2026], and GLM-ASR-Nano [Z.ai, 2025]. Ultra is
+a distinct checkpoint with an additional voice-activity head; its published GPU runtime is not our
+executed implementation. Model cards establish checkpoint identity and implementation properties;
+they do not establish that every model was trained or qualified under the same CPU contract. In par-
+ticular, a published average TTFT for a different model size and serving configuration is insufficient
+evidence for onset-based stable TTFT on this benchmark. Differences in pretraining, training subsets,
+objectives, and evaluation coverage make our model range an empirical development audit rather
+than a controlled parameter-scaling experiment.
+
+Deployment optimizations and the measurement boundary. ONNX Runtime offers graph opti-
+mization and dynamic or static quantization, with explicit guidance on accuracy debugging [ONNX
+Runtime Developers, 2026]. These tools can reduce computation or storage but do not remove the
+acoustic evidence needed to identify a word. Prior analysis already shows that parameter count,
+floating-point operations, and input-processing speed may poorly predict user-perceived recognition
+latency [Shangguan et al., 2021]. We therefore separate chunk compute time, first visible output,
+stable first-word output, and finalization, and use the pinned SAPC2 sender, decoder, normalizer,
+and scorer [SAPC2 Organizers, 2026]. This separation also limits the inference drawn from our
+packaging tests: graph parity and stream/batch agreement validate implementation behavior, while
+recognition quality and stable emission require their own measurements.
+
+3     Experimental Setting and Model Families
+3.1   Data, targets, and evaluation populations
+
+The entire-Train Cohere and Moonshine Tiny runs used 336,075 complete recordings, 875 speakers,
+and 742.716 audio hours. The official Dev set contains 47,929 recordings from 124 speakers and
+approximately 106.617 hours. Train and Dev speakers are disjoint. Audio is prepared as 16 kHz
+mono PCM. We use the official normalized references rather than reconstructing transcripts from
+alternative metadata.
+The CTC experiments used a narrower audited manifest: 279,349 recordings, 855 speakers, and
+560.653 hours. This manifest follows the student speaker split and the pretrained tokenizer’s eligibility
+
+
+                                                    3
+audit; 48,656 candidate records containing unsupported symbols were excluded, rather than silently
+editing labels to force tokenization. Original complete recordings are retained for accepted examples.
+The teacher generated transcripts for 259,522 of the selected recordings, with 248,881 accepted as
+auxiliary targets. Missing or rejected teacher targets never remove the human-label loss. The 20
+speakers held out from student fitting are present in the full-Train Cohere adaptation: that student
+holdout is therefore not independent of the teacher’s training exposure. Official Dev speakers remain
+excluded from training.
+Earlier large-model experiments have their own filters: initial Parakeet and Moonshine Streaming
+Medium adaptation primarily used short recordings, while later refinements expanded eligibility.
+These policies are retained in the experiment ledger. Identical data are shared within the compact
+comparison; they are not assumed across every model family.
+We distinguish four evaluation uses. Quick Dev200/Dev500 diagnostics select checkpoints or detect
+regressions. The CTC deployment selector uses Dev500, then scores a disjoint Dev1000 with the
+competition scorer; disjointness is within Dev, not a new test corpus. Full Dev scores require
+all 47,929 IDs, including empty predictions. Streaming latency uses the 123-record official Dev
+streaming manifest. A full-Dev result, a subset diagnostic, and an inference-only pilot are never
+interchangeable.
+
+
+Competition error aggregation. Reported official WER/CER use SAPC2’s clipped dual-reference
+aggregation, not conventional single-reference error. For each utterance and each reference, the scorer
+reconstructs normalized hypotheses/references through SCTK with its prescribed UNK handling.
+It clips edit count at the reference length, chooses the reference with lower normalized error, and
+accumulates that edit count and reference length across utterances. Ties contribute the average of
+the two counts and lengths. The final metric is the ratio of these sums. Word and character choices
+are independent and may select different references; zero-length handling follows the supplied
+implementation. Quick normalized-edit diagnostics are labeled separately from this official pipeline.
+
+
+3.2   Large pretrained recognizers
+
+Cohere teacher (2.066B). The base model contains 2,065,647,872 parameters and combines an
+acoustic Conformer with an autoregressive text decoder [Cohere Labs, 2026]. Rank-32 LoRA [Hu
+et al., 2022] adds 65,798,144 trainable adapter parameters across encoder and decoder attention/feed-
+forward projections. During training, frozen base weights use BF16 and adapter parameters and
+optimizer moments use FP32; fused AdamW uses peak learning rate 10−4 , warmup/cosine scheduling,
+gradient clipping at 1, and five full epochs. BatchNorm statistics remain frozen. Complete recordings
+are length packed with padded-audio, attention-cost, and target-token limits; loss is weighted by valid
+target tokens. The selected epoch is merged and reevaluated before supplying teacher transcripts.
+Merging removes the separate adapter matrices from the inference parameter count.
+
+
+Parakeet,       Moonshine,        and      auxiliary    baselines. Parakeet     Ultra      is    the
+moondream/parakeet-ultra checkpoint, with 627,008,134 parameters, rather than a di-
+rectly substituted NVIDIA v3 checkpoint [Moondream, 2026]. An initial rank-8 query/value
+LoRA run trained 786,432 parameters; later refinement updated the full model with SOAP. Our
+Transformers feature extractor/native TDT path does not use Ultra’s downloaded VAD head or its
+recommended Photon inference stack. It is an offline accuracy reference here, not a demonstrated
+CPU Track 2 package. Moonshine Streaming Medium contains 265,898,113 parameters and was
+fully fine-tuned, with separate later refinement checkpoints. Moonshine Tiny contains 27,092,736
+parameters [Jeffries et al., 2024]; five full supervised epochs on L4 used FP32 model/optimizer
+states and BF16 computation. Its CPU wrapper uses cached autoregressive token decoding over
+bounded 20-second audio windows and produces actual partial hypotheses every two seconds. This
+original Tiny encoder is not an incremental acoustic encoder. A filtered Cohere-target pilot did not
+improve the fixed development comparison, so the supervised epoch-five model remained selected.
+Qwen adaptation and GLM/Nemotron evaluation are documented as additional, differently scoped
+experiments in Appendix C; missing full evaluations are not imputed.
+
+
+                                                  4
+3.3   Pretrained CTC and native layer compression
+
+The 26,457,601-parameter baseline retains the acoustic encoder, tokenizer, and CTC head of
+NVIDIA’s streaming medium FastConformer and removes its transducer head [Rekesh et al., 2023,
+Noroozi et al., 2024]. Its tokenizer has 1,024 subword units plus CTC blank. We explicitly adapt
+attention contexts [70, 0] and [70, 1] with equal probability; these add zero or 80 ms attention looka-
+head on the 80 ms encoder grid. This change matters because the serialized source context is not
+inferred from the checkpoint’s advertised name.
+The native compressed models preserve the subsampler, vocabulary, and CTC projection. The
+2,707,201-parameter student retains encoder block 15; the 5,873,921-parameter student retains blocks
+0, 7, and 15, remapped into a smaller architecture. Both deploy with zero future attention and 70
+cached past encoder frames. The 5M first and subsequent ONNX steps are exported separately with
+reachable cache states and the greedy CTC projection/argmax inside the graph.
+
+3.4   Indra-inspired causal convolutional CTC (1.06M)
+
+The 1,062,215-parameter student is a convolutional model, not a small Conformer. It uses an 80-to-
+128 causal kernel-five, stride-two stem; ten residual blocks with depthwise kernel-nine convolutions,
+128-to-256-to-128 pointwise transforms, and 256-to-64-to-256 squeeze/excitation; and a character
+CTC head. Dilations (1, 2, 4, 1, 2, 4, 1, 2, 4, 1) provide approximately 3.5 seconds of convolutional
+history. Per-frame normalization and prefix sum/count squeeze/excitation replace operations that
+depend on future positions. Prefix statistics summarize the available past with constant-size state;
+their history is not restricted to the convolutional receptive field. Outputs have a 20 ms acoustic stride.
+The recognizer borrows efficient components from Indra, while replacing its noncausal sequence
+operations [Datalab, 2026]. We neither reuse OCR weights nor assume OCR accuracy transfers to
+speech. The original augmented run and later fitting continuations are distinct recipes. The final
+fitting continuation disables SpecAugment/dropout and keeps human plus Cohere-sequence CTC.
+A proposed acoustic feature-distillation path was rejected when its assumed teacher output-length
+alignment failed on the real network; no guessed realignment or deployed projection is used.
+
+3.5   Compatible supervision and recovery
+
+For a student acoustic sequence x and human target y, the CTC objective marginalizes align-
+ments [Graves et al., 2006]:
+                                               X Y
+                           LCTC (x, y) = − log          pθ (πt | x).                    (1)
+                                                    π:B(π)=y t
+
+An accepted Cohere transcript ỹ supplies sequence supervision [Kim and Rush, 2016]. The imple-
+mentation divides each CTC negative log-likelihood by its own target length before batch averaging.
+For batch size B and acceptance mask mi , the sequence objective is
+                                  B
+                               1 X LCTC (xi , yi ) 0.2 X LCTC (xi , ỹi )
+                      Lseq =                      +                       .                            (2)
+                               B i=1  |yi |         B i:m =1 |ỹi |
+                                                                 i
+
+Thus teacher contributions are normalized over the entire batch, including examples without accepted
+teacher labels. Acceptance rejects empty, generation-capped, infeasible, or highly disagreeing text;
+the compact pipeline uses normalized teacher–human CER at most 0.3. This is a heuristic agreement
+gate, not calibrated teacher confidence. Cohere’s autoregressive positions and vocabulary are not
+aligned to student acoustic frames, so direct framewise KL between those heads is not defined.
+For the native 2M/5M students only, a frozen 26M CTC teacher shares the actual output grid and
+vocabulary. We add weight 0.1 to a temperature-T = 2 distillation term [Hinton et al., 2015]:
+                                               
+                    P                 (T ) (T )
+                      t∈V wt DKL qt ∥pt
+          LKD = T 2          P                    ,  wt = max{0.05, 1 − qt (blank)},          (3)
+                                t∈V wt
+where V contains valid frames and the confidence weight uses the untempered teacher distribution.
+This formulation reduces blank dominance without conflating teacher sequence and frame supervision.
+There is no matched full-corpus gold-only ablation establishing its causal benefit.
+
+
+                                                    5
+Table 1: Development-set recognition results. Full Dev contains 47,929 recordings. The compact CTC
+models use a disjoint 1,000-record Dev subset, so their errors must not be compared as a controlled
+scaling curve. † The 2.71M model failed the official early-emission contract (116/123 recordings),
+despite matching final batch and streaming transcripts. All scores use the official normalization and
+SCTK dual-reference protocol.
+    Model                                    Params (M) WER (%) CER (%) Evaluation protocol
+    Cohere base                                  2065.65       18.86     12.84   Full Dev GPU
+    Cohere LoRA, merged epoch 3                  2065.65        8.41      5.60   Full Dev GPU
+    Parakeet Ultra LoRA                           627.01       15.04     10.12   Full Dev GPU
+    Parakeet Ultra full SOAP                      627.01       13.12      8.99   Full Dev GPU
+    Moonshine Streaming Medium                    265.90       17.88     12.49   Full Dev GPU
+    Moonshine Tiny, epoch 5                        27.09       20.00     13.95   Full Dev GPU
+    Moonshine Tiny, packaged                       27.09       20.10     14.05   Full Dev CPU
+    GLM-ASR-Nano, zero-shot                    unverified      23.89     17.62   Full Dev GPU
+    Causal character CTC                            1.06       67.74     36.45   CPU Dev1000
+    Pruned FastConformer CTC†                       2.71       97.42     92.55   CPU Dev1000
+    Pruned FastConformer CTC, step 97,500           5.87       53.31     34.71   CPU Dev1000
+    Adapted FastConformer CTC                      26.46       27.36     16.31   CPU Dev1000
+
+
+
+Compact training uses complete-recording duration packing, BF16 computation, FP32 CTC/optimizer
+state, fused AdamW, and clipping at 1. SpecAugment [Park et al., 2019] is used in the native recipe,
+whereas the final 1M fitting recipe removes it. Immutable recovery generations contain model,
+optimizer, scheduler position/horizon, exact next batch cursor, Python/NumPy/Torch/CUDA RNG,
+and source/data/configuration hashes. Resume checks exercise the next optimizer update rather than
+testing only file readability. Schedule extensions preserve learned state and explicitly record changes
+to the future learning-rate horizon.
+
+
+4   Results: Accuracy, Compression, and Fitting
+
+Large-model adaptation. The matched full-Dev Cohere baseline is 18.8566% WER/12.8404%
+CER. Unmerged epoch-three adapters score 8.4033%/5.5940%, with subsequent epochs slightly
+worse. The selected merged epoch-three model scores 8.4131%/5.6031%; we report the actual
+deployed teacher’s result rather than substituting the slightly better unmerged figure. An earlier
+local baseline of 18.5821% WER used another recorded inference setting and is not the matched
+comparator. Parakeet refinement at step 22,000 scores 13.1171%/8.9874%, including 350 empty
+outputs. Moonshine Streaming Medium step 6,500 scores 17.8823%/12.4883% on full Dev under its
+recorded final-window protocol. These results establish successful adaptation within their protocols,
+not an effect attributable to parameter count alone.
+
+A deployable intermediate-size baseline. Moonshine Tiny improves from 39.5012%
+WER/27.0259% CER before adaptation to 20.0050%/13.9535% after five supervised epochs in
+GPU evaluation. The exact FP32 ONNX CPU submission scores 20.1048%/14.0539% on all 47,929
+recordings, with zero empty outputs. The four-worker CPU workflow’s measured setup, full accuracy,
+and legacy paced pass took 11,287.20 seconds, within its 15,000-second bound. We separately reran
+latency with the current reference sender/scorer; the official latency in Table 2 supersedes the earlier
+custom-probe values. The full-run deadline observation and later reference-code latency audit are
+distinct executions.
+
+Aggressive compression did not preserve sufficient accuracy. The adapted 26M CTC model
+achieves 27.3560% WER/16.3090% CER on disjoint CPU Dev1000 with selected INT8 and 80 ms
+attention lookahead. The final 1M fitting branch’s selected CPU package scores 67.7406%/36.4548%;
+the 5M step-97,500 package scores 53.3127%/34.7135%. The one-layer 2M branch remains close
+to failed recognition and was stopped. A 2.32M scratch Conformer pilot also failed (99.85% WER
+on Dev100). It is not evidence that every model of those sizes must fail: architectures, initialization,
+training trajectories, vocabulary size, and filtering all differ. It does show that more epochs and small
+forward passes alone did not meet the project’s joint below-20% accuracy goal.
+
+
+                                                   6
+                                 Cohere Transcribe (2.066B)                      Moonshine Tiny (27.09M)
+                      40                                                                                         WER
+                                                                                                                 CER
+ Full-Dev error (%)
+                      30
+
+
+                      20
+
+
+                      10
+
+
+                       0
+                           0       1       2        3        4        5   0       1       2        3        4        5
+                            Adaptation epoch (0 = pretrained baseline)     Adaptation epoch (0 = pretrained baseline)
+
+
+Figure 1: Within-family full-Dev GPU learning curves, each evaluated on all 47,929 recordings.
+Epoch zero is the pretrained baseline; open circles identify selected epochs. Cohere uses unmerged
+adapters in this plot, and the selected merged model is scored separately in the text. Each family is a
+single training trajectory, with development-based selection and no seed uncertainty estimate. The
+plot does not compare parameter count under matched training.
+
+Fitting a subset is not fitting the corpus. A separate diagnostic starts the 5M model from step
+59,000 and repeatedly trains on 128 Train recordings, with 32 disjoint Train controls. The original
+joint objective with augmentation/dropout reaches 4.97% WER/2.48% CER after 400 updates.
+Removing augmentation/dropout reaches 1.44%/0.69% after 100 updates; human-only CTC reaches
+1.44%/0.38%. However, unseen-control WER remains 38.24% for the clean joint arm. At the
+matched 100-update point the original arm has 37.25% control WER, so this diagnostic does not
+show improved generalization from removing regularization. It demonstrates memorization capacity
+on a tiny repeated subset. Whole-corpus fitting probes remain poor; we do not describe the compact
+runs as having overfit the complete training corpus.
+
+Quantization is selected, not presumed. FP32/INT8 selection permits at most 0.5 WER and 0.3
+CER percentage-point degradation on Dev500, then chooses the fastest eligible measured chunk p95.
+For the 5M checkpoint, FP32 and INT8 score 54.01%/35.41% and 53.88%/35.48%, respectively, on
+this selection set. Full-selection p95 is 4.43 ms FP32 versus 4.45 ms INT8: the negligible measured
+difference favors retaining FP32, not a general speed claim. Tiny’s naive INT8 pilot regresses sharply
+(81.01% versus 30.16% quick WER on Dev100). The 26M model instead selects INT8. Quantization
+therefore requires model-specific accuracy and latency checks.
+
+5                     Why Millisecond Computation Still Produces a Late First Word
+5.1                    Reference contract and timing definitions
+
+Track 2 accepts 1,600-sample, 16 kHz mono float32 chunks through five model methods. The unpaced
+accuracy pass and real-time 100 ms streaming pass must yield identical normalized final transcripts.
+We pin the reference evaluator to commit 43a5e5f074ae7793cc8cd96016048711ec94d9dc and
+use the competition runtime image by digest. Package setup, runtime/member SHA-256, CPU
+providers, reset, short/empty inputs, repeated EOF, and offline inference are checked. The 5M
+package uses only NumPy, ONNX Runtime, SentencePiece, and threadpoolctl at inference.
+For utterance u, let su be the reference sender’s audio-start timestamp, au the MFA utterance speech-
+start offset, Du audio duration, and fu final-visible time. If eu is the first nonempty text event and cu
+the earliest event after which the final hypothesis’s first word never changes, the reference metrics are
+  TTFTu = eu − (su + au ),                         TTFTstable
+                                                       u      = cu − (su + au ),      TTLTu = fu − (su + Du ). (4)
+The empty-output fallback is the final event. Stability concerns the final hypothesis, not agreement
+with the reference word. Incorrect fluent output can therefore have favorable latency, making
+WER/CER indispensable. The reference ranking combines [P 50(TTFTstable ) + P 50(TTLT)]/2.
+It rejects more than 5% early stable emissions and any normalized batch/stream final mismatch.
+
+
+                                                                     7
+Table 2: Dev123 reference-code latency in milliseconds. Values are P50/P95. The 5M and Tiny
+runs use the pinned official Docker image with four CPU cores; the 1M measurement uses the same
+pinned reference code in its CPU qualification image. Different acoustic/partial policies and process
+lifetimes remain confounds. No row is a hosted test score.
+                                               Model                                 TTFT                                  Stable TTFT             TTLT
+                                               1.06M causal CTC                   383/740                                     615/1217            58/99
+                                               5.87M CTC, step 97,500            595/1197                                     698/1917            59/99
+                                               27.09M Moonshine Tiny             614/1579                                    1720/5310          171/368
+
+
+                                      (a) Official paced Dev123 latency                                                    (b) Word completion after first emission
+                          1.0                                                                                        104
+                                                                                                                            91/123: same first and stable event
+                                                                                                                            32/123: first word later changes
+
+
+
+
+                                                                                       Stable first-word TTFT (ms)
+                          0.8
+ Fraction of utterances
+
+
+
+
+                          0.6
+
+                                                                                                                     103
+                          0.4
+
+
+                          0.2                                    First partial
+                                                                 Stable first word
+                                                                 Final tail
+                          0.0
+                                101             102           103                104                                                              103              104
+                                         Latency (ms; logarithmic scale)                                                                 First partial TTFT (ms)
+
+
+Figure 2: Latency of the step-97,500 5.87M CTC package on Dev123. Left: empirical distributions,
+including the full observed tail. TTFT is measured from MFA utterance onset; TTLT is measured
+from oracle audio end. Right: paired first and stable TTFT. The dotted target is 100 ms. In 91/123
+recordings the first emitted word remains unchanged; none reaches onset-based stable TTFT at
+most 100 ms. These are emission measurements, not a correctness guarantee or chunk-computation
+distribution.
+
+
+5.2                         Observed 5M emission behavior
+
+The frozen step-97,500 5M model processes 80,101 Dev1000 input chunks with median 2.36 ms
+and p95 4.59 ms computation, at compute real-time factor 0.0312, in its Debian/Python 3.12 CPU
+qualification image. A separate pinned official-Docker/Python 3.11 run measures paced Dev123:
+median ordinary TTFT is 594.98 ms, stable TTFT is 697.96 ms, and TTLT is 59.43 ms (Table 2).
+The archive and pinned core inference dependencies are unchanged, but these are not same-run
+instrumentation measurements. Its median-based ranking latency is 378.69 ms. All 123 normalized
+final transcripts match across passes, with zero early emissions. The raw timing traces and rejection
+checks were independently recomputed locally and matched the Docker report exactly. Model
+initialization precedes audio timing.
+These computation and latency quantiles are measured on different populations and cannot be
+subtracted to produce an exact causal decomposition. Their scales make CPU arithmetic an unlikely
+dominant explanation under the measured qualification conditions. Figure 2 shows that 91/123 first
+emitted words already equal the eventual first word. In the remaining 32, subword pieces extend
+or change it; the per-record first-to-stable gap has p90 501 ms and maximum 2.70 s. Its median is
+zero. Subtracting the population medians, 698 minus 595 ms, would incorrectly suggest that every
+utterance spends about 103 ms revising text.
+
+5.3                         What would be required for sub-100 ms stable TTFT?
+
+The model already uses zero attention lookahead. Its 10 ms frontend hop and stride-eight encoder
+give an 80 ms acoustic output grid; the centered 512-point FFT requires 16 ms of future samples,
+and the official sender delivers 100 ms chunks. The 70-frame cache is past context, not a 5.6-second
+wait. There is no additional confidence timer before partial emission. Moreover, the reference sender
+
+
+                                                                                       8
+queues the first chunk immediately and then sleeps: the input cadence is not a universal 100 ms lower
+bound, nor an exact microphone-acquisition model.
+The scorer measures from speech onset, not first-word end. Some words require more than 100 ms
+of acoustic evidence before they can be identified accurately. Current manifests contain utterance
+MFA boundaries but no first-word offsets, and saved traces do not expose frame logits. We therefore
+cannot separate first-word duration from learned CTC alignment delay or prove a universal lower
+bound. The fastest observed stable emission is 197 ms. Neither smaller weights nor quantization
+establishes a path to the requested target.
+A defensible next experiment first records Train-derived word alignments and inference token/blank
+timestamps, then evaluates both official onset-based stable TTFT and separately named first-word-end
+emission delay. CTC-specific peak advancement [Tian et al., 2023b] is directly relevant; aligned
+constrained CTC is another candidate requiring audited labels and valid frame maps. Current native
+frame distillation may preserve late teacher peaks, but that mechanism has not been isolated. A
+separately trained stride-four student would refine output cadence to 40 ms at increased sequence
+cost. Causal/shorter frontend windows and vocabulary/word-boundary choices also need accuracy-
+controlled comparisons. Smaller pieces can reveal an earlier prefix while delaying completion of the
+first word.
+FastEmit [Yu et al., 2021] and alignment-restricted RNN-T [Mahadeokar et al., 2021] motivate an
+alternative transducer branch; their objectives are not drop-in CTC losses. Published token delays
+from reference boundaries cannot be compared numerically with SAPC onset-based stable TTFT
+without matched protocols. No latency-aware loss, stride-four student, or sub-100 ms result is claimed
+as an experiment completed in this work.
+
+
+6   Resource Use, Limitations, and Broader Impact
+
+Training efficiency. Initial waveform-backed CTC training showed only about 7–8% GPU uti-
+lization despite fast kernels. Staging a deterministic approximately 32 GB float16 mel cache and
+retaining it in host RAM removed much of the input bottleneck. The 26M model’s 192-record
+duration-packed benchmark reached about 94.8% utilization and greater useful audio throughput
+than a larger 384-record batch despite that batch’s higher utilization. These short benchmarks do
+not describe full allocations: native long-run utilization was approximately 70%, while 1M check-
+point/commit pauses reduced end-to-end use further. A median approximately 5.8-second pause
+every 250 updates can dominate a tiny model’s fast updates. Increasing checkpoint intervals is an
+unexecuted tradeoff between useful training time and recoverable work, not a measured speedup. The
+original small-model budgets were later lifted by the operator; estimates are not billing invoices.
+
+Limitations and interpretation. We have single-seed development trajectories, repeated
+development-based selection, unequal data filters, no matched-pretraining model-size ablation, and
+no audited held-out challenge-test scores. Small-subset teacher rejection and fitting diagnostics do not
+establish generalization. Student holdout speakers seen by the teacher are not a teacher-independent
+validation population. GPU BF16, CPU FP32, and quantized results are distinct measurements.
+The CPU hardware is Modal’s allocation, not every possible target processor. The 5M latency run
+initializes a fresh process per recording, while Tiny reuses its model; both exclude model loading
+from audio timing, but these lifecycle differences are retained as a comparison limitation. Only
+Tiny has a completed full-Dev CPU deadline qualification; contract checks on compact packages do
+not substitute for that experiment. We lack speaker-level severity/demographic breakdowns, error
+confidence intervals, power measurements, and first-word reference alignments. These gaps prevent
+claims of fairness, clinical utility, robust sub-100 ms recognition, or a universal superiority ranking.
+
+Accessibility and research governance. Low latency is useful only when text remains accurate
+enough for the speaker’s purpose. Deleting atypical pronunciations or disfluencies to imitate a fluent
+teacher can erase intended content. We retain human labels, disclose target filters, include empty
+outputs, and report failed systems rather than presenting fast incorrect text as success. Sensitive
+audio and per-record transcripts are not placed in submission archives or public checkpoint catalogs.
+Data access and any future release remain subject to the original SAP agreements; the local evidence
+ledger is not permission to redistribute recordings. Agents support implementation, literature retrieval,
+
+
+                                                   9
+and auditing, while the operator controls research goals and training authorization. No autonomous
+clinical decision or independent human verification of every result is implied.
+
+7   Conclusion
+Large-model adaptation substantially improves atypical-speech recognition in this study, but the
+1M–5M compressed students do not retain comparable accuracy. A qualified 5M CPU model is fast
+computationally yet emits its first stable word much later than a single forward pass. Reliable progress
+requires matched evaluation, explicit acoustic-emission objectives, valid distillation alignments, and
+jointly measured quality and latency. All Modal training was stopped at the operator’s request; future
+local training and sub-100 ms experiments are prospective work.
+
+References
+Cohere Labs. Cohere Transcribe: cohere-transcribe-03-2026 model card. Hugging Face model
+  card, 2026. URL https://huggingface.co/CohereLabs/cohere-transcribe-03-2026.
+  Primary implementation or task documentation; accessed 2026-10-18.
+Datalab. Indra OCR: CPU optical character recognition model and inference implementation.
+  Software and model card, 2026. URL https://github.com/datalab-to/indra. Primary
+  implementation or task documentation; accessed 2026-10-18.
+Simon Edwardsson. A 9M-parameter Mandarin pronunciation tutor. Personal technical blog, Jan-
+  uary 31, 2026. URL https://simedw.com/2026/01/31/ear-pronunication-via-ctc/.
+  Primary implementation or task documentation; accessed 2026-10-18.
+Alex Graves, Santiago Fernández, Faustino Gomez, and Jürgen Schmidhuber. Connectionist Temporal
+  Classification: Labelling Unsegmented Sequence Data with Recurrent Neural Networks. In ICML,
+  2006. doi: 10.1145/1143844.1143891. URL https://www.cs.toronto.edu/~graves/icml_
+  2006.pdf.
+Anmol Gulati, James Qin, Chung-Cheng Chiu, Niki Parmar, Yu Zhang, Jiahui Yu, Wei Han, Shibo
+ Wang, Zhengdong Zhang, Yonghui Wu, and Ruoming Pang. Conformer: Convolution-augmented
+ Transformer for Speech Recognition. In Interspeech, 2020. doi: 10.48550/arXiv.2005.08100. URL
+  https://arxiv.org/abs/2005.08100.
+Geoffrey Hinton, Oriol Vinyals, and Jeff Dean. Distilling the Knowledge in a Neural Network. arXiv
+  preprint, 2015. URL https://arxiv.org/abs/1503.02531.
+Edward J. Hu, Yelong Shen, Phillip Wallis, Zeyuan Allen-Zhu, Yuanzhi Li, Shean Wang, Lu Wang,
+  and Weizhu Chen. LoRA: Low-Rank Adaptation of Large Language Models. In ICLR, 2022. doi:
+  10.48550/arXiv.2106.09685. URL https://arxiv.org/abs/2106.09685.
+Hugging Face Transformers Contributors. Moonshine Streaming. Official Transformers model doc-
+  umentation, 2026. URL https://huggingface.co/docs/transformers/en/model_doc/
+  moonshine_streaming. Primary implementation or task documentation; accessed 2026-10-18.
+Nat Jeffries, Evan King, Manjunath Kudlur, Guy Nicholson, James Wang, and Pete Warden. Moon-
+  shine: Speech Recognition for Live Transcription and Voice Commands. arXiv preprint, 2024.
+  URL https://arxiv.org/abs/2410.15608.
+Heejin Kim, Mark Hasegawa-Johnson, Adrienne Perlman, Jon Gunderson, Thomas S. Huang,
+  Kenneth Watkin, and Simone Frame. Dysarthric speech database for universal access research.
+  In Interspeech, pages 1741–1744, 2008. doi: 10.21437/Interspeech.2008-480. URL https:
+ //www.isca-archive.org/interspeech_2008/kim08c_interspeech.html.
+Yoon Kim and Alexander M. Rush. Sequence-Level Knowledge Distillation. In EMNLP, 2016. doi:
+  10.48550/arXiv.1606.07947. URL https://arxiv.org/abs/1606.07947.
+Gakuto Kurata and Kartik Audhkhasi. Guiding CTC Posterior Spike Timings for Improved Posterior
+  Fusion and Knowledge Distillation. In Interspeech, 2019. doi: 10.48550/arXiv.1904.08311. URL
+  https://arxiv.org/abs/1904.08311.
+
+                                                  10
+Longhao Li, Yangze Li, Hongfei Xue, Jie Liu, Shuai Fang, Kai Wang, and Lei Xie. Delayed-KD:
+  Delayed Knowledge Distillation based CTC for Low-Latency Streaming ASR. In Interspeech,
+  2025. doi: 10.48550/arXiv.2505.22069. URL https://arxiv.org/abs/2505.22069.
+Jay Mahadeokar, Yuan Shangguan, Duc Le, Gil Keren, Hang Su, Thong Le, Ching-Feng Yeh,
+  Christian Fuegen, and Michael L. Seltzer. Alignment Restricted Streaming Recurrent Neural
+  Network Transducer. In IEEE SLT, 2021. doi: 10.48550/arXiv.2011.03072. URL https:
+  //arxiv.org/abs/2011.03072.
+Moondream. Moondream Parakeet Ultra model card. Hugging Face model card, 2026. URL
+ https://huggingface.co/moondream/parakeet-ultra. Primary implementation or task
+ documentation; accessed 2026-10-18.
+Vahid Noroozi, Somshubra Majumdar, Ankur Kumar, Jagadeesh Balam, and Boris Ginsburg. Stateful
+  Conformer with Cache-based Inference for Streaming Automatic Speech Recognition. In IEEE
+  ICASSP, 2024. doi: 10.48550/arXiv.2312.17279. URL https://arxiv.org/abs/2312.17279.
+NVIDIA. Parakeet TDT 0.6B v3 model card. Hugging Face model card, 2025. URL https:
+ //huggingface.co/nvidia/parakeet-tdt-0.6b-v3. Primary implementation or task docu-
+ mentation; accessed 2026-10-18.
+ONNX Runtime Developers. Quantize ONNX models. Official ONNX Runtime documenta-
+ tion, 2026. URL https://onnxruntime.ai/docs/performance/model-optimizations/
+ quantization.html. Primary implementation or task documentation; accessed 2026-10-18.
+Daniel S. Park, William Chan, Yu Zhang, Chung-Cheng Chiu, Barret Zoph, Ekin D. Cubuk, and
+  Quoc V. Le. SpecAugment: A Simple Data Augmentation Method for Automatic Speech Recogni-
+  tion. In Interspeech, 2019. doi: 10.48550/arXiv.1904.08779. URL https://arxiv.org/abs/
+  1904.08779.
+Alec Radford, Jong Wook Kim, Tao Xu, Greg Brockman, Christine McLeavey, and Ilya Sutskever.
+  Robust Speech Recognition via Large-Scale Weak Supervision. In ICML, 2023. doi: 10.48550/
+  arXiv.2212.04356. URL https://arxiv.org/abs/2212.04356.
+Dima Rekesh, Nithin Rao Koluguri, Samuel Kriman, Somshubra Majumdar, Vahid Noroozi,
+  He Huang, Oleksii Hrinchuk, Krishna Puvvada, Ankur Kumar, Jagadeesh Balam, and Boris Gins-
+  burg. Fast Conformer with Linearly Scalable Attention for Efficient Speech Recognition. In IEEE
+  ASRU, 2023. doi: 10.48550/arXiv.2305.05084. URL https://arxiv.org/abs/2305.05084.
+Frank Rudzicz, Aravind Kumar Namasivayam, and Talya Wolff. The TORGO database of acoustic
+  and articulatory speech from speakers with dysarthria. Language Resources and Evaluation, 2012.
+  doi: 10.1007/s10579-011-9145-0. URL https://link.springer.com/article/10.1007/
+  s10579-011-9145-0.
+SAPC2 Organizers. Speech Accessibility Project Challenge 2: task and evaluation specification.
+  Official challenge website and reference scoring software, 2026. URL https://xiuwenz2.
+  github.io/SAPC2-website/. Primary implementation or task documentation; accessed 2026-
+ 10-18.
+Yuan Shangguan, Rohit Prabhavalkar, Hang Su, Jay Mahadeokar, Yangyang Shi, Jiatong Zhou,
+  Chunyang Wu, Duc Le, Ozlem Kalinli, Christian Fuegen, and Michael L. Seltzer. Dissecting
+  User-Perceived Latency of On-Device E2E Speech Recognition. In Interspeech, pages 4553–
+  4557, 2021. doi: 10.21437/Interspeech.2021-1887. URL https://www.isca-archive.org/
+  interspeech_2021/shangguan21_interspeech.html.
+Xian Shi, Xiong Wang, Zhifang Guo, Yongqi Wang, Pei Zhang, Xinyu Zhang, Zishan Guo, Hongkun
+  Hao, Yu Xi, Baosong Yang, Jin Xu, Jingren Zhou, and Junyang Lin. Qwen3-ASR Technical Report.
+  arXiv preprint, 2026. URL https://arxiv.org/abs/2601.21337.
+Yusuke Shinohara and Shinji Watanabe. Minimum Latency Training of Sequence Transducers for
+  Streaming End-to-End Speech Recognition. In Interspeech, 2022. doi: 10.48550/arXiv.2211.02333.
+  URL https://arxiv.org/abs/2211.02333.
+
+
+                                               11
+Jinchuan Tian, Brian Yan, Jianwei Yu, Chao Weng, Dong Yu, and Shinji Watanabe. Bayes risk CTC:
+   Controllable CTC alignment in Sequence-to-Sequence tasks. In ICLR, 2023a. doi: 10.48550/arXiv.
+   2210.07499. URL https://arxiv.org/abs/2210.07499.
+Sanli Tian, Keqi Deng, Zehan Li, Lingxuan Ye, Gaofeng Cheng, Ta Li, and Yonghong Yan. Knowl-
+  edge Distillation For CTC-based Speech Recognition Via Consistent Acoustic Representation
+  Learning. In Interspeech, pages 2633–2637, 2022. doi: 10.21437/Interspeech.2022-775. URL
+  https://www.isca-archive.org/interspeech_2022/tian22_interspeech.html.
+Zhengkun Tian, Hongyu Xiang, Min Li, Feifei Lin, Ke Ding, and Guanglu Wan. Peak-First CTC: Re-
+  ducing the Peak Latency of CTC Models by Applying Peak-First Regularization. In IEEE ICASSP,
+  2023b. doi: 10.48550/arXiv.2211.03284. URL https://arxiv.org/abs/2211.03284.
+Nikhil Vyas, Depen Morwani, Rosie Zhao, Mujin Kwun, Itai Shapira, David Brandfonbrener, Lucas
+  Janson, and Sham Kakade. SOAP: Improving and Stabilizing Shampoo using Adam. arXiv
+  preprint, 2024. URL https://arxiv.org/abs/2409.11321.
+Jiahui Yu, Chung-Cheng Chiu, Bo Li, Shuo-yiin Chang, Tara N. Sainath, Yanzhang He, Arun
+   Narayanan, Wei Han, Anmol Gulati, Yonghui Wu, and Ruoming Pang. FastEmit: Low-latency
+   Streaming ASR with Sequence-level Emission Regularization. In IEEE ICASSP, 2021. doi:
+   10.48550/arXiv.2010.11148. URL https://arxiv.org/abs/2010.11148.
+Z.ai. GLM-ASR-Nano-2512 model card. Hugging Face model card, 2025. URL https:
+  //huggingface.co/zai-org/GLM-ASR-Nano-2512. Primary implementation or task docu-
+  mentation; accessed 2026-10-18.
+Xiuwen Zheng, Bornali Phukon, Jonghwan Na, Ed Cutrell, Kyu J. Han, Mark Hasegawa-Johnson, Pan-
+  Pan Jiang, Aadhrik Kuila, Colin Lea, Bob MacDonald, Gautam Mantena, Venkatesh Ravichandran,
+  Leda Sari, Katrin Tomanek, Chang D. Yoo, and Chris Zwilling. The Interspeech 2025 Speech
+  Accessibility Project Challenge. In Interspeech, pages 3269–3273, 2025. doi: 10.21437/Interspeech.
+  2025-566. URL https://arxiv.org/abs/2507.22047.
+
+
+
+
+                                                12
+A    Reproducibility and Evidence Inventory
+
+This draft is based on repository artifacts audited on 18 October 2026. The machine-readable
+evidence/experiment_ledger.json links each reported metric to its source JSON path/key, eval-
+uation scope, and source hash; claim_ledger.json records supported and rejected claims. Source
+snapshots and immutable checkpoint generations remain separate from inference ZIPs. Literature ref-
+erences and their claim mappings are stored under literature/. The supplied neurips_2026.sty
+is copied from the operator’s autonomous-agent paper template without modifying the style file.
+The audit distinguishes verification levels. Recognition results are checked against canonical source
+reports and recorded metadata, not all recomputed from every saved hypothesis in this paper prepa-
+ration. The 5M latency metrics and official rejection checks, in contrast, were recomputed from
+downloaded raw events and matching manifest and reproduced exactly. No independent test-set rerun
+or blanket human validation of all reports is implied.
+
+Frozen artifacts and final stop. The 5M package uses step 97,500/epoch 54, with 62,512,649
+ZIP bytes and SHA-256 prefix 7fe7b0dec7d23ae3. Its full SHA, member hashes, report, raw
+traces, batch predictions, and matching MFA manifest are retained in the evidence inventory. Training
+subsequently advanced; the operator stopped the remaining Modal GPU run on 18 October, preserving
+the last committed step 106,000/epoch 59, next epoch cursor 862. That full 70,760,577-byte recovery
+was downloaded and checksum verified. It is not the checkpoint used in the reported CPU package.
+The 1M branch reached its planned end; the 2M branch was previously stopped by the operator. No
+additional training was launched for this paper.
+The bulk local export contains 327,963 files and approximately 115.04 GB unpacked across 217
+checksummed transfer shards. It includes audio/manifests, feature caches, teacher assets, recovery
+snapshots, and code; snapshots reflect export time, with later recoveries downloaded separately.
+Completed verified shards are skipped on restart; interrupted shards restart at shard boundaries.
+Download completion and subsequent local training are pending operational work, not completed
+experimental results.
+
+Runtime and validation. The pinned CPU image is xiuwenz2/sapc2-runtime@sha256:
+bc58ba72721bb17c2f7b7c3f00df2b888e3300f3711d9dbf0977fef49c19c406. Native CTC
+inference uses ONNX Runtime 1.23.2 and NumPy 2.2.6. SCTK is pinned to commit
+9688a26882a688132a5e414cadcb4c19b6fffaba. Official scoring includes competition nor-
+malization, reference-specific SCTK/UNK processing, independent minimum-of-two-reference
+word/character errors, and per-record clipping. Ordinary single-reference WER implementations
+are not substitutes. Latency reproduction uses the frozen scorer rather than reimplementing its
+stable-word scan. The latency audit script evidence/analyze_5m_latency.py verifies raw-trace
+agreement and regenerates Figure 2. Checkpoint/export/pace-resume regression tests passed; these
+tests establish covered implementation properties, not population accuracy.
+
+
+B    Training Recipes and Continuation Histories
+
+The exact 26M initialization is nvidia/stt_en_fastconformer_hybrid_medium_streaming_80ms,
+revision 4207369a331fbeb613ec686cba970c2f76f8c30d. Its serialized context [70, 13] is
+explicitly changed during adaptation to mixed [70, 0]/[70, 1]; the selected 26M CPU package uses
+[70, 1]. Native small students use [70, 0]. Initial scratch configurations (six-layer widths 128/192,
+about 2.32M/5.18M) are distinct from these later one-/three-layer native students; only the failed
+early scratch pilot is reported as executed accuracy evidence.
+Parakeet refinement uses SOAP [Vyas et al., 2024], which applies Adam-style adaptation in a precon-
+ditioner’s eigenbasis. The implemented optimizer groups eligible two-dimensional hidden matrices
+separately, refreshes preconditioners every 25 updates with maximum preconditioned dimension
+1,024, and uses AdamW for remaining tensors. The selected optimizer pilot is not a controlled full-run
+comparison proving SOAP superiority. The exact 192-versus-384 CTC cached-batch benchmark is
+preserved as evidence/ctc_final_feature_benchmark.json: approximately 26-second win-
+dows measure 5,491 versus 5,055 useful audio seconds per wall second, with 94.77% versus 97.30%
+NVML utilization. These windows cannot establish sustained whole-allocation occupancy.
+
+
+                                                 13
+Table 3: Executed recipe summaries. Limits are packing maxima, not fixed-length truncation. Run-
+local updates and explicit extensions must be interpreted with their recorded schedule plans. Full
+configuration, source, and data hashes are linked in the experiment ledger.
+
+Family            Optimizer and schedule                   Data packing, trajectory, and evaluated selection
+Cohere LoRA       AdamW, peak 10−4 , 552 warmup            64 records/256 padded audio seconds/8,192 decoder tokens;
+                  updates, cosine, clip 1                  accumulation 4; five whole-Train epochs, 18,411 updates; se-
+                                                           lected epoch 3 and reevaluated after merge.
+Tiny              AdamW, peak 5 × 10−5 , 326               256 records/1,536 padded seconds/32,768 decoder tokens; ac-
+                  warmup updates, cosine, clip 1           cumulation 2; five whole-Train epochs, 6,535 updates; selected
+                                                           epoch 5.
+26M CTC           AdamW, peak 2 × 10−4 , 300               Feature-cached 192-record/1,536-second maximum; eight
+                  warmup updates, cosine                   planned passes, 14,256 updates; source for native compres-
+                                                           sion.
+1M CTC            Random initialization, then state-       Shared CTC corpus; final fitting removes augmentation/dropout
+                  preserving fitting continuations; fit-   and feature KD. Branch v3 ends at step 185,662/branch epoch
+                  ting peak 3×10−4 , later peak 10−4       90, selects step 109,000. Branch counters are not uniform
+                                                           epochs from initialization.
+2M/5M CTC         Native pretrained block selection;       192 records/1,536 padded seconds; later explicit cosine-segment
+                  AdamW, initial peak 2×10−4 , 200         extensions preserve optimizer/RNG/cursor. Evaluated 2M step
+                  warmup updates, floor 10−5               12,000 and 5M step 97,500; user-stopped final 5M recovery
+                                                           106,000 is separate.
+Medium            AdamW, initial 2×10−5 ; continua-        Initial maximum 96 records and short-record corpus; first pass
+                  tion warmup to 8×10−6                    ends 4,449; nonimprovement stopping at 7,500. Main full-Dev
+                                                           selection is step 6,500.
+Parakeet          Initial LoRA AdamW 10−4 ; later          Initial short-record LoRA; broader refinement uses dura-
+                  full refinement peak 5×10−6 , SOAP       tion/attention limits and accumulated batches. Main later full-
+                  + AdamW                                  Dev selection is step 22,000, not eight claimed completed
+                                                           epochs.
+
+
+
+C      Additional Model Histories and Negative Results
+
+Qwen and GLM. The public Qwen model’s advertised 1.7B size differs from the measured
+complete acoustic/text model count of 2,038,052,480 parameters. Its quick Dev200 baseline scores
+20.49% WER/14.34% CER; a resumed step-300 checkpoint scores 21.47%/15.19%. This pilot
+regressed and does not provide a full-Dev trained-model result. GLM-ASR-Nano was evaluated
+zero-shot on full Dev, yielding 23.89% WER/17.62% CER under its recorded mixed-GPU batching
+protocol. Its exact local parameter count was not verified in the initial audit and is not invented from
+a marketing label. Neither result establishes a CPU streaming system.
+
+Nemotron streaming pilot. A separately pretrained cache-aware FastConformer/RNN-T at its
+560 ms operating point received rank-16 query/value LoRA for 300 updates. Quick Dev200 WER
+changes from 27.57% to 27.36%. A CPU8 streaming Dev123 probe changes quick WER/CER from
+25.12%/18.39% to 25.00%/18.37%, with 10 empty adapted outputs. These local quick metrics and
+legacy ordinary-TTFT probes are not inserted into the official full-Dev or current stable-TTFT tables.
+A native streaming encoder alone did not complete Track 2 deadline/package qualification.
+
+Tiny’s negative teacher pilot. The completed 4,096-record Train-only teacher pilot accepts 3,866
+targets. Starting from the supervised parent, two pilot epochs (56 L4 updates) give Dev1000
+WER/CER 19.6173%/13.2154% and 19.4668%/13.1164%, compared with the matching supervised
+parent’s 19.4340%/13.0339%. The improvement gate fails, so no full-Dev distilled comparison is
+claimed and the supervised package is retained. This comparison does not establish that distillation is
+ineffective under other training budgets or target policies.
+
+Earlier Parakeet and Moonshine selections. Parakeet LoRA step 4,600 yields full-Dev 15.0411%
+WER/10.1198% CER; a subsequent full-model follow-up yields 14.9645%/10.0024%, before the
+later 13.1171%/8.9874% refinement. Later Moonshine Streaming Medium selections achieve quick
+Dev500 WER near 15.3%, but no matching full-Dev result for those checkpoints was audited. We
+retain the full-Dev step-6,500 result in the main table instead of promoting the smaller selection
+sample. The complete ledger preserves these histories and individual Cohere/Tiny epoch scores.
+
+
+                                                           14
+Architecture failures. The initial scratch CTC pilot, the one-layer native student, and rejected 1M
+feature-grid distillation are distinct failures. We cannot infer a parameter-count threshold from them.
+Small-model errors may reflect lost pretrained depth, restricted output vocabularies, data filtering,
+optimization, augmentation, or teacher alignment. Identifying those effects requires controlled runs
+that were not executed here.
+
+D    Prospective Low-Latency Experiment Plan
+No new experiment in this appendix has been run. After local data download completes, preserve
+current checkpoints and establish a latency development partition that is separate from checkpoint
+selection. Keep a human-label-only control and compare the existing joint objective against CTC-
+specific peak advancement at fixed architecture and update budget. Derive any alignment constraints
+from Train only, verify vocabulary/frame compatibility, and log CTC blank/posterior peaks and
+first-word boundaries. Compare current stride eight with a separately trained stride-four variant,
+reporting additional sequence cost rather than assuming smaller stride is free. Add 10–20 ms input
+delivery only as a separate microphone protocol; leave the official 100 ms evaluator unchanged.
+Measure official stable TTFT, first-word-end emission delay, final WER/CER, early emissions,
+batch/stream agreement, initialization, p95 chunk computation, memory, useful audio throughput,
+and checkpoint overhead. A lower visible-token latency is rejected as an improvement if it merely
+commits an incorrect word earlier. Under-100 ms onset-based stable TTFT is an open target; under-
+100 ms post-word delay is a different proposed target. An RNN-T/FastEmit branch requires a new
+model/loss comparison rather than relabeling the current CTC objective.
+
+E    Agent-Assisted Research Process
+The work was human-directed: the operator selected CPU streaming, expanded the model range,
+changed compute limits, requested resumable preservation, and eventually stopped cloud training.
+Coding and analysis agents inspected code, implemented and tested pipelines, retrieved literature, and
+checked artifact claims. The inherited ASR survey contains a logged discovery corpus; its summary
+statements are hypotheses to verify against primary papers, not automatically accepted evidence. The
+literature extension uses the operator’s autonomous-research framework, with its actual service/run
+status and critic/reviewer outcomes recorded separately under literature/. The draft must not
+treat a launch, a failed provider call, or an uncompleted review as approval. The framework trace and
+final literature audit document the work actually performed. Human authors must confirm authorship,
+data permissions, substantive claims, and venue requirements before submission.
+
+
+
+
+                                                 15
+

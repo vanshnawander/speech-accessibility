@@ -1,0 +1,32 @@
+\documentclass{article}
+\usepackage[preprint]{neurips_2026}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,booktabs,graphicx,microtype,url}
+\usepackage[colorlinks=true,citecolor=blue,linkcolor=blue,urlcolor=blue]{hyperref}
+\hypersetup{pdftitle={From One Million to Two Billion Parameters: Accuracy, Latency, and Failure Modes in Accessible Speech Recognition},pdfauthor={Anonymous Authors},pdfsubject={Evidence-audited accessible ASR development study},pdfkeywords={ASR, accessibility, CTC, distillation, CPU streaming, latency}}
+\newcommand{\WER}{\mathrm{WER}}
+\newcommand{\CER}{\mathrm{CER}}
+\newcommand{\CTC}{\mathcal{L}_{\mathrm{CTC}}}
+\title{From One Million to Two Billion Parameters:\\
+Accuracy, Latency, and Failure Modes in Accessible Speech Recognition}
+\author{Anonymous Author(s)\\Research draft; author information to be supplied}
+\begin{document}
+\maketitle
+\begin{abstract}
+Accessible speech recognition requires both accurate transcription of atypical speech and practical response time on constrained devices. We report an artifact-audited case study spanning a 1.06M-parameter causal convolutional CTC model, 2.71M and 5.87M compressed FastConformers, intermediate pretrained systems, and a 2.066B-parameter Cohere teacher. The strongest merged teacher achieves 8.41\% word error rate (WER) and 5.60\% character error rate (CER) on all 47,929 development recordings. A 27.09M-parameter Moonshine Tiny CPU package achieves 20.10\% WER and 14.05\% CER on the same full development set. Compact students remain substantially worse: the 1.06M and 5.87M CPU models obtain 67.74\% and 53.31\% WER on a separate 1,000-record development subset. The 5.87M model's CPU qualification measures 4.59\,ms p95 chunk computation; a separate official-Docker paced evaluation measures 698\,ms median stable first-word latency. Raw traces establish that fast computation does not imply early stable transcription. We document unsuccessful compression, alignment failures, quantization regressions, checkpoint recovery, and GPU input bottlenecks. These heterogeneous experiments support an engineering case study, not a controlled model-scaling law or an achieved sub-100\,ms accuracy-preserving system.
+\end{abstract}
+
+\input{sections/introduction}
+\input{literature/related_work}
+\input{sections/methods}
+\input{sections/results}
+\input{sections/latency}
+\input{sections/discussion}
+
+\bibliographystyle{plainnat}
+\bibliography{literature/references}
+\clearpage
+\appendix
+\input{sections/appendix}
+\end{document}

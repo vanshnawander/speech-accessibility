@@ -1,0 +1,62 @@
+{
+  "session_id": "asr-cpu-literature-20261018-v2",
+  "goal": "Extend prior ASR literature review and run critic then independent reviewer; no GPU/training; bounded 4 minutes per stage.",
+  "agents": {
+    "literature": {
+      "agent_id": "literature",
+      "role": "literature-survey",
+      "status": "error",
+      "visible_screen": "Error: Unknown model: 'glm-5.2'                                                                                         \nAvailable:                                                                                                              \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        \n                                                                                                                        ",
+      "recent_output": "\nError: Unknown model: 'glm-5.2'\nAvailable:",
+      "last_decision": null,
+      "devin_session_id": null,
+      "pending_approval": null,
+      "kind": "pipeline",
+      "model": "glm-5.2",
+      "started_at": 1792339658.4288034,
+      "finished_at": 1792339664.7763047,
+      "alive": false
+    },
+    "critic": {
+      "agent_id": "critic",
+      "role": "critic",
+      "status": "idle",
+      "visible_screen": "",
+      "recent_output": "",
+      "last_decision": null,
+      "devin_session_id": null,
+      "pending_approval": null,
+      "kind": "pipeline",
+      "model": "glm-5.2",
+      "started_at": null,
+      "finished_at": null,
+      "alive": false
+    },
+    "reviewer": {
+      "agent_id": "reviewer",
+      "role": "reviewer",
+      "status": "idle",
+      "visible_screen": "",
+      "recent_output": "",
+      "last_decision": null,
+      "devin_session_id": null,
+      "pending_approval": null,
+      "kind": "pipeline",
+      "model": "glm-5.2",
+      "started_at": null,
+      "finished_at": null,
+      "alive": false
+    }
+  },
+  "active_agent": "literature",
+  "active_agents": [],
+  "done": false,
+  "approval_mode": "autonomous",
+  "workspace": "/home/vanshnawander/Documents/speech-accessibility/paper/asr_scaling_20261018/literature/framework_runs/bounded_literature_v2",
+  "pipeline": [
+    "literature-survey",
+    "critic",
+    "reviewer"
+  ],
+  "stage_index": 0
+}

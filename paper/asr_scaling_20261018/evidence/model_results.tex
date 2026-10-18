@@ -1,0 +1,26 @@
+% Generated from experiment_ledger.json. Percentages; heterogeneous protocols.
+\begin{table*}[t]
+\centering
+\small
+\caption{Development-set recognition results. Full Dev contains 47,929 recordings. The compact CTC models use a disjoint 1,000-record Dev subset, so their errors must not be compared as a controlled scaling curve. $^{\dagger}$The 2.71M model failed the official early-emission contract (116/123 recordings), despite matching final batch and streaming transcripts. All scores use the official normalization and SCTK dual-reference protocol.}
+\label{tab:model_results}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrl}
+\toprule
+Model & Params (M) & WER (\%) & CER (\%) & Evaluation protocol \\
+\midrule
+Cohere base & 2065.65 & 18.86 & 12.84 & Full Dev GPU \\
+Cohere LoRA, merged epoch 3 & 2065.65 & 8.41 & 5.60 & Full Dev GPU \\
+Parakeet Ultra LoRA & 627.01 & 15.04 & 10.12 & Full Dev GPU \\
+Parakeet Ultra full SOAP & 627.01 & 13.12 & 8.99 & Full Dev GPU \\
+Moonshine Streaming Medium & 265.90 & 17.88 & 12.49 & Full Dev GPU \\
+Moonshine Tiny, epoch 5 & 27.09 & 20.00 & 13.95 & Full Dev GPU \\
+Moonshine Tiny, packaged & 27.09 & 20.10 & 14.05 & Full Dev CPU \\
+GLM-ASR-Nano, zero-shot & unverified & 23.89 & 17.62 & Full Dev GPU \\
+Causal character CTC & 1.06 & 67.74 & 36.45 & CPU Dev1000 \\
+Pruned FastConformer CTC$^{\dagger}$ & 2.71 & 97.42 & 92.55 & CPU Dev1000 \\
+Pruned FastConformer CTC, step 97,500 & 5.87 & 53.31 & 34.71 & CPU Dev1000 \\
+Adapted FastConformer CTC & 26.46 & 27.36 & 16.31 & CPU Dev1000 \\
+\bottomrule
+\end{tabular}
+\end{table*}

@@ -1,0 +1,27 @@
+{
+  "session_id": "asr-cpu-literature-20261018",
+  "workspace": "bounded_literature",
+  "approval_mode": "autonomous",
+  "goal": "Extend prior ASR literature review and run critic then independent reviewer; no GPU/training; bounded 4 minutes per stage.",
+  "constraints": [
+    "Only CPU read-only research and local artifact writing.",
+    "All discovery uses bundled local SearXNG, with primary-source validation and ledger.",
+    "No secrets, remote server access, publishing, training, or installation.",
+    "Do not claim novelty, statistical superiority, or sub100ms stable TTFT from unrun experiments."
+  ],
+  "project_brief": "# Bounded ASR literature extension and adversarial review\n\nUse the existing surveyed primary sources at /home/vanshnawander/Documents/autonomus-agent/runs/asr-survey-20261011/outputs/literature as READ-ONLY inputs. Do not repeat its 106-query survey or read any .env, servers.json, credentials, or private server inventories.\n\nQuestion: what do prior work and official model/runtime sources support about compact 1M/2M/5M CTC CPU streaming ASR versus 27M original Moonshine Tiny and 2B Cohere Transcribe teacher models on atypical Speech Accessibility Project speech? Distinguish unmeasured claims, original Moonshine vs new streaming releases, OCR inductive biases vs causal audio, and FastEmit RNN-T vs CTC. Define why CPU kernel time differs from stable first-word TTFT measured from onset. No numerical cross-paper ranking across incompatible latency definitions.\n\nThis is a bounded extension, not a complete new systematic survey. Create an extension memo with primary source URLs and a claim matrix; do not fabricate citations or results. Use bundled local SearXNG helper for ALL discovery and preserve the ledger. Empty results or timed-out search engines must be recorded; direct primary-source verification of sources already in the survey is allowed. Include CTC, Conformer/FastConformer/cache-aware streaming, latency-aware transducer and CTC alignment objectives, sequence vs frame distillation, LoRA, TORGO/UASpeech/SAP/SAPC2 separation, ONNX quantization, Cohere/Indra model cards.\n\nNo GPU use, no training, no remote servers, no uploads/publication, no package installation. Do not clone large repositories; inspect the already cloned /home/vanshnawander/Documents/speech-accessibility/external/indra read-only if needed. Work only in this workspace and stop within 4 minutes per stage. Prefer reviewing existing full-text notes and 3-5 targeted discovery queries. Do not emit APPROVE unless your gate requirements truly pass. If the mandatory discovery service is unusable, record AGENT_QUESTION and blockers honestly. Critic/reviewer should independently check a representative primary-source sample and report scientific blocking issues.\n",
+  "agents": [
+    {
+      "agent_id": "literature",
+      "role": "literature-survey"
+    },
+    {
+      "agent_id": "critic",
+      "role": "critic"
+    },
+    {
+      "agent_id": "reviewer",
+      "role": "reviewer"
+    }
+  ]
+}

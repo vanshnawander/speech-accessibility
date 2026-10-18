@@ -1,0 +1,130 @@
+{
+  "claims": [
+    {
+      "id": "C01",
+      "claim": "This is a heterogeneous model and systems case study, not a controlled scaling law.",
+      "status": "supported",
+      "reason": "Architectures, tokenizers, data filters, pretraining, precision, selection and evaluation populations differ."
+    },
+    {
+      "id": "C02",
+      "claim": "Cohere adaptation improves matched full-Dev WER from 18.85665% to 8.41308%.",
+      "status": "supported",
+      "evidence": [
+        "artifacts/cohere_lora/comparison.json#baseline.wer",
+        "artifacts/cohere_lora/comparison.json#merged_metrics.3.wer"
+      ],
+      "caveat": "Devselectedcheckpointandonlyonesingletrainingseed;notheldouttest."
+    },
+    {
+      "id": "C03",
+      "claim": "A compact 1M, 2M or 5M model achieves both Dev WER and CER below 20%.",
+      "status": "unsupported",
+      "reason": "Qualified CPU scores do not meet this target: 1M 67.74/36.45, 2M 97.42/92.55 and 5M 53.31/34.71."
+    },
+    {
+      "id": "C04",
+      "claim": "The 5M model has 698 ms stable TTFT because CPU computation is slow.",
+      "status": "contradicted",
+      "evidence": [
+        "artifacts/compact_ctc/latest_packages/5m_step97500_verified/report.json#cpu.chunk_p95_ms",
+        "artifacts/compact_ctc/latest_packages/5m_step97500_verified/report.json#latency_dev123.ttft_stable_sec.p50"
+      ],
+      "reason": "Chunk P95 is only 4.59 ms, versus 595 ms first text and 698 ms first stable word. Audio evidence, emission timing and delivery cadence dominate observed latency; no causal component decomposition was performed."
+    },
+    {
+      "id": "C05",
+      "claim": "Stable TTFT below 100 ms is achieved or assured by quantization.",
+      "status": "unsupported",
+      "reason": "No artifact achieves this. First-word stability needs acoustic and linguistic evidence; 100 ms audio delivery and an 80 ms output grid constrain availability."
+    },
+    {
+      "id": "C06",
+      "claim": "Cohere autoregressive logits are directly frame-aligned CTC distillation targets.",
+      "status": "contradicted",
+      "reason": "Cohere supplies transcript sequences for auxiliary CTC. The native 26M CTC teacher supplies compatible frame and vocabulary distributions for native 2M / 5M students."
+    },
+    {
+      "id": "C07",
+      "claim": "The final 1M fitting experiment uses acoustic feature distillation.",
+      "status": "contradicted",
+      "evidence": [
+        "artifacts/compact_ctc/indra_ctc_1m_fit_v2/preflight.json#teacher_grid_diagnostic.feature_kd_enabled"
+      ],
+      "reason": "The teacher grid prerequisite failed; feature KD is disabled, and the unused projector is absent from the deployed model."
+    },
+    {
+      "id": "C08",
+      "claim": "GPUs are fully utilized throughout training.",
+      "status": "contradicted",
+      "evidence": [
+        "artifacts/compact_ctc/gpu_efficiency_audit_20261018.json"
+      ],
+      "reason": "Saved audit windows show lower utilization and multi-second checkpoint pauses. Use explicit windowed measurements rather than claiming full occupancy."
+    },
+    {
+      "id": "C09",
+      "claim": "Every model variant overfits the entire Train corpus.",
+      "status": "unsupported",
+      "reason": "Only the 5M Train128 diagnostic demonstrates memorization. Full-corpus probes remain poor; fitting 128 records does not establish full-corpus fit."
+    },
+    {
+      "id": "C10",
+      "claim": "The clean 5M joint-objective diagnostic achieves 1.44% WER / 0.689% CER on Train128.",
+      "status": "supported_only_on_train128",
+      "evidence": [
+        "artifacts/compact_ctc/fit_diagnostic/report.json#arms.1.final_train128"
+      ],
+      "caveat": "100updateson128Trainrecords;unseenTrain32control38.24%WER;notDevaccuracy."
+    },
+    {
+      "id": "C11",
+      "claim": "Moonshine Tiny has CPU full-Dev WER 20.10475%, CER 14.05392%, and official stable TTFT 1720.08 ms.",
+      "status": "supported",
+      "evidence": [
+        "artifacts/moonshine_tiny/cpu_qualification.json#official_full_cpu_dev_metrics",
+        "artifacts/moonshine_tiny/latency_audit/official_latency.json#metrics"
+      ],
+      "caveat": "Accuracy47929;latency123;legacy619ms/122msareordinaryTTFT/customTTLT,supersededbyofficialaudit."
+    },
+    {
+      "id": "C12",
+      "claim": "Hosted competition test or leaderboard results are reproduced.",
+      "status": "unsupported",
+      "reason": "No held-out Test or hosted scoring report was audited. The evidence covers development-set qualification using official code and Docker."
+    },
+    {
+      "id": "C13",
+      "claim": "INT8 is always faster and preserves recognition accuracy.",
+      "status": "contradicted",
+      "reason": "Naive Tiny INT8 degrades quick Dev100 WER from 30.16% to 81.01%. Later 1M and 5M selection retains FP32, while 26M INT8 is selected."
+    },
+    {
+      "id": "C14",
+      "claim": "All model families use the same training data.",
+      "status": "contradicted",
+      "reason": "Cohere / Tiny use 336,075 recordings and 742.716 hours; compact CTC uses 279,349 and 560.653 hours; earlier Medium uses 284,695 short recordings; broad refinement uses 325,307."
+    },
+    {
+      "id": "C15",
+      "claim": "The student Train holdout is entirely independent of the teacher.",
+      "status": "contradicted",
+      "reason": "The 20 speakers held out from student training were included in the teacher full-Train adaptation. Official Dev speakers remain excluded."
+    },
+    {
+      "id": "C16",
+      "claim": "Indra OCR accuracy transfers directly to speech recognition.",
+      "status": "unsupported",
+      "reason": "Indra provides design inspiration. Causal normalization, prefix SE, audio alignment and streaming state are new task-specific decisions; OCR accuracy does not guarantee ASR accuracy."
+    },
+    {
+      "id": "C17",
+      "claim": "The low first-word latency of the 2M model represents valid progress.",
+      "status": "contradicted",
+      "evidence": [
+        "paper/asr_scaling_20261018/evidence/ctc_2m_cpu_report.json#track2_contract.official_rejection_check"
+      ],
+      "reason": "116 of 123 stable first-word events occur before MFA speech onset; the model also has 97.42% WER. The official contract rejects it."
+    }
+  ]
+}

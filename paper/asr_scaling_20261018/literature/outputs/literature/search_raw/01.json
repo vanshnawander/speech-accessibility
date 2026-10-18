@@ -1,0 +1,743 @@
+{
+  "query": "FastEmit CTC emission delay peak first CTC",
+  "results": [
+    {
+      "template": "default.html",
+      "title": "Delayed Knowledge Distillation based CTC for Low-Latency ... - arXiv",
+      "content": "28 May 2025 ... To address the non-blank token emission latency issue, techniques like FastEmit [10] , Peak-first CTC [11] , and Delay-Penalty [12]\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        1
+      ],
+      "score": 1.0,
+      "category": "general",
+      "url": "https://arxiv.org/html/2505.22069v1",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/html/2505.22069v1",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Dissecting User-Perceived Latency of On-Device E2E Speech ...",
+      "content": "The responsiveness of such systems can be measured in terms of two metrics (see Sec- tion 2 for formal definitions): first token emission delay \u2013 the time\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        4
+      ],
+      "score": 0.25,
+      "category": "general",
+      "url": "https://www.isca-archive.org/interspeech_2021/shangguan21_interspeech.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.isca-archive.org",
+        "/interspeech_2021/shangguan21_interspeech.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Knowledge Distillation for End-to-End Automatic Speech Recognition",
+      "content": "In this section, key components in E2E ASR models are first briefly introduced. Two common E2E ASR architectures, Connectionist Temporal Classification. (CTC) (\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        6
+      ],
+      "score": 0.16666666666666666,
+      "category": "general",
+      "url": "https://www.mlmi.eng.cam.ac.uk/files/2020-2021_dissertations/knowledge_distillation_for_end-to-end_asr.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.mlmi.eng.cam.ac.uk",
+        "/files/2020-2021_dissertations/knowledge_distillation_for_end-to-end_asr.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Recent Advances in End-to-End Automatic Speech Recognition",
+      "content": "CTC is the first E2E technology widely used in ASR. [3, 5, 18\u201322]. However ... Kawai, \u201cMaximum a posteriori based decoding for CTC acoustic models,\u201d in Proc.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        9
+      ],
+      "score": 0.1111111111111111,
+      "category": "general",
+      "url": "https://www.microsoft.com/en-us/research/uploads/prod/2022/05/Overview_E2EASR.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.microsoft.com",
+        "/en-us/research/uploads/prod/2022/05/Overview_E2EASR.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Low-Resource Speech Recognition and Understanding for ...",
+      "content": "28 Aug 2024 ... Kawai, \u201cMaximum a posteriori Based Decoding for CTC Acoustic ... Wu, et al., \u201cFastemit: Low-latency streaming ASR with sequence-level emission.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        12
+      ],
+      "score": 0.08333333333333333,
+      "category": "general",
+      "url": "https://publications.idiap.ch/attachments/papers/2024/Juan_THESIS_2024.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "publications.idiap.ch",
+        "/attachments/papers/2024/Juan_THESIS_2024.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Multi-task automatic speech recognition system - Google Patents",
+      "content": "18 Apr 2023 ... a first segment of a first audio item can include the ... Fast Emit Low-latency Streaming ASR with Sequence-level Emission Regularization.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        15
+      ],
+      "score": 0.06666666666666667,
+      "category": "general",
+      "url": "https://patents.google.com/patent/US20240354521A1/en",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "patents.google.com",
+        "/patent/US20240354521A1/en",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "ALIGN WITH PURPOSE: OPTIMIZE DESIRED PROPER",
+      "content": "Peak-first ctc: Reducing the peak latency of ctc models by applying peak-first regularization. ... Delay-penalized ctc implemented based on finite state\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTwSoz7trmwc0XSbkrJ1wfET3BkQThTcOQU79EO0yV1EaKUISHp-aPPIi0&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        2
+      ],
+      "score": 0.5,
+      "category": "general",
+      "url": "https://proceedings.iclr.cc/paper_files/paper/2024/file/5aadf1e309cc03cab3ec35afb7c9d0c8-Paper-Conference.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "proceedings.iclr.cc",
+        "/paper_files/paper/2024/file/5aadf1e309cc03cab3ec35afb7c9d0c8-Paper-Conference.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Mamba for Streaming ASR Combined with Unimodal Aggregation",
+      "content": "FastEmit [7], Peak-first CTC [8], and Delay-Penalty [9] incorporate penalty terms into the loss. * Corresponding author. 1https://github.com/Audio-WestlakeU\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRl6bvUt0l3heitPmS_-2axMMF8fstXto26DUJocDpn1YhWF3smEzPaKXs&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        3
+      ],
+      "score": 0.3333333333333333,
+      "category": "general",
+      "url": "https://arxiv.org/pdf/2410.00070",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/pdf/2410.00070",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "NeMo ASR Configuration Files - NVIDIA Documentation",
+      "content": "13 Apr 2026 ... All CTC-based ASR model configs can be modified to support Transducer loss training. Below, we discuss the modifications required in the config\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQDtzdmKEQ-Ho9DHefjww3pJTf6OkCC2QlnSYX0UaDTiUhVZTwTa9NmsXyh&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        5
+      ],
+      "score": 0.2,
+      "category": "general",
+      "url": "https://docs.nvidia.com/nemo-framework/user-guide/latest/nemotoolkit/asr/configs.html",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "docs.nvidia.com",
+        "/nemo-framework/user-guide/latest/nemotoolkit/asr/configs.html",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Efficient Sequence Transduction by Jointly Predicting Tokens and ...",
+      "content": "in order to explicitly show the effect of FastEmit on token emission delay. An important observation is that when comparing the alignment of Figure 7 (1st\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTvrXKZs98_6Fwmty7gRyLtyjmc-SdQu15kLSMw4E9dZq-r4oLMIZO59Swz&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        7
+      ],
+      "score": 0.14285714285714285,
+      "category": "general",
+      "url": "https://proceedings.mlr.press/v202/xu23g/xu23g.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "proceedings.mlr.press",
+        "/v202/xu23g/xu23g.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Intro-to-Transducers.ipynb - Google Colab",
+      "content": "# First, we use CTC loss in the general sense. loss = torch.nn.CTCLoss(blank ... FastEmit Regularization. Recently proposed regularization approach\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSaDn32WUaaxID8g3834x3ptVq9DC2R-OVWCXsoUIoLB7hNkxut5gkb2sY&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        8
+      ],
+      "score": 0.125,
+      "category": "general",
+      "url": "https://colab.research.google.com/github/NVIDIA/NeMo/blob/stable/tutorials/asr/Intro_to_Transducers.ipynb",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "colab.research.google.com",
+        "/github/NVIDIA/NeMo/blob/stable/tutorials/asr/Intro_to_Transducers.ipynb",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "End-to-End Speech Recognition: A Survey - IEEE Xplore",
+      "content": "As illustrated above, the first few frames correspond to the first ... RNA label-topologies, CTC does not require alignments with single label emissions per label\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRfoet-Ih5SgOe1bi4S4T4YkyFcRVyW-slyCW1q4YmQLdT2f7YaFDIxvPY&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        10
+      ],
+      "score": 0.1,
+      "category": "general",
+      "url": "https://ieeexplore.ieee.org/iel7/6570655/6633080/10301513.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "ieeexplore.ieee.org",
+        "/iel7/6570655/6633080/10301513.pdf",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Recent Advances in End-to-End Automatic Speech Recognition",
+      "content": "2 Nov 2021 ... where Tis the length of the speech sequence. CTC is the \ufb01rst E2E technology widely used in ASR ... , \u201cFastemit: Low-. latency streaming ASR with\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTkIsDsKVH7B3803Hq7Zd82wFNOgbuBFsWMBCbY-tcjdPGDf6tk0AVantTr&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        11
+      ],
+      "score": 0.09090909090909091,
+      "category": "general",
+      "url": "https://www.researchgate.net/publication/355872363_Recent_Advances_in_End-to-End_Automatic_Speech_Recognition",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.researchgate.net",
+        "/publication/355872363_Recent_Advances_in_End-to-End_Automatic_Speech_Recognition",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "\u4f4e\u5ef6\u8fdf\u6d41\u5f0f\u8bed\u97f3\u8bc6\u522b\u6280\u672f\u5728\u4eba\u673a\u8bed\u97f3\u4ea4\u4e92\u573a\u666f\u4e2d\u7684\u5b9e\u8df5",
+      "content": "13 Apr 2023 ... \u57fa\u4e8e\u8fd9\u4e2a\u5047\u8bbe\uff0c\u672c\u6587\u63d0\u51fa\u4e86\u4e00\u4e2a\u7b80\u5355\u7684\u6b63\u5219\u5316\u65b9\u6cd5--\u5c16\u5cf0\u4f18\u5148\u6b63\u5219\u5316\u65b9\u6cd5\uff08Peak-First Regularization, PFR\uff09\uff0c\u6765\u4f7f\u5f97CTC \u6a21\u578b\u7684\u6a21\u578b\u8f93\u51fa\u7684\u6982\u7387\u5206\u5e03\u5b9e\u73b0\u6574\u4f53\u5de6\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTTZOu0HLIcG_Vo_8_Gpwa_RIrefMT2iUgiTqzYp40qvpz3OM7Okqb0JO4&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        13
+      ],
+      "score": 0.07692307692307693,
+      "category": "general",
+      "url": "https://tech.meituan.com/2023/04/13/Low-latency-Streaming-Speech-Recognition-in-Human-computer-Speech-Interaction-Scenarios.html",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "tech.meituan.com",
+        "/2023/04/13/Low-latency-Streaming-Speech-Recognition-in-Human-computer-Speech-Interaction-Scenarios.html",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "arXiv:2211.03284v2 [eess.AS] 16 Mar 2023",
+      "content": "16 Mar 2023 ... PEAK-FIRST CTC: REDUCING THE PEAK LATENCY OF CTC MODELS. BY APPLYING PEAK-FIRST REGULARIZATION. Zhengkun Tian, Hongyu Xiang, Min Li, Feifei\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcSeU6Yv7sW6Som7ZgJu7rd2SC0GR8hcpaMX00bttY4RbyucgcI8HCEtSec&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        14
+      ],
+      "score": 0.07142857142857142,
+      "category": "general",
+      "url": "https://arxiv.org/pdf/2211.03284",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "arxiv.org",
+        "/pdf/2211.03284",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "A generic non-invasive neuromotor interface for human-computer ...",
+      "content": "A neural interface that can obviate trade-offs and provide seamless interaction between humans and machines has long been sought, but has been slow to emerge.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR0IEeWEEcF_cmVGYqQnWEJwgL6hhyAnd6zuFU1rUy7OrKGQv7ZRPhe5RQc&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        16
+      ],
+      "score": 0.0625,
+      "category": "general",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC12443603/",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "pmc.ncbi.nlm.nih.gov",
+        "/articles/PMC12443603/",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "Daily Papers - Hugging Face",
+      "content": "4 days ago ... We introduce TurkColBERT, the first comprehensive benchmark comparing dense encoders and late ... Delay-penalized CTC implemented based on Finite\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQKKaWWlOcA1Uo9WQtV8wO2-G-I3-f1GS6aq68SDBVymcSvvmDvzO0DWRA&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        17
+      ],
+      "score": 0.058823529411764705,
+      "category": "general",
+      "url": "https://huggingface.co/papers?q=TensorRT%20latency",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "huggingface.co",
+        "/papers",
+        "",
+        "q=TensorRT%20latency",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "A generic noninvasive neuromotor interface for human-computer ...",
+      "content": "28 Feb 2024 ... d, Frequency response, normalized by its peak, of channel with maximum ... \u201cFastEmit: Low-Latency Streaming ASR with Sequence-Level Emission\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcT4WVIMSvF5fWhem7c6i9nCqzlC-mXHDhM-oxMwsS9axPsElYTA8d2mUA&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        18
+      ],
+      "score": 0.05555555555555555,
+      "category": "general",
+      "url": "https://www.biorxiv.org/content/10.1101/2024.02.23.581779v1.full-text",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.biorxiv.org",
+        "/content/10.1101/2024.02.23.581779v1.full-text",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "list of Accepted Papers - IEEE ICASSP 2021",
+      "content": "2 Apr 2021 ... CASS-NAT: CTC ALIGNMENT-BASED SINGLE STEP NON ... FastEmit: Low-latency Streaming ASR with Sequence-level Emission Regularization.",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQ849WXiWsbgB0rYU7cEHLsUifNhpL87mb2FHByxobXTYj2WeeYgDqUB1FT&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        19
+      ],
+      "score": 0.05263157894736842,
+      "category": "general",
+      "url": "https://www.2021.ieeeicassp.org/2021.ieeeicassp.org/Papers/AcceptedPapers.html",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.2021.ieeeicassp.org",
+        "/2021.ieeeicassp.org/Papers/AcceptedPapers.html",
+        "",
+        "",
+        ""
+      ]
+    },
+    {
+      "template": "default.html",
+      "title": "An Efficient Streaming Non-Recurrent On-Device End-to-End Model ...",
+      "content": "As first presented in [3], the baseline model we consider in this ... Li, et al., \u201cFastEmit: Low-latency Stream- ing ASR with Sequence-level Emission\u00a0...",
+      "img_src": "",
+      "iframe_src": "",
+      "audio_src": "",
+      "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRxQIlyryDdHhjVkWZqueZGJ19BgPwOfWWuZauKQOMLZlG9MN_HGB4JTUlV&s",
+      "publishedDate": null,
+      "pubdate": "",
+      "length": null,
+      "views": "",
+      "author": "",
+      "metadata": "",
+      "priority": "",
+      "engines": [
+        "google cse"
+      ],
+      "open_group": false,
+      "close_group": false,
+      "positions": [
+        20
+      ],
+      "score": 0.05,
+      "category": "general",
+      "url": "https://www.isca-archive.org/interspeech_2021/sainath21_interspeech.pdf",
+      "engine": "google cse",
+      "parsed_url": [
+        "https",
+        "www.isca-archive.org",
+        "/interspeech_2021/sainath21_interspeech.pdf",
+        "",
+        "",
+        ""
+      ]
+    }
+  ],
+  "answers": [],
+  "corrections": [],
+  "infoboxes": [],
+  "suggestions": [],
+  "unresponsive_engines": [
+    [
+      "brave",
+      "too many requests"
+    ],
+    [
+      "duckduckgo",
+      "CAPTCHA"
+    ],
+    [
+      "startpage",
+      "Suspended: CAPTCHA"
+    ]
+  ]
+}

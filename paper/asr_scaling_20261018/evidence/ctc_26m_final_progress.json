@@ -1,0 +1,41 @@
+{
+  "step": 14256,
+  "epoch": 7,
+  "cursor": 1782,
+  "loss": 0.9821878671646118,
+  "lr": 1e-05,
+  "grad_norm": 4.4509687423706055,
+  "records": 192,
+  "teacher_records": 188,
+  "update_seconds": 0.13200557100026344,
+  "data_wait_seconds": 2.5609999283915386e-05,
+  "peak_allocated_gb": 17.473545216,
+  "dev": {
+    "0": {
+      "wer": 0.29269941415051826,
+      "cer": 0.17167728618863862,
+      "records": 500,
+      "empty": 6,
+      "context": [
+        70,
+        0
+      ],
+      "scoring": "Quick normalized dual-reference clipped edit distance; final official CPU SCTK required"
+    },
+    "1": {
+      "wer": 0.2761496844003607,
+      "cer": 0.16507509527011882,
+      "records": 500,
+      "empty": 5,
+      "context": [
+        70,
+        1
+      ],
+      "scoring": "Quick normalized dual-reference clipped edit distance; final official CPU SCTK required"
+    }
+  },
+  "max_updates": 14256,
+  "training_complete": true,
+  "elapsed_seconds": 740.5203107060006,
+  "budget_exhausted": false
+}

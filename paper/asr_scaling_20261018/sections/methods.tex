@@ -1,0 +1,52 @@
+\section{Experimental Setting and Model Families}
+\label{sec:methods}
+\subsection{Data, targets, and evaluation populations}
+The entire-Train Cohere and Moonshine Tiny runs used 336,075 complete recordings, 875 speakers, and 742.716 audio hours. The official Dev set contains 47,929 recordings from 124 speakers and approximately 106.617 hours. Train and Dev speakers are disjoint. Audio is prepared as 16\,kHz mono PCM. We use the official normalized references rather than reconstructing transcripts from alternative metadata.
+
+The CTC experiments used a narrower audited manifest: 279,349 recordings, 855 speakers, and 560.653 hours. This manifest follows the student speaker split and the pretrained tokenizer's eligibility audit; 48,656 candidate records containing unsupported symbols were excluded, rather than silently editing labels to force tokenization. Original complete recordings are retained for accepted examples. The teacher generated transcripts for 259,522 of the selected recordings, with 248,881 accepted as auxiliary targets. Missing or rejected teacher targets never remove the human-label loss. The 20 speakers held out from student fitting are present in the full-Train Cohere adaptation: that student holdout is therefore not independent of the teacher's training exposure. Official Dev speakers remain excluded from training.
+
+Earlier large-model experiments have their own filters: initial Parakeet and Moonshine Streaming Medium adaptation primarily used short recordings, while later refinements expanded eligibility. These policies are retained in the experiment ledger. Identical data are shared within the compact comparison; they are not assumed across every model family.
+
+We distinguish four evaluation uses. Quick Dev200/Dev500 diagnostics select checkpoints or detect regressions. The CTC deployment selector uses Dev500, then scores a disjoint Dev1000 with the competition scorer; disjointness is within Dev, not a new test corpus. Full Dev scores require all 47,929 IDs, including empty predictions. Streaming latency uses the 123-record official Dev streaming manifest. A full-Dev result, a subset diagnostic, and an inference-only pilot are never interchangeable.
+
+\paragraph{Competition error aggregation.}
+Reported official WER/CER use SAPC2's clipped dual-reference aggregation, not conventional single-reference error. For each utterance and each reference, the scorer reconstructs normalized hypotheses/references through SCTK with its prescribed UNK handling. It clips edit count at the reference length, chooses the reference with lower normalized error, and accumulates that edit count and reference length across utterances. Ties contribute the average of the two counts and lengths. The final metric is the ratio of these sums. Word and character choices are independent and may select different references; zero-length handling follows the supplied implementation. Quick normalized-edit diagnostics are labeled separately from this official pipeline.
+
+\subsection{Large pretrained recognizers}
+\paragraph{Cohere teacher (2.066B).}
+The base model contains 2,065,647,872 parameters and combines an acoustic Conformer with an autoregressive text decoder~\citep{cohere2026}. Rank-32 LoRA~\citep{hu2022lora} adds 65,798,144 trainable adapter parameters across encoder and decoder attention/feed-forward projections. During training, frozen base weights use BF16 and adapter parameters and optimizer moments use FP32; fused AdamW uses peak learning rate $10^{-4}$, warmup/cosine scheduling, gradient clipping at 1, and five full epochs. BatchNorm statistics remain frozen. Complete recordings are length packed with padded-audio, attention-cost, and target-token limits; loss is weighted by valid target tokens. The selected epoch is merged and reevaluated before supplying teacher transcripts. Merging removes the separate adapter matrices from the inference parameter count.
+
+\paragraph{Parakeet, Moonshine, and auxiliary baselines.}
+Parakeet Ultra is the \texttt{moondream/parakeet-ultra} checkpoint, with 627,008,134 parameters, rather than a directly substituted NVIDIA v3 checkpoint~\citep{parakeetultra2026}. An initial rank-8 query/value LoRA run trained 786,432 parameters; later refinement updated the full model with SOAP. Our Transformers feature extractor/native TDT path does not use Ultra's downloaded VAD head or its recommended Photon inference stack. It is an offline accuracy reference here, not a demonstrated CPU Track 2 package. Moonshine Streaming Medium contains 265,898,113 parameters and was fully fine-tuned, with separate later refinement checkpoints. Moonshine Tiny contains 27,092,736 parameters~\citep{moonshine2024}; five full supervised epochs on L4 used FP32 model/optimizer states and BF16 computation. Its CPU wrapper uses cached autoregressive token decoding over bounded 20-second audio windows and produces actual partial hypotheses every two seconds. This original Tiny encoder is not an incremental acoustic encoder. A filtered Cohere-target pilot did not improve the fixed development comparison, so the supervised epoch-five model remained selected. Qwen adaptation and GLM/Nemotron evaluation are documented as additional, differently scoped experiments in Appendix~\ref{app:families}; missing full evaluations are not imputed.
+
+\subsection{Pretrained CTC and native layer compression}
+The 26,457,601-parameter baseline retains the acoustic encoder, tokenizer, and CTC head of NVIDIA's streaming medium FastConformer and removes its transducer head~\citep{rekesh2023fastconformer,noroozi2024streaming}. Its tokenizer has 1,024 subword units plus CTC blank. We explicitly adapt attention contexts $[70,0]$ and $[70,1]$ with equal probability; these add zero or 80\,ms attention lookahead on the 80\,ms encoder grid. This change matters because the serialized source context is not inferred from the checkpoint's advertised name.
+
+The native compressed models preserve the subsampler, vocabulary, and CTC projection. The 2,707,201-parameter student retains encoder block 15; the 5,873,921-parameter student retains blocks 0, 7, and 15, remapped into a smaller architecture. Both deploy with zero future attention and 70 cached past encoder frames. The 5M first and subsequent ONNX steps are exported separately with reachable cache states and the greedy CTC projection/argmax inside the graph.
+
+\subsection{Indra-inspired causal convolutional CTC (1.06M)}
+The 1,062,215-parameter student is a convolutional model, not a small Conformer. It uses an 80-to-128 causal kernel-five, stride-two stem; ten residual blocks with depthwise kernel-nine convolutions, 128-to-256-to-128 pointwise transforms, and 256-to-64-to-256 squeeze/excitation; and a character CTC head. Dilations $(1,2,4,1,2,4,1,2,4,1)$ provide approximately 3.5 seconds of convolutional history. Per-frame normalization and prefix sum/count squeeze/excitation replace operations that depend on future positions. Prefix statistics summarize the available past with constant-size state; their history is not restricted to the convolutional receptive field. Outputs have a 20\,ms acoustic stride.
+
+The recognizer borrows efficient components from Indra, while replacing its noncausal sequence operations~\citep{indra2026}. We neither reuse OCR weights nor assume OCR accuracy transfers to speech. The original augmented run and later fitting continuations are distinct recipes. The final fitting continuation disables SpecAugment/dropout and keeps human plus Cohere-sequence CTC. A proposed acoustic feature-distillation path was rejected when its assumed teacher output-length alignment failed on the real network; no guessed realignment or deployed projection is used.
+
+\subsection{Compatible supervision and recovery}
+For a student acoustic sequence $x$ and human target $y$, the CTC objective marginalizes alignments~\citep{graves2006ctc}:
+\begin{equation}
+ \CTC(x,y)=-\log\sum_{\pi:\mathcal{B}(\pi)=y}\prod_t p_\theta(\pi_t\mid x).
+\end{equation}
+An accepted Cohere transcript $\tilde y$ supplies sequence supervision~\citep{kim2016sequence}. The implementation divides each CTC negative log-likelihood by its own target length before batch averaging. For batch size $B$ and acceptance mask $m_i$, the sequence objective is
+\begin{equation}
+ \mathcal L_{\mathrm{seq}}=\frac{1}{B}\sum_{i=1}^{B}\frac{\CTC(x_i,y_i)}{|y_i|}
+ +\frac{0.2}{B}\sum_{i:m_i=1}\frac{\CTC(x_i,\tilde y_i)}{|\tilde y_i|}.
+\end{equation}
+Thus teacher contributions are normalized over the entire batch, including examples without accepted teacher labels. Acceptance rejects empty, generation-capped, infeasible, or highly disagreeing text; the compact pipeline uses normalized teacher--human CER at most 0.3. This is a heuristic agreement gate, not calibrated teacher confidence. Cohere's autoregressive positions and vocabulary are not aligned to student acoustic frames, so direct framewise KL between those heads is not defined.
+
+For the native 2M/5M students only, a frozen 26M CTC teacher shares the actual output grid and vocabulary. We add weight 0.1 to a temperature-$T=2$ distillation term~\citep{hinton2015distilling}:
+\begin{equation}
+ \mathcal L_{\mathrm{KD}}=
+ T^2\frac{\sum_{t\in V} w_t\,D_{\mathrm{KL}}\!\left(q_t^{(T)}\Vert p_t^{(T)}\right)}{\sum_{t\in V}w_t},
+ \qquad w_t=\max\{0.05,1-q_t(\mathrm{blank})\},
+\end{equation}
+where $V$ contains valid frames and the confidence weight uses the untempered teacher distribution. This formulation reduces blank dominance without conflating teacher sequence and frame supervision. There is no matched full-corpus gold-only ablation establishing its causal benefit.
+
+Compact training uses complete-recording duration packing, BF16 computation, FP32 CTC/optimizer state, fused AdamW, and clipping at 1. SpecAugment~\citep{park2019specaugment} is used in the native recipe, whereas the final 1M fitting recipe removes it. Immutable recovery generations contain model, optimizer, scheduler position/horizon, exact next batch cursor, Python/NumPy/Torch/CUDA RNG, and source/data/configuration hashes. Resume checks exercise the next optimizer update rather than testing only file readability. Schedule extensions preserve learned state and explicitly record changes to the future learning-rate horizon.

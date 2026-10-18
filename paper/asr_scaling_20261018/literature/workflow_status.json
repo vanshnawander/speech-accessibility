@@ -1,0 +1,18 @@
+{
+  "status": "blocked_before_literature_execution",
+  "actual_framework_sessions": [
+    "asr-cpu-literature-20261018",
+    "asr-cpu-literature-20261018-v2"
+  ],
+  "attempt1_model": "swe-2-high",
+  "attempt2_model": "glm-5.2",
+  "observed_failure": "Devin CLI returned Unknown model with an empty Available list for both configured/default models",
+  "critic_executed": false,
+  "reviewer_executed": false,
+  "orchestrator_approval_obtained": false,
+  "fallback": "Owner performed framework-structured, bounded SearXNG discovery and primary-source claim verification; parent will arrange independent manual agent audits",
+  "service_stopped": true,
+  "service_pid": 75655,
+  "gpu_used": false,
+  "credentials_read_or_exposed": false
+}

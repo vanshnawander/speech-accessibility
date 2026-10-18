@@ -1,0 +1,99 @@
+{
+  "state": "pilot_complete",
+  "parent_dev1000": {
+    "n_utts": 1000,
+    "wer": 0.19433988630771637,
+    "cer": 0.13033907115459442,
+    "model": "moonshine-ai/moonshine-tiny",
+    "records": 1000,
+    "audio_hours": 2.3249967881944444,
+    "scoring": "competition normalization + SCTK + clipped minimum of two references",
+    "config": {
+      "model": "moonshine-ai/moonshine-tiny",
+      "revision": "390624ed33d594443aa4aa221f5b9f283b545b5a",
+      "weights_sha256": "352b7e4380b2447126aecf2dba05c68ca04461b1c553f8fe0c823363d9f5db12",
+      "records": 1000,
+      "manifest_sha256": "c61a993372b6195099c56fab7d9c5ffc4f72dd23caeb266740b51eb081fa4b96",
+      "segment_seconds": 20,
+      "decode": "greedy BF16 CUDA, 512-token safety ceiling; bounded outputs retained",
+      "note": "GPU final-window accuracy; separate CPU wrapper qualification includes real partials"
+    },
+    "completed_utc": "2026-10-16T10:55:10.051980+00:00"
+  },
+  "candidates_dev1000": {
+    "epoch_01_dev1000": {
+      "n_utts": 1000,
+      "wer": 0.19617269933223724,
+      "cer": 0.13215436041355133,
+      "model": "moonshine-ai/moonshine-tiny",
+      "records": 1000,
+      "audio_hours": 2.3249967881944444,
+      "scoring": "competition normalization + SCTK + clipped minimum of two references",
+      "config": {
+        "model": "moonshine-ai/moonshine-tiny",
+        "revision": "390624ed33d594443aa4aa221f5b9f283b545b5a",
+        "weights_sha256": "fc254b159b9f61eb275925121ffc739a582e8f65cd2f5483eaa7d910458b1350",
+        "records": 1000,
+        "manifest_sha256": "c61a993372b6195099c56fab7d9c5ffc4f72dd23caeb266740b51eb081fa4b96",
+        "segment_seconds": 20,
+        "decode": "greedy BF16 CUDA, 512-token safety ceiling; bounded outputs retained",
+        "note": "GPU final-window accuracy; separate CPU wrapper qualification includes real partials"
+      },
+      "completed_utc": "2026-10-16T10:56:47.739799+00:00"
+    },
+    "epoch_02_dev1000": {
+      "n_utts": 1000,
+      "wer": 0.19466793537139893,
+      "cer": 0.13116393983364105,
+      "model": "moonshine-ai/moonshine-tiny",
+      "records": 1000,
+      "audio_hours": 2.3249967881944444,
+      "scoring": "competition normalization + SCTK + clipped minimum of two references",
+      "config": {
+        "model": "moonshine-ai/moonshine-tiny",
+        "revision": "390624ed33d594443aa4aa221f5b9f283b545b5a",
+        "weights_sha256": "fb049d6044748523b6a401e7b7936d0543fcb86facd82ff28453b5aaf1bce410",
+        "records": 1000,
+        "manifest_sha256": "c61a993372b6195099c56fab7d9c5ffc4f72dd23caeb266740b51eb081fa4b96",
+        "segment_seconds": 20,
+        "decode": "greedy BF16 CUDA, 512-token safety ceiling; bounded outputs retained",
+        "note": "GPU final-window accuracy; separate CPU wrapper qualification includes real partials"
+      },
+      "completed_utc": "2026-10-16T10:58:01.564968+00:00"
+    }
+  },
+  "sample_improvement_gate_passed": false,
+  "best_candidate": "epoch_02_dev1000",
+  "student_training": {
+    "state": "pilot_trained",
+    "steps": 56,
+    "completed_epochs": 2,
+    "evaluation_jobs": {
+      "parent_dev1000": {
+        "score_call_id": "fc-01M525K8F56QJ5P7JHBTP01T2N",
+        "limit": 1000,
+        "checkpoint": "/runs/experiments/moonshine_tiny_20261016_v1/snapshots/step_006535"
+      },
+      "epoch_01_dev1000": {
+        "score_call_id": "fc-01M525P81969VZBS3BXQJ4XACT",
+        "limit": 1000,
+        "checkpoint": "/runs/experiments/moonshine_tiny_20261016_v1/distillation/student_pilot/epoch_01"
+      },
+      "epoch_02_dev1000": {
+        "score_call_id": "fc-01M525RP9RES3DGSWY69JVWYF7",
+        "limit": 1000,
+        "checkpoint": "/runs/experiments/moonshine_tiny_20261016_v1/distillation/student_pilot/epoch_02"
+      }
+    },
+    "parent_weights_sha256": "352b7e4380b2447126aecf2dba05c68ca04461b1c553f8fe0c823363d9f5db12",
+    "utilization": {
+      "samples": 887,
+      "mean_percent": 37.79481397970688,
+      "max_percent": 100
+    },
+    "gpu": "NVIDIA L4",
+    "parameters": 27092736
+  },
+  "full_dev_improvement_verified": false,
+  "dev_used_for_pseudo_labels": false
+}

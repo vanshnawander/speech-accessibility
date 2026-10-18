@@ -1,0 +1,37 @@
+{
+  "ready": false,
+  "checks": {
+    "controller": {
+      "ok": true,
+      "detail": "z-ai/glm-5.3-flash"
+    },
+    "devin": {
+      "ok": true,
+      "detail": "devin"
+    },
+    "python": {
+      "ok": true,
+      "detail": "/home/vanshnawander/miniconda3/envs/research-agents/bin/python"
+    },
+    "conda": {
+      "ok": true,
+      "detail": "research-agents"
+    },
+    "workspace": {
+      "ok": true,
+      "detail": "/home/vanshnawander/Documents/speech-accessibility/paper/asr_scaling_20261018/literature/framework_runs"
+    },
+    "trace_export": {
+      "ok": true,
+      "detail": "enabled"
+    },
+    "searxng": {
+      "ok": false,
+      "detail": "http://127.0.0.1:8080: TimeoutError"
+    },
+    "server_inventory": {
+      "ok": true,
+      "detail": "1 server(s), secret-safe broker ready"
+    }
+  }
+}
