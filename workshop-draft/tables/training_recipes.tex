@@ -1,0 +1,16 @@
+\begin{table}[ht]
+\centering\small
+\caption{Selected training and recovery settings. Base counts exclude LoRA additions. Final recovery states need not be the accuracy-selected checkpoints.}
+\label{tab:recipes}
+\begin{tabular}{p{0.16\linewidth}r p{0.62\linewidth}}
+\toprule Model & Base (M) & Recipe and selected state \\
+\midrule
+Cohere & 2,065.65 & Rank-32 LoRA, alpha 64, dropout 0.05; AdamW peak $10^{-4}$, 552 warmup updates, cosine schedule, clipping 1. Five epochs/18,411 updates; selected epoch 3, merged and rescored. \\
+Parakeet & 627.01 & Initial query/value rank-8 LoRA, alpha 16; 786,432 trainable parameters. Initial duration eligibility below 12\,s: 284,692 recordings. LoRA step 4,600; later full AdamW follow-up and SOAP step 22,000. \\
+Moonshine Tiny & 27.09 & Five epochs/6,535 updates, AdamW peak $5\times10^{-5}$, 326 warmup updates; FP32 weights/moments and BF16 compute; epoch 5. \\
+26M CTC & 26.46 & Eight epochs/14,256 updates. Mixed attention contexts $[70,0]$ and $[70,1]$; CPU selection uses $[70,1]$, hence 80\,ms attention lookahead. \\
+1M CTC & 1.06 & Final continuation uses human plus accepted Cohere-target CTC, no augmentation/dropout. Development checks select step 109,000; final recovery step 185,662. \\
+5M CTC & 5.87 & Human plus sequence and native-frame teacher losses. CPU-evaluated package step 97,500; later quick-WER selection step 102,000; final recovery step 106,000. \\
+\bottomrule
+\end{tabular}
+\end{table}

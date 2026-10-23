@@ -1,0 +1,19 @@
+% Generated from evidence/updates_20261023.json; do not hand-edit.
+\begin{table}[!htbp]
+\centering\small
+\caption{Student checkpoint selection. Steps count optimizer updates inside each run; one staged epoch is 1,332 updates.}
+\label{tab:newselection}
+\begin{tabular}{lrrrl}
+\toprule
+Run & Selected step & Final step & Epochs & Token-level teacher \\
+\midrule
+m24 & 1,300 & 1,332 & 1 & Tiny \\
+m15s2 & 2,400 & 2,665 & 2 & none (CE only) \\
+m10s & 2,300 & 2,662 & 2 & m15s2 \\
+m7g & 1,332 & 1,332 & 1 & m15s2 \\
+m5g & 1,200 & 1,332 & 1 & m15s2 \\
+m3g & 1,200 & 1,332 & 1 & m15s2 \\
+m2s & 1,300 & 1,332 & 1 & m15s2 \\
+\bottomrule
+\end{tabular}
+\end{table}

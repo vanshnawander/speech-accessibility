@@ -1,0 +1,6 @@
+\input{tables}
+\section{Methodology}
+
+\subsection{Baseline Models}
+
+The Models in for the finetuning were chosen based on the initial WER/CER metrics of original models~\ref{tab:base_model_results}, We evaluated various models on entire dev set. All of these models were trained on the entire training set, which consisted of 742 hours of audio. We also trained 1M, 2M and 5M parameter models from a pruned version of moonshine tiny models, for CU streaming, these extremely small models were inspired by the work from \cite{indra2026}. 

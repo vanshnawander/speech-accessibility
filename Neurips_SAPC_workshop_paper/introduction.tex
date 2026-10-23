@@ -1,0 +1,26 @@
+\section{Introduction}
+
+\begin{itemize}
+    \item Context
+    \item Prob Stmt
+    \item Imp
+    \item Obj
+\end{itemize}
+
+In recent years, there has been a significant advancement in the field of automatic speech recognition (ASR) due to the evolution of deep learning and the availability of large-scale datasets. These improvements have increased the accuracy of ASR and expanded their application across various domains like healthcare, education, etc. However, many existing methods still struggle to accurately recognize dysarthric speech, which is characterized by slurred or unclear articulation. This limitation poses a barrier to effective communication for individuals with speech disorders.
+
+ The Speech Accessibility Project (SAP) addresses this gap by collecting diverse recordings from speakers with various speech disabilities.  Its first challenge established an evaluation framework for recognition and semantic fidelity~\citep{zheng2025sap}. SAP Challenge~2 (SAPC2) extends this to a CPU streaming contract, requiring systems to produce useful transcriptions as audio arrives in real time~\citep{sapc2website}. This dual objective of transcription accuracy on atypical speech and practical on-device latency defines the problem we investigate.
+
+Prior work on atypical speech recognition has mainly used specialized datasets.  UASpeech provides isolated-word recordings of dysarthric speech~\citep{kim2008uaspeech} while TORGO ~\citep{rudzicz2012torgo} includes both acoustic and articulatory recordings from speakers with dysarthria and matched controls.
+
+On the modelling side, connectionist temporal classification (CTC) remains foundational for streaming-friendly recognition, learning from unsegmented sequence labels by marginalising blank-and-label paths~\citep{graves2006ctc} and permitting inexpensive greedy decoding. Conformer~\citep{gulati2020conformer} and Fast Conformer~\citep{rekesh2023fastconformer} improve CTC acoustic modelling by combining convolution with self-attention for local and longer-range context.
+
+Large-scale weakly supervised models such as Whisper~\citep{radford2023whisper} provide strong general baselines, and pretrained families including Moonshine~\citep{moonshine2024,moonshinestreaming2026}, Parakeet~\citep{parakeet2025,parakeetultra2026}, Qwen3-ASR~\citep{qwen3asr2026}, and GLM-ASR-Nano~\citep{glmasrnano2025} offer varying architectural trade-offs. 
+
+..............
+
+In this work, we present the study on speech recognition models from 1.06M to 2.066B parameters. These include a small causal convolutional CTC model, compressed FastConformer models, Moonshine Tiny, and a large Cohere teacher model. We first adapted the Cohere model to SAPC2 data using LoRA and used its filtered transcripts as additional supervision. We then explored compressing the model into smaller students suitable for CPU deployment. We also evaluated or adapted Moonshine, Parakeet, Qwen, and GLM models. Our study includes failed experiments, early-stopped runs, and negative results, not just the best-performing models.
+
+Our experiments show that adapting a pretrained model is effective. The selected merged Cohere teacher achieved 8.41\% WER across all 47,929 Dev recordings. However, the smaller 1M–5M parameter models did not meet the target of both WER and CER below 20\%. We also found that deployment optimisations must be evaluated individually. INT8 quantisation improved one intermediate CTC model but reduced accuracy or failed to improve speed in other models. In addition, the 5M model showed a stable first-word latency of about 700 ms, even though individual chunks took only milliseconds to process. This highlights the need to distinguish computation time from the benchmark's stable-word timing measure.
+
+Our contributions are threefold: (i) an evidence-based record of model adaptation and compression experiments; (ii) a deployment procedure that checks model weights, runtime memory, audio preprocessing, caches, and batch and streaming outputs; and (iii) an analysis of timing traces that separates computation time from the benchmark's stable-word timing measur

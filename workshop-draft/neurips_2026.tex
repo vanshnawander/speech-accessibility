@@ -1,0 +1,31 @@
+\documentclass{article}
+\PassOptionsToPackage{numbers,sort&compress}{natbib}
+\usepackage[preprint]{neurips_2026}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,booktabs,graphicx,microtype,url,placeins}
+\usepackage[colorlinks=true,allcolors=blue]{hyperref}
+\input{tables/updates/metrics}
+\hypersetup{pdftitle={Adapting ASR for Disordered Speech: From Large Models to CPU Streaming},pdfauthor={Vansh Nawander, Chaithra Reddy, Manish Shrivastava}}
+\title{Adapting ASR for Disordered Speech:\\From Large Models to CPU Streaming}
+\author{Vansh Nawander \qquad Chaithra Reddy \qquad Manish Shrivastava\\
+Language Technologies Research Centre, IIIT Hyderabad\\
+\texttt{vansh.nawander@research.iiit.ac.in}, \texttt{m.shrivastava@iiit.ac.in}}
+\begin{document}
+\maketitle
+\begin{abstract}
+Recognizing speech from people with speech disabilities remains hard, and the models that do it best are too large for a CPU. We study recognizers from 1M to 2B parameters on the Speech Accessibility Project Challenge 2 and report what transferred and what did not. Adapting Cohere Transcribe with LoRA lowers full-development word error rate (WER) from 18.86\% to 8.41\% under the official scorer; a further full-weight continuation with a blocked SOAP optimizer gains 0.2 points on a fixed 1,000-recording subset but none on full Dev (\CohereStartFullWER--\CohereFinalFullWER\%), beam search adds 0.1--0.2 points, and four sequence-reward (RL) configurations never improved on their supervised starting point, although the same RL recipe gained 0.6 points on the 27M-parameter Moonshine Tiny. Tiny improves from 39.50\% to 16.72\% WER with supervised training, RL and beam-4 decoding, but structured compression of Tiny from 23.8M to 2.0M parameters raises WER from 22.06\% to \LadderLastWER\%, and separate 5.9M and 1.1M streaming CTC models reach 53.31\% and 67.74\%. Errors concentrate in recordings longer than eight seconds and in speakers with cerebral palsy or Down syndrome; decoding in shorter chunks makes them worse. On CPU, median stable first-word latency is 0.6--1.7\,s even when a chunk is processed in milliseconds. Large-model adaptation is strong; the compact-model gap remains open.
+\end{abstract}
+\input{introduction}
+\input{methodology}
+\input{results}
+\input{limitations}
+\input{conclusion}
+\FloatBarrier
+\bibliographystyle{abbrvnat}
+\bibliography{references}
+\label{main:end}
+\clearpage
+\appendix
+\input{appendix}
+\end{document}

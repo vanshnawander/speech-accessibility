@@ -25,7 +25,7 @@ for ax, (title, ids, best) in zip(axes, families):
         ax.scatter(best, values[best], s=75, marker='o', facecolors='none',
                    edgecolors=color, linewidths=1.2, zorder=4)
     ax.set_title(title)
-    ax.set_xlabel('Adaptation epoch (0 = pretrained baseline)')
+    ax.set_xlabel('')
     ax.set_xticks(range(6))
     ax.set_ylim(0, 43)
     ax.grid(axis='y', alpha=.22)

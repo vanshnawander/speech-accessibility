@@ -1,0 +1,70 @@
+
+\begin{table}[t]
+\centering
+\small
+\caption{Pretrained baseline recognition prior to finetuning of models, tested across various models}
+\label{tab:base_model_results}
+\setlength{\tabcolsep}{6pt}
+\begin{tabular}{lrrcc}
+\toprule
+Model & Parameters (M) & WER (\%) & CER (\%) \\
+\midrule
+Cohere Transcribe & 2,065.65  & 18.86 & 12.84 \\
+GLM-ASR-Nano & 2,136.47  & 23.89 & 17.62 \\
+Qwen3-ASR & 2,038.05  & 20.49 & 14.34 \\
+Parakeet Ultra & 627.01  & 24.47 & 16.70 \\
+Nemotron streaming & 618.08  & 27.57 & 21.15 \\
+Moonshine Tiny & 27.09  & 39.50 & 27.03 \\
+Moonshine Streaming Medium & 265.90 & 45.12 & 38.18 \\
+\bottomrule
+\end{tabular}
+\vspace{1mm}
+\end{table}
+
+
+
+\begin{table}[t]
+\centering\small
+\caption{Finetuned recognition on all 47,929 Dev recordings.}
+\label{tab:finetuning_results}
+\begin{tabular}{lrlrr}
+\toprule Model & Params (M) & Methos & WER (\%) & CER (\%) \\
+\midrule
+Cohere & 2,065.65 & LoRA finetuning & 8.40 & 5.59 \\
+Parakeet Ultra & 627.79 & LoRA finetuning & 15.04 & 10.12 \\
+Parakeet Ultra & 627.01 & Full-finetuning with AdamW & 14.96 & 10.00 \\
+Parakeet Ultra & 627.01 & Full finetuning with SOAP & 13.12 & 8.99 \\
+Moonshine Str. Medium & 265.90 & LoRA finetuning & 17.88 & 12.49 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering\small
+\caption{CPU recognition results on Dev recordings.}
+\label{tab:streaming_results}
+\begin{tabular}{lrlrrr}
+\toprule Model & Params (M) & Precision & WER (\%) & CER (\%) \\
+\midrule
+Moonshine Tiny & 27.09 & FP32 &  20.10 & 14.05 \\
+FastConformer CTC & 26.46 & INT8 & 27.36 & 16.31 \\
+Causal convolutional CTC & 1.06 & FP32 & 67.74 & 36.45 \\
+Compressed FastConformer & 5.87 & FP32 & 53.31 & 34.71 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\begin{table}[t]
+\centering\small
+\caption{streaming latency in milliseconds (P50/P95).}
+\label{tab:streaming_latency}
+\begin{tabular}{lrrrr}
+\toprule Model & Params (M) & Ordinary TTFT & Stable TTFT & TTLT \\
+\midrule
+Causal CTC & 1.06 & 383/740 & 615/1,217 & 58/99 \\
+CTC & 5.87 & 595/1,197 & 698/1,917 & 59/99 \\
+Moonshine Tiny & 27.09 & 614/1,579 & 1,720/5,310 & 171/368 \\
+\bottomrule
+\end{tabular}
+\end{table}

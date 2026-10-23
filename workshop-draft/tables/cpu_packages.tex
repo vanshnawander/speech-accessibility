@@ -1,0 +1,14 @@
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Exported CPU packages: official full-Dev scores, and median streaming latencies in milliseconds under the reference evaluator (p95 values in Appendix~\ref{app:deployment}). The 26M model was not timed.}
+\label{tab:cpupackages}
+\begin{tabular}{lrlrrrrr}
+\toprule Model & Params (M) & Prec. & WER (\%) & CER (\%) & TTFT & Stable TTFT & TTLT \\
+\midrule
+Moonshine Tiny, epoch 5 & 27.09 & FP32 & 20.10 & 14.05 & 614 & 1,720 & 171 \\
+FastConformer CTC & 26.46 & INT8 & 27.36 & 16.31 & -- & -- & -- \\
+Pruned FastConformer & 5.87 & FP32 & 53.31 & 34.71 & 595 & 698 & 59 \\
+Causal conv.\ CTC & 1.06 & FP32 & 67.74 & 36.45 & 383 & 615 & 58 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,17 @@
+\begin{table}[ht]
+\centering\small
+\caption{Additional development results. Parameter counts include separate LoRA adapters.}
+\label{tab:additional}
+\begin{tabular}{lrrr}
+\toprule Model/checkpoint & Params (M) & WER (\%) & CER (\%) \\
+\midrule
+Qwen3-ASR, initial & 2,038.05 & 20.49 & 14.34 \\
+Qwen3-ASR, step 300 & 2,038.05 & 21.47 & 15.19 \\
+Nemotron, initial & 618.08 & 27.57 & 21.15 \\
+Nemotron, LoRA step 300 & 619.66 & 27.36 & 21.08 \\
+Streaming Medium, local step 6,000 & 265.90 & 15.29 & 10.68 \\
+Streaming Medium, local step 7,500 & 265.90 & 15.40 & 10.49 \\
+One-block CTC, selected & 2.71 & 97.42 & 92.55 \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -30,3 +30,6 @@ __pycache__/
 /submissions/**/checkpoint/
 *.zip
 cohere-transcribe/
+*.wav
+*.json
+

@@ -1,0 +1,8 @@
+# Audio data, models and outputs never go into git.
+/train/
+/dev/
+/checkpoints/
+/runs/
+/manifests/*.jsonl
+__pycache__/
+*.next

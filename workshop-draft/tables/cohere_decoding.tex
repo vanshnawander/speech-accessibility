@@ -1,0 +1,16 @@
+\begin{table}[ht]
+\centering\small
+\caption{Local Cohere decoding comparison. All models are merged BF16 checkpoints. Error rates are percentages.}
+\label{tab:decoding}
+\begin{tabular}{rrrrrr}
+\toprule Epoch & Params (M) & Beams & Length penalty & WER & CER \\
+\midrule
+3 & 2,065.65 & 1 & 1.0 & 7.8186 & 5.1686 \\
+3 & 2,065.65 & 2 & 1.0 & 7.4682 & 4.9325 \\
+3 & 2,065.65 & 4 & 0.8 & 7.4796 & 4.9102 \\
+5 & 2,065.65 & 1 & 1.0 & 7.9627 & 5.3083 \\
+5 & 2,065.65 & 2 & 0.8 & 7.7444 & 5.1306 \\
+5 & 2,065.65 & 4 & 0.8 & 7.7460 & 5.1251 \\
+\bottomrule
+\end{tabular}
+\end{table}

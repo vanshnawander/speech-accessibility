@@ -1,0 +1,110 @@
+\section{Methodology}
+Our methodology consists of five stages. Firstly, we evaluate the pretrained foundation models to see how effectively the acoustic representations of them generalize to atypical speech. In the second stage, we finetune pretrained speech models on dysarthic speech to obtain adapted models and generate teacher transcripts. Third, we develop compact CTC-based recognizers designed for low-latency CPU streaming. Fourth, we train these compact models using human-annotated transcripts and accepted teacher-generated pseudo-labels, with additional frame-level distillation for the FastConformer student. Finally, we deploy the models on CPU and evaluate their recognition accuracy, streaming latency, and output stability.
+
+\subsection{Baseline Models}
+
+We evaluated several  speech recognition models that differ in model size, architecture, and support for streaming transcription.
+1. \textbf{Cohere Transcribe (2,065.65M parameters)}: A large speech recognition model that uses a Conformer encoder to process audio and an autoregressive Transformer decoder to generate text. It is trained using token-level cross-entropy loss~\citep{cohere2026}.
+2. \textbf{Parakeet Ultra (627.01M parameters):} A post-trained version of NVIDIA's FastConformer-based Token-and-Duration Transducer (TDT) model. We evaluated it using its native transducer decoding method, without the auxiliary voice activity detection (VAD) head~\citep{parakeet2025,parakeetultra2026}.
+3. \textbf{Moonshine Family:} We evaluated two Moonshine models: Moonshine Tiny (27.09M parameters), a compact encoder--decoder model designed for on-device speech recognition~\citep{moonshine2024}, and Moonshine Streaming Medium (265.90M parameters), a model designed for real-time, streaming transcription~\citep{moonshinestreaming2026}.
+4. \textbf{Additional Foundation Models:} We also conducted exploratory evaluations of three models: Qwen3-ASR (2,038.05M parameters) ~\citep{qwen3asr2026}, GLM-ASR-Nano (2,136.47M parameters) ~\citep{glmasrnano2025}, and Nemotron Streaming (618.08M parameters) ~\citep{noroozi2024streaming}. These models were included to broaden the comparison across different speech recognition architectures and streaming capabilities.
+
+
+\subsection{Adaptation Strategies for Pretrained Models}
+We use three adaptation strategies based on the size and architecture of each pretrained speech recognition model: parameter-efficient fine-tuning with LoRA, full-parameter optimization with SOAP, and supervised sequence fine-tuning.
+
+\paragraph{Parameter-Efficient Fine-Tuning with LoRA.}
+For the 2.066B-parameter Cohere Transcribe model, we use Low-Rank Adaptation (LoRA) to reduce the computational cost of fine-tuning. LoRA introduces trainable low-rank matrices into the Conformer encoder and autoregressive Transformer decoder while keeping the original model weights frozen. For a pretrained weight matrix $W_0 \in \mathbb{R}^{d \times k}$, the adapted weight matrix is defined as
+\begin{equation}
+W = W_0 + \Delta W
+  = W_0 + \frac{\alpha}{r}BA,
+\end{equation}
+where $B \in \mathbb{R}^{d \times r}$, $A \in \mathbb{R}^{r \times k}$, $r$ is the rank, and $\alpha$ is a scaling factor. We train the adapter parameters while keeping the pretrained weights fixed. After fine-tuning, the adapter updates are merged into the original weights:
+\begin{equation}
+W_0 \leftarrow W_0 + \frac{\alpha}{r}BA.
+\end{equation}
+This allows the adapted model to be deployed without separate adapter modules.
+
+\paragraph{Full-Parameter Refinement with SOAP.} 
+For the 627.01M-parameter Parakeet Ultra model, we explore the Second-Order Approximate Preconditioner (SOAP) optimizer~\citep{soap2025} as an alternative to standard AdamW optimization. SOAP uses gradient preconditioning based on approximate second-moment information to improve parameter updates without explicitly computing the Hessian. For a gradient matrix $G \in \mathbb{R}^{m \times n}$, the preconditioned gradient can be expressed generally as
+\begin{equation}
+\widetilde{G} = P_L G P_R,
+\end{equation}
+where $P_L$ and $P_R$ are preconditioning transformations derived from estimated gradient statistics. The preconditioning bases are periodically updated during training. We apply SOAP to eligible two-dimensional parameter matrices and use AdamW for the remaining parameters. This approach allows us to explore full-parameter refinement without explicitly forming a Hessian matrix.
+
+\paragraph{Supervised Sequence Fine-Tuning.}
+For the compact 27.09M-parameter Moonshine Tiny model, we fine-tune all model parameters using supervised speech transcripts. Training minimizes the teacher-forced cross-entropy loss over the target subword tokens. This provides an adapted encoder--decoder baseline without requiring a separate distillation stage.
+
+\subsection{Compact Architectures for CPU Streaming}
+
+To meet the 100\,ms chunk requirement of SAPC2 Track 2, we develop two compact CTC-based speech recognizers with fewer than 10M parameters.
+
+\paragraph{Causal Convolutional CTC.}
+The 1.06M-parameter model uses a causal 1D convolutional stem followed by ten residual depthwise-separable convolutional blocks with kernel size 9 and dilation rates $(1,2,4,1,2,4,1,2,4,1)$. It uses causal normalization and prefix-based squeeze-and-excitation to avoid future context. A character-level CTC head produces outputs at a 20\,ms stride. The architecture is inspired by the efficiency of compact OCR models such as Indra OCR~\citep{2}, but is designed specifically for streaming speech recognition without reusing OCR weights.
+
+\paragraph{Compressed FastConformer CTC.}
+The 5.87M-parameter model is obtained by pruning a pretrained 26.46M-parameter streaming FastConformer CTC model~\citep{??}. It retains encoder layers 0, 7, and 15, together with the pretrained subsampler, tokenizer, and CTC head. The model uses a 1,024-token SentencePiece vocabulary and an 80\,ms output stride. During inference, it caches 70 past frames (5.6\,s) and uses no future context. A 2.71M-parameter variant is also evaluated; its results are reported in Appendix B.
+
+\subsection{Multi-Teacher Distillation}
+
+We train the compact models using human transcripts and accepted pseudo-labels generated by the fine-tuned Cohere teacher. The sequence-level objective is
+
+\begin{equation}
+\mathcal{L}_{\mathrm{seq}}
+=
+\frac{1}{B}\sum_{i=1}^{B}
+\frac{\mathcal{L}_{\mathrm{CTC}}(x_i,y_i)}{|y_i|}
++
+\frac{0.2}{B}\sum_{i:m_i=1}
+\frac{\mathcal{L}_{\mathrm{CTC}}(x_i,\tilde{y}_i)}
+{|\tilde{y}_i|},
+\end{equation}
+
+where $x_i$ is an input recording, $y_i$ is its human transcript, $\tilde{y}_i$ is the teacher transcript, and $m_i$ indicates whether the pseudo-label is accepted. The CTC losses are normalized by target length.
+
+For the 5.87M FastConformer student, we additionally apply frame-level distillation from the 26.46M CTC teacher, which shares its vocabulary and output stride. The total loss is
+
+\begin{equation}
+\mathcal{L}_{\mathrm{total}}
+=
+\mathcal{L}_{\mathrm{seq}}
++
+\lambda_{\mathrm{KD}}\mathcal{L}_{\mathrm{KD}},
+\qquad \lambda_{\mathrm{KD}}=0.1,
+\end{equation}
+
+where
+
+\begin{equation}
+\mathcal{L}_{\mathrm{KD}}
+=
+T^2
+\frac{
+\sum_{t\in\mathcal{V}} w_t
+D_{\mathrm{KL}}\left(q_t^{(T)}\|p_t^{(T)}\right)
+}{
+\sum_{t\in\mathcal{V}} w_t
+},
+\qquad
+w_t=\max\left(0.05,1-q_t(\mathrm{blank})\right).
+\end{equation}
+
+Here, $q_t^{(T)}$ and $p_t^{(T)}$ denote the temperature-scaled teacher and student distributions, respectively, with $T=2$. The frame weights reduce the dominance of blank predictions. The 1.06M model uses sequence-level supervision only, while the 5.87M model uses both objectives.
+
+\subsection{Streaming Evaluation}
+
+Audio is processed in sequential 100\,ms chunks at 16\,kHz (1,600 samples per chunk). We evaluate streaming latency using three metrics relative to the speech-onset timestamp $t_{\mathrm{speech\_start}}$, obtained using the Montreal Forced Aligner (MFA):
+
+\begin{align}
+\mathrm{TTFT}
+&=t_{\mathrm{first\_text}}-t_{\mathrm{speech\_start}},\\
+\mathrm{Stable\ TTFT}
+&=t_{\mathrm{stable\_word}_1}-t_{\mathrm{speech\_start}},\\
+\mathrm{TTLT}
+&=t_{\mathrm{final\_text}}-t_{\mathrm{audio\_end}}.
+\end{align}
+
+TTFT measures the time until the first non-empty partial transcript, Stable TTFT measures the time until the first word of the final hypothesis becomes unchanged, and TTLT measures the delay between audio completion and transcript finalization. We export models to ONNX and evaluate FP32 and INT8 configurations on CPU. Streaming validity requires identical normalized final transcripts in paced and unpaced runs, with no more than 5\% early stable emissions.
+
+
+

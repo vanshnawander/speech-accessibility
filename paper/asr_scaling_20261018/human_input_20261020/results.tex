@@ -1,0 +1,21 @@
+\input{tables}
+\section{Results and Discussion}
+
+Table\ref{tab:finetuning_results} shows the results for various finetuned models across entire dev set recordings. Cohere model performs the best reducing the WER from 18.86\% to 8.40\%. Parakeet’s initial LoRA model reaches 15.04\% WER on full Dev. Further,  full-finetuning with AdamW reaches 14.96\%, and using SOAP optimizer the model futher improves reaching 13.12\% WER and 8.99\% CER. While Moonshine Medium shows improvement from baseline, but doesn't push the WER further below. 
+
+For CPU streaming, as presented in Table\ref{tab:streaming_results}, The models were trained from scratch for 1M and 5M parameters, they have reached WER of 67\% and 53\%, though not competitive, the initial controlled overfitting training runs showed that the model was able to learn a set of 200 samples perfectly. But failed to scale, due to the capacity of the model and it was not able to reach the minima. On a local testing environment these models have shown great speedup's\ref{tab:streaming_latency} while the least TTFT was 383ms for 1M param model, the stable TTFT was only obtained at 615ms. Moonshine tiny being a very small model showed TTFT of 614ms, and TTLT of 171ms. while there were no code optimizations performed for 1M and 5M variants, moonshine tiny had better optimized code from hugging face package. Quantization helps to reduce size even further making these models more compact without hurting the accuracy and increasing the speed of execution. 
+
+The experiments provide two practical outcomes,firstly, finetuning is very effective and model learns to recogonize disordered speech at a very high accuracy. Secondly, these models can be very well trained within a smaller parameter budget, while the error remains high due to the model capacity. The results show that continued training with RL and other best practices can make these models actually capable enough to be deployed on real world systems.
+
+
+
+
+
+
+
+
+
+
+
+
+

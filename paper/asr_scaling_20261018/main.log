@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.5.3)  18 OCT 2026 21:55
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.5.3)  19 OCT 2026 20:47
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -596,25 +596,25 @@ Underfull \hbox (badness 1490) in paragraph at lines 6--7
  []
 
 [9]) (./main.bbl [10] [11]) [12] (./sections/appendix.tex
-Underfull \hbox (badness 1577) in paragraph at lines 13--14
+Underfull \hbox (badness 1577) in paragraph at lines 15--16
 \T1/ptm/m/n/10 (+20) in-fer-ence uses ONNX Run-time 1.23.2 and NumPy 2.2.6. SCT
 K is pinned to com-mit
  []
 
 
-Underfull \hbox (badness 3646) in paragraph at lines 24--24
+Underfull \hbox (badness 3646) in paragraph at lines 26--26
 []\T1/ptm/m/n/8 (+20) AdamW, peak $\OT1/cmr/m/n/8 5  \OMS/cmsy/m/n/8 ^^B  \OT1/
 cmr/m/n/8 10[]$\T1/ptm/m/n/8 (+20) , 326
  []
 
 
-Underfull \hbox (badness 3646) in paragraph at lines 25--25
+Underfull \hbox (badness 3646) in paragraph at lines 27--27
 []\T1/ptm/m/n/8 (+20) AdamW, peak $\OT1/cmr/m/n/8 2  \OMS/cmsy/m/n/8 ^^B  \OT1/
 cmr/m/n/8 10[]$\T1/ptm/m/n/8 (+20) , 300
  []
 
 
-Underfull \hbox (badness 1281) in paragraph at lines 25--26
+Underfull \hbox (badness 1281) in paragraph at lines 27--28
 []\T1/ptm/m/n/8 (+20) Feature-cached 192-record/1,536-second max-i-mum; eight
  []
 
@@ -651,7 +651,7 @@ cm/cmsy7.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy
 8.pfb></usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmb8a.pfb></usr/sha
 re/texlive/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></usr/share/texlive/texm
 f-dist/fonts/type1/urw/times/utmri8a.pfb>
-Output written on main.pdf (15 pages, 288291 bytes).
+Output written on main.pdf (15 pages, 288755 bytes).
 PDF statistics:
  558 PDF objects out of 1000 (max. 8388607)
  441 compressed objects within 5 object streams

@@ -43,11 +43,23 @@ repository root for the stop record. The reported CPU package remains pinned
 to the earlier request-time latest checkpoint, step **97,500**, epoch **54**.
 No GPU jobs were launched for paper preparation or literature work.
 
-The detached download to the external 500 GB drive continues independently.
-Its root is `/media/vanshnawander/New Volume/sapc2-local-training/`; progress is
-in `status.json`. Local training has not started and must wait for the dataset
-download to complete. The export-start snapshots and later separately fetched
-recoveries are distinct and should retain their hashes during local resume.
+The external 500 GB drive was disconnected and developed an NTFS metadata
+error. On October 19 it was recovered read-only; its ledger records 84 completed
+archives (43.75 GB). Downloads are paused at the operator's request while cloud
+storage is reduced. A background read-only SHA audit checks the recovered
+archives; this does not verify all extracted files. The damaged `status.json`
+must not be treated as current progress. Local training has not started and
+must wait for a repaired filesystem and a complete, verified dataset.
+
+Final selections and complete latest recoveries are hash-verified in the private
+[curated HF repository](https://huggingface.co/vanshnawander/sapc2-asr-best-checkpoints-20261019).
+All Cohere versions remain in the separate
+[Cohere archive](https://huggingface.co/vanshnawander/cohere-transcribe-sapc2-lora-20261014).
+Standalone cloud logs and the exact inputs for the pending local download are
+retained. Obsolete model binaries and redundant archive-staging copies were
+removed only after the final-model backups were verified. The export-start
+snapshots, final best-WER selection (5M step 102,000; quick Dev500 only), and
+later full recovery are distinct and retain their hashes during local resume.
 
 ## Scientific claims still needing new experiments
 

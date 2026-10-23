@@ -1,0 +1,13 @@
+\begin{table}[!htbp]
+\centering\small
+\caption{Streaming latency in milliseconds (P50/P95) using the reference evaluator. The 5M and Tiny runs use the official Docker image with four CPU cores; 1M uses the same reference code in its CPU qualification image.}
+\label{tab:timing}
+\begin{tabular}{lrrrr}
+\toprule Model & Params (M) & Ordinary TTFT & Stable TTFT & TTLT \\
+\midrule
+Causal CTC & 1.06 & 383/740 & 615/1,217 & 58/99 \\
+CTC, step 97,500 & 5.87 & 595/1,197 & 698/1,917 & 59/99 \\
+Moonshine Tiny & 27.09 & 614/1,579 & 1,720/5,310 & 171/368 \\
+\bottomrule
+\end{tabular}
+\end{table}

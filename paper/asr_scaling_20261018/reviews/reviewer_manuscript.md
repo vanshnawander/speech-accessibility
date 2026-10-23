@@ -1,6 +1,8 @@
 # Independent acceptance review of the manuscript
 
-**Current disposition: needs changes before the draft handoff.** The empirical results and major limitations are supported; the remaining issues concern reproducibility, a missing optimizer citation, and reconciliation of the rebuilt PDF with corrected source. This is an independent manuscript audit using the framework's evidence and acceptance principles. It is **not** an orchestrator `APPROVE`, a completed external-provider review, or a recommendation for NeurIPS acceptance.
+**Current disposition: DRAFT USABLE for the version identified in the final addendum below.** The initial review requested changes; those draft-blocking issues are now resolved.
+
+**Initial disposition (superseded): needs changes before the draft handoff.** The empirical results and major limitations are supported; the remaining issues concern reproducibility, a missing optimizer citation, and reconciliation of the rebuilt PDF with corrected source. This is an independent manuscript audit using the framework's evidence and acceptance principles. It is **not** an orchestrator `APPROVE`, a completed external-provider review, or a recommendation for NeurIPS acceptance.
 
 I previously curated the experiment evidence but did not write the manuscript. The critic is separate. Reviewed source hashes and the initial PDF hash are in `reviewer_version_initial.json`; that PDF has 13 pages and predates source corrections inspected during this review. A follow-up disposition must name the rebuilt artifact.
 
@@ -63,3 +65,48 @@ No experiment proves both WER and CER below 20% for 1M / 2M / 5M, and none achie
 Resolve R1–R4, rebuild from the included sources, preserve all failed/null results and scope caveats, and record the final reviewed hashes. With those conditions met, the document is usable as a NeurIPS-style **research draft**. That disposition does not certify venue submission readiness, novelty acceptance, scientific completion or successful orchestration gates.
 
 Disposition: NEEDS CHANGES — final rebuild, optimizer citation, and compact recipe/provenance additions pending verification.
+
+
+## Final acceptance addendum — 19 October 2026
+
+**Disposition: DRAFT USABLE.** This means the current document can be handed to the user as an honest NeurIPS-style research draft. It is not an accepted paper, a publication-ready scientific result, a completed official NeurIPS checklist, or a successful autonomous-framework approval.
+
+I inspected the rebuilt 15-page PDF, extracted its text, checked the latest build log, inspected the corrected sources, and visually rendered pages 13–14 covering the source identifier, optimizer description and recipe table. The final log has no overfull boxes and no undefined citations or references. The long 26M identifier now wraps within the text block; the appendix table fits and remains readable. Figure review from the initial round remains valid because the plotted results and captions are unchanged in substance.
+
+All draft blockers are resolved:
+
+- **R1:** The rebuilt PDF includes the corrected source material, with a clean reference and layout check.
+- **R2:** The bibliography includes the original SOAP paper, and the appendix explains bounded matrix preconditioning, refresh frequency and AdamW fallback without claiming controlled ASR superiority.
+- **R3:** The appendix now records optimizer schedules, packing limits, completed / selected steps, state-preserving continuations, exact 26M source identifier/revision and context changes. It preserves the distinct 1M, native 2M / 5M and Medium run histories.
+- **R4:** The abstract and latency section distinguish Debian CPU Dev1000 chunk compute from the separate official-Docker paced Dev123 measurements. They preserve the 1M environment qualification limit and Tiny's separate deadline and latency executions. The target-normalized CTC objective and whole-batch auxiliary weighting now match the implementation.
+
+The useful Tiny distillation negative result is also quantified, with the failed selection gate retained. The manuscript discloses all major remaining scientific limitations and does not convert negative experiments into a successful low-error or sub-100 ms claim.
+
+### Reviewed artifact identity
+
+- Review completed UTC: `2026-10-19T15:07:16.157913+00:00`.
+- `main.pdf`: **15 pages, 288,291 bytes**.
+- PDF SHA-256: `96a2c060025b05eb58aa4959c72645f44507af094bcb7834aea2478da637b9f6`.
+- Complete source, bibliography, table, build-log and PDF hashes: `reviews/reviewer_version_final.json`.
+
+A subsequently reported best-WER 5M selection at step 102,000 is outside this frozen reviewed PDF. It must be labeled as a quick Dev500 selection, not substituted for the qualified step-97,500 CPU Dev1000 / Dev123 results. A later manuscript rebuild incorporating that metadata needs a new PDF hash; this review does not silently certify later bytes. The main reported package remains accurately pinned.
+
+The prepublication experiments listed above remain necessary before stronger causal or deployment-completeness claims. They are not required merely to deliver an explicitly limited draft and are not permission to restart Modal training. No drive access, Modal operation or training launch occurred in this final review.
+
+Final disposition: DRAFT USABLE — limited research-draft handoff for the exact version above; no orchestrator or venue approval implied.
+
+
+## Final delta acceptance addendum — 19 October 2026
+
+**Disposition remains DRAFT USABLE; this addendum supersedes the previous artifact hash.** I checked the added appendix paragraph against `evidence/5m_final_selection_20261019.json`, the rendered PDF text, README changes and the new build log. The 5M best-WER metadata is step **102,000**, quick Dev500 **52.0399% WER / 34.9669% CER**, selected SHA prefix `528d3d0b36a64aaf`. The paragraph correctly separates this selection-set result from the step-97,500 CPU Dev1000 / Dev123 package and the step-106,000 complete recovery. Main qualified metrics remain unchanged.
+
+The copied export report contains older ancillary allocation/completion counters; only the independently explicit best-selection metadata and hash are used for this paragraph. Those old counters must not be used to infer a new completed training duration or epoch count. The new PDF has 15 pages and the build log contains no overfull boxes or undefined citations/references.
+
+The README now describes paused downloads, a recovered read-only damaged drive, incomplete validation and the retained cloud backups. These are correctly presented as operational status rather than completed local training. This delta review does not independently certify physical-drive integrity or remote HF contents: I did not access the drive or Modal and made no external changes.
+
+- Review completed UTC: `2026-10-19T15:19:28.872126+00:00`.
+- Final `main.pdf`: **15 pages, 288,755 bytes**.
+- Final PDF SHA-256: `00a8787f3e95d5aac642bc70e7cde19143c1315f5a9dd71a5b26f68de53a6178`.
+- Updated complete source / README / evidence / bibliography / build hashes: `reviews/reviewer_version_final.json`. Previous reviewed hashes are retained in `reviewer_version_final_previous.json`.
+
+Final disposition: DRAFT USABLE — exact latest artifact reviewed; no publication, orchestrator, storage-integrity or further-training approval implied.

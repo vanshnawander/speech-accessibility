@@ -1,0 +1,17 @@
+% Generated from evidence/updates_20261023.json; do not hand-edit.
+\begin{table}[!htbp]
+\centering\footnotesize
+\caption{Cohere continuations from the step-1,000 checkpoint (RL v4 starts from SFT v1 step 1,200). Data: duration-balanced Train, or the hard-example set. Dev-1000 quick WER (\%) at the start, the best and the last evaluation; updates are optimizer steps completed before the run ended or was stopped.}
+\label{tab:cohereruns}
+\begin{tabular}{llllrrrr}
+\toprule
+Run & Objective & Data & Peak LR & Updates & Start & Best (step) & Last (step) \\
+\midrule
+SFT v1 & CE & balanced & 5e-6 & 3,852 & 7.58 & 7.37 (1,200) & 7.60 (3,852) \\
+SFT v2 & CE & balanced & 2e-6 & 1,200 & 7.58 & 7.50 (800) & 7.58 (1,200) \\
+RL v2 & RLOO sum & hard set & 5e-7 & 225 & 7.58 & 7.58 (0) & 8.12 (200) \\
+RL v3 & RLOO mean & balanced & 2e-7 & 415 & 7.58 & 7.58 (0) & 7.63 (400) \\
+RL v4 & RLOO mean, signal-only & balanced & 3e-7 & 525 & 7.37 & 7.37 (400) & 7.48 (500) \\
+\bottomrule
+\end{tabular}
+\end{table}

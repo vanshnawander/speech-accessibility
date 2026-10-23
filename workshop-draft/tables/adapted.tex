@@ -1,0 +1,16 @@
+\begin{table}[!htbp]
+\centering\small
+\caption{Adapted models on the full development set, official scorer, GPU decoding. ``Initial'' is the pretrained model's WER; FT: fine-tuning. Parameter counts are for the merged or fully trained model.}
+\label{tab:adapted}
+\begin{tabular}{lrrlrr}
+\toprule Model & Params (M) & Initial & Adaptation / checkpoint & WER (\%) & CER (\%) \\
+\midrule
+Cohere Transcribe & 2,065.65 & 18.86 & LoRA r32, epoch 3, merged & 8.41 & 5.60 \\
+Parakeet Ultra & 627.01 & 24.47 & LoRA r8, step 4,600 & 15.04 & 10.12 \\
+Parakeet Ultra & 627.01 & & Full FT, AdamW & 14.96 & 10.00 \\
+Parakeet Ultra & 627.01 & & Full FT, SOAP, step 22,000 & 13.12 & 8.99 \\
+Moonshine Str.\ Medium & 265.90 & 45.12 & Full FT, step 6,500 & 17.88 & 12.49 \\
+Moonshine Tiny & 27.09 & 39.50 & Full FT, epoch 5 & 20.00 & 13.95 \\
+\bottomrule
+\end{tabular}
+\end{table}

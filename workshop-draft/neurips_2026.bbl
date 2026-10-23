@@ -1,0 +1,225 @@
+\begin{thebibliography}{26}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Ahmadian et~al.(2024)Ahmadian, Cremer, Gall{\'e}, Fadaee, Kreutzer,
+  Pietquin, {\"U}st{\"u}n, and Hooker]{ahmadian2024back}
+A.~Ahmadian, C.~Cremer, M.~Gall{\'e}, M.~Fadaee, J.~Kreutzer, O.~Pietquin,
+  A.~{\"U}st{\"u}n, and S.~Hooker.
+\newblock {Back to Basics: Revisiting REINFORCE Style Optimization for Learning
+  from Human Feedback in LLMs}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2402.14740}.
+
+\bibitem[{Cohere Labs}(2026)]{cohere2026}
+{Cohere Labs}.
+\newblock {Cohere Transcribe: cohere-transcribe-03-2026 model card}.
+\newblock Hugging Face model card, 2026.
+\newblock URL
+  \url{https://huggingface.co/CohereLabs/cohere-transcribe-03-2026}.
+\newblock Accessed October 18, 2026.
+
+\bibitem[{Datalab}(2026)]{indra2026}
+{Datalab}.
+\newblock {Indra OCR: CPU optical character recognition model and inference
+  implementation}.
+\newblock Software and model card, 2026.
+\newblock URL \url{https://github.com/datalab-to/indra}.
+\newblock Accessed October 18, 2026.
+
+\bibitem[Gandhi et~al.(2023)Gandhi, von Platen, and
+  Rush]{gandhi2023distilwhisper}
+S.~Gandhi, P.~von Platen, and A.~M. Rush.
+\newblock {Distil-Whisper: Robust Knowledge Distillation via Large-Scale Pseudo
+  Labelling}, 2023.
+\newblock URL \url{https://arxiv.org/abs/2311.00430}.
+
+\bibitem[Graves et~al.(2006)Graves, Fernández, Gomez, and
+  Schmidhuber]{graves2006ctc}
+A.~Graves, S.~Fernández, F.~Gomez, and J.~Schmidhuber.
+\newblock {Connectionist Temporal Classification: Labelling Unsegmented
+  Sequence Data with Recurrent Neural Networks}.
+\newblock In \emph{ICML}, 2006.
+\newblock \doi{10.1145/1143844.1143891}.
+\newblock URL \url{https://www.cs.toronto.edu/~graves/icml_2006.pdf}.
+
+\bibitem[Hinton et~al.(2015)Hinton, Vinyals, and Dean]{hinton2015distilling}
+G.~Hinton, O.~Vinyals, and J.~Dean.
+\newblock {Distilling the Knowledge in a Neural Network}.
+\newblock arXiv preprint, 2015.
+\newblock URL \url{https://arxiv.org/abs/1503.02531}.
+
+\bibitem[{Hugging Face Transformers
+  Contributors}(2026)]{moonshinestreaming2026}
+{Hugging Face Transformers Contributors}.
+\newblock {Moonshine Streaming}.
+\newblock Official Transformers model documentation, 2026.
+\newblock URL
+  \url{https://huggingface.co/docs/transformers/en/model_doc/moonshine_streaming}.
+\newblock Accessed October 18, 2026.
+
+\bibitem[Jeffries et~al.(2024)Jeffries, King, Kudlur, Nicholson, Wang, and
+  Warden]{moonshine2024}
+N.~Jeffries, E.~King, M.~Kudlur, G.~Nicholson, J.~Wang, and P.~Warden.
+\newblock {Moonshine: Speech Recognition for Live Transcription and Voice
+  Commands}.
+\newblock arXiv preprint, 2024.
+\newblock URL \url{https://arxiv.org/abs/2410.15608}.
+
+\bibitem[Kim et~al.(2008)Kim, Hasegawa-Johnson, Perlman, Gunderson, Huang,
+  Watkin, and Frame]{kim2008uaspeech}
+H.~Kim, M.~Hasegawa-Johnson, A.~Perlman, J.~Gunderson, T.~S. Huang, K.~Watkin,
+  and S.~Frame.
+\newblock {Dysarthric speech database for universal access research}.
+\newblock In \emph{Interspeech}, pages 1741--1744, 2008.
+\newblock \doi{10.21437/Interspeech.2008-480}.
+\newblock URL
+  \url{https://www.isca-archive.org/interspeech_2008/kim08c_interspeech.html}.
+
+\bibitem[Kim and Rush(2016)]{kim2016sequence}
+Y.~Kim and A.~M. Rush.
+\newblock {Sequence-Level Knowledge Distillation}.
+\newblock In \emph{EMNLP}, 2016.
+\newblock URL \url{https://arxiv.org/abs/1606.07947}.
+
+\bibitem[{Moondream}(2026)]{parakeetultra2026}
+{Moondream}.
+\newblock {Moondream Parakeet Ultra model card}.
+\newblock Hugging Face model card, 2026.
+\newblock URL \url{https://huggingface.co/moondream/parakeet-ultra}.
+\newblock Accessed October 18, 2026.
+
+\bibitem[Muralidharan et~al.(2024)Muralidharan, Sreenivas, Joshi, Chochowski,
+  Patwary, Shoeybi, Catanzaro, Kautz, and Molchanov]{muralidharan2024compact}
+S.~Muralidharan, S.~T. Sreenivas, R.~Joshi, M.~Chochowski, M.~Patwary,
+  M.~Shoeybi, B.~Catanzaro, J.~Kautz, and P.~Molchanov.
+\newblock {Compact Language Models via Pruning and Knowledge Distillation},
+  2024.
+\newblock URL \url{https://arxiv.org/abs/2407.14679}.
+
+\bibitem[Noroozi et~al.(2024)Noroozi, Majumdar, Kumar, Balam, and
+  Ginsburg]{noroozi2024streaming}
+V.~Noroozi, S.~Majumdar, A.~Kumar, J.~Balam, and B.~Ginsburg.
+\newblock {Stateful Conformer with Cache-based Inference for Streaming
+  Automatic Speech Recognition}.
+\newblock In \emph{IEEE ICASSP}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2312.17279}.
+
+\bibitem[{NVIDIA}(2026)]{nemotronstreaming2026}
+{NVIDIA}.
+\newblock {Nemotron Speech Streaming En 0.6B model card}.
+\newblock Hugging Face model card, 2026.
+\newblock URL
+  \url{https://huggingface.co/nvidia/nemotron-speech-streaming-en-0.6b}.
+\newblock Accessed October 20, 2026.
+
+\bibitem[{ONNX Runtime Developers}(2026)]{onnxruntime2026}
+{ONNX Runtime Developers}.
+\newblock {Quantize ONNX models}.
+\newblock Official ONNX Runtime documentation, 2026.
+\newblock URL
+  \url{https://onnxruntime.ai/docs/performance/model-optimizations/quantization.html}.
+\newblock Accessed October 18, 2026.
+
+\bibitem[Prabhavalkar et~al.(2018)Prabhavalkar, Sainath, Wu, Nguyen, Chen,
+  Chiu, and Kannan]{prabhavalkar2018mwer}
+R.~Prabhavalkar, T.~N. Sainath, Y.~Wu, P.~Nguyen, Z.~Chen, C.-C. Chiu, and
+  A.~Kannan.
+\newblock {Minimum Word Error Rate Training for Attention-based
+  Sequence-to-Sequence Models}.
+\newblock In \emph{IEEE ICASSP}, 2018.
+\newblock URL \url{https://arxiv.org/abs/1712.01818}.
+
+\bibitem[Rekesh et~al.(2023)Rekesh, Koluguri, Kriman, Majumdar, Noroozi, Huang,
+  Hrinchuk, Puvvada, Kumar, Balam, and Ginsburg]{rekesh2023fastconformer}
+D.~Rekesh, N.~R. Koluguri, S.~Kriman, S.~Majumdar, V.~Noroozi, H.~Huang,
+  O.~Hrinchuk, K.~Puvvada, A.~Kumar, J.~Balam, and B.~Ginsburg.
+\newblock {Fast Conformer with Linearly Scalable Attention for Efficient Speech
+  Recognition}.
+\newblock In \emph{IEEE ASRU}, 2023.
+\newblock URL \url{https://arxiv.org/abs/2305.05084}.
+
+\bibitem[Rudzicz et~al.(2012)Rudzicz, Namasivayam, and Wolff]{rudzicz2012torgo}
+F.~Rudzicz, A.~K. Namasivayam, and T.~Wolff.
+\newblock {The TORGO database of acoustic and articulatory speech from speakers
+  with dysarthria}.
+\newblock \emph{Language Resources and Evaluation}, 46:\penalty0 523--541,
+  2012.
+\newblock \doi{10.1007/s10579-011-9145-0}.
+\newblock URL
+  \url{https://link.springer.com/article/10.1007/s10579-011-9145-0}.
+
+\bibitem[{SAPC2 Organizers}(2026)]{sapc2website}
+{SAPC2 Organizers}.
+\newblock {Speech Accessibility Project Challenge 2: task and evaluation
+  specification}.
+\newblock Official challenge website and reference scoring software, 2026.
+\newblock URL \url{https://xiuwenz2.github.io/SAPC2-website/}.
+\newblock Accessed October 18, 2026.
+
+\bibitem[Shangguan et~al.(2021)Shangguan, Prabhavalkar, Su, Mahadeokar, Shi,
+  Zhou, Wu, Le, Kalinli, Fuegen, and Seltzer]{shangguan2021latency}
+Y.~Shangguan, R.~Prabhavalkar, H.~Su, J.~Mahadeokar, Y.~Shi, J.~Zhou, C.~Wu,
+  D.~Le, O.~Kalinli, C.~Fuegen, and M.~L. Seltzer.
+\newblock {Dissecting User-Perceived Latency of On-Device E2E Speech
+  Recognition}.
+\newblock In \emph{Interspeech}, pages 4553--4557, 2021.
+\newblock \doi{10.21437/Interspeech.2021-1887}.
+\newblock URL
+  \url{https://www.isca-archive.org/interspeech_2021/shangguan21_interspeech.html}.
+
+\bibitem[Shi et~al.(2026)Shi, Wang, Guo, Wang, Zhang, Zhang, Guo, Hao, Xi,
+  Yang, Xu, Zhou, and Lin]{qwen3asr2026}
+X.~Shi, X.~Wang, Z.~Guo, Y.~Wang, P.~Zhang, X.~Zhang, Z.~Guo, H.~Hao, Y.~Xi,
+  B.~Yang, J.~Xu, J.~Zhou, and J.~Lin.
+\newblock {Qwen3-ASR Technical Report}.
+\newblock arXiv preprint, 2026.
+\newblock URL \url{https://arxiv.org/abs/2601.21337}.
+
+\bibitem[Takahashi et~al.(2025)Takahashi, Hojo, Sakai, Wakabayashi, and
+  Kitaoka]{takahashi2025parakeet}
+K.~Takahashi, K.~Hojo, T.~Sakai, Y.~Wakabayashi, and N.~Kitaoka.
+\newblock Fine-tuning {Parakeet-TDT} for dysarthric speech recognition in the
+  speech accessibility project challenge.
+\newblock In \emph{Interspeech}, pages 3304--3308, 2025.
+\newblock \doi{10.21437/Interspeech.2025-1484}.
+\newblock URL
+  \url{https://www.isca-archive.org/interspeech_2025/takahashi25_interspeech.pdf}.
+
+\bibitem[Tian et~al.(2023)Tian, Xiang, Li, Lin, Ding, and
+  Wan]{tian2023peakfirst}
+Z.~Tian, H.~Xiang, M.~Li, F.~Lin, K.~Ding, and G.~Wan.
+\newblock {Peak-First CTC: Reducing the Peak Latency of CTC Models by Applying
+  Peak-First Regularization}.
+\newblock In \emph{IEEE ICASSP}, 2023.
+\newblock URL \url{https://arxiv.org/abs/2211.03284}.
+
+\bibitem[Vyas et~al.(2024)Vyas, Morwani, Zhao, Kwun, Shapira, Brandfonbrener,
+  Janson, and Kakade]{vyas2024soap}
+N.~Vyas, D.~Morwani, R.~Zhao, M.~Kwun, I.~Shapira, D.~Brandfonbrener,
+  L.~Janson, and S.~Kakade.
+\newblock {SOAP: Improving and Stabilizing Shampoo using Adam}.
+\newblock arXiv preprint, 2024.
+\newblock URL \url{https://arxiv.org/abs/2409.11321}.
+
+\bibitem[{Z.ai}(2025)]{glmasrnano2025}
+{Z.ai}.
+\newblock {GLM-ASR-Nano-2512 model card}.
+\newblock Hugging Face model card, 2025.
+\newblock URL \url{https://huggingface.co/zai-org/GLM-ASR-Nano-2512}.
+\newblock Accessed October 18, 2026.
+
+\bibitem[Zheng et~al.(2025)Zheng, Phukon, Na, Cutrell, Han, Hasegawa-Johnson,
+  Jiang, Kuila, Lea, MacDonald, Mantena, Ravichandran, Sari, Tomanek, Yoo, and
+  Zwilling]{zheng2025sap}
+X.~Zheng, B.~Phukon, J.~Na, E.~Cutrell, K.~J. Han, M.~Hasegawa-Johnson, P.-P.
+  Jiang, A.~Kuila, C.~Lea, B.~MacDonald, G.~Mantena, V.~Ravichandran, L.~Sari,
+  K.~Tomanek, C.~D. Yoo, and C.~Zwilling.
+\newblock {The Interspeech 2025 Speech Accessibility Project Challenge}.
+\newblock In \emph{Interspeech}, pages 3269--3273, 2025.
+\newblock \doi{10.21437/Interspeech.2025-566}.
+\newblock URL \url{https://arxiv.org/abs/2507.22047}.
+
+\end{thebibliography}
