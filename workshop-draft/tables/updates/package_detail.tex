@@ -1,0 +1,19 @@
+% Generated from evidence/updates.json; do not hand-edit.
+\begin{table}[!htbp]
+\centering\scriptsize
+\caption{The later ONNX packages under the challenge's local streaming decoder on a 100-recording Dev subset (12.5 min of audio), audio paced in real time, one ONNX Runtime thread. Official full-Dev scores; latencies in milliseconds from the start of the audio (TTFT, stable TTFT) or from its end (TTLT); ``revised'' counts recordings whose first emitted word differed from the final first word; cost is CPU seconds per hour of audio on a 300-recording subset with two worker processes.}
+\label{tab:packagedetail}
+\begin{tabular}{lrrrrrrrrrrr}
+\toprule
+Package & Beams & WER & CER & TTFT & p95 & Stable & p95 & TTLT & p95 & Revised & Cost (s/h) \\
+\midrule
+Tiny, SFT + RL & 1 & 18.57 & 12.73 & 420 & 463 & 2,441 & 9,863 & 148 & 414 & 97 & 313 \\
+Tiny, SFT + RL & 2 & -- & -- & 422 & 448 & 2,438 & 9,819 & 166 & 401 & 97 & -- \\
+Tiny, SFT + RL & 4 & 16.68 & 11.52 & 421 & 461 & 2,441 & 9,128 & 201 & 532 & 97 & 368 \\
+m24, 2 ep. + RL & 1 & 21.82 & 15.07 & 419 & 433 & 2,434 & 9,024 & 141 & 327 & 96 & 298 \\
+m24, 2 ep. + RL & 4 & 19.69 & 13.62 & 419 & 433 & 2,434 & 9,921 & 171 & 472 & 96 & 356 \\
+m15s2, 3 ep. + RL & 1 & 31.60 & 20.20 & 415 & 423 & 2,433 & 9,685 & 130 & 286 & 98 & 246 \\
+m15s2, 3 ep. + RL & 4 & 28.31 & 17.92 & 416 & 423 & 2,432 & 9,039 & 152 & 388 & 98 & 296 \\
+\bottomrule
+\end{tabular}
+\end{table}

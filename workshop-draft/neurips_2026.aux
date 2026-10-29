@@ -13,53 +13,60 @@
 \citation{shangguan2021latency,tian2023peakfirst}
 \@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
 \citation{cohere2026}
+\citation{qwen3asr2026}
+\citation{glmasrnano2025}
 \citation{parakeetultra2026}
 \citation{moonshinestreaming2026}
+\citation{nemotronstreaming2026}
 \citation{moonshine2024}
 \citation{rekesh2023fastconformer}
-\citation{qwen3asr2026,glmasrnano2025,nemotronstreaming2026}
+\@writefile{toc}{\contentsline {section}{\numberline {2}Method}{2}{section.2}\protected@file@percent }
+\newlabel{sec:method}{{2}{2}{Method}{section.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Data and scoring}{2}{subsection.2.1}\protected@file@percent }
+\newlabel{sec:method:data}{{2.1}{2}{Data and scoring}{subsection.2.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Choosing and adapting the pretrained models}{2}{subsection.2.2}\protected@file@percent }
+\newlabel{sec:method:large}{{2.2}{2}{Choosing and adapting the pretrained models}{subsection.2.2}{}}
 \citation{vyas2024soap}
 \citation{ahmadian2024back}
-\@writefile{toc}{\contentsline {section}{\numberline {2}Methodology}{2}{section.2}\protected@file@percent }
-\newlabel{sec:method}{{2}{2}{Methodology}{section.2}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.1}Models, data and scoring}{2}{subsection.2.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.2}Adapting the large models}{2}{subsection.2.2}\protected@file@percent }
-\newlabel{sec:method:large}{{2.2}{2}{Adapting the large models}{subsection.2.2}{}}
-\@writefile{toc}{\contentsline {paragraph}{LoRA.}{2}{section*.1}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Full-weight continuation.}{2}{section*.2}\protected@file@percent }
 \citation{muralidharan2024compact}
-\citation{indra2026}
+\@writefile{toc}{\contentsline {paragraph}{First adaptation.}{3}{section*.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Pushing Cohere further.}{3}{section*.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Training on the error rate itself.}{3}{section*.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Compact models for CPU streaming}{3}{subsection.2.3}\protected@file@percent }
+\newlabel{sec:method:compact}{{2.3}{3}{Compact models for CPU streaming}{subsection.2.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{Refining Tiny.}{3}{section*.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Compressing Tiny one component at a time.}{3}{section*.5}\protected@file@percent }
 \citation{graves2006ctc}
+\citation{indra2026}
 \citation{onnxruntime2026}
-\@writefile{toc}{\contentsline {paragraph}{Sequence-reward training.}{3}{section*.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.3}Compact models}{3}{subsection.2.3}\protected@file@percent }
-\newlabel{sec:method:compact}{{2.3}{3}{Compact models}{subsection.2.3}{}}
-\@writefile{toc}{\contentsline {paragraph}{Moonshine Tiny}{3}{section*.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Structured compression ladder.}{3}{section*.5}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Streaming CTC models.}{3}{section*.6}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}CPU deployment and latency}{3}{subsection.2.4}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {3}Results}{3}{section.3}\protected@file@percent }
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Large models: adaptation works, continuation and reward training do not}{3}{subsection.3.1}\protected@file@percent }
-\newlabel{sec:large}{{3.1}{3}{Large models: adaptation works, continuation and reward training do not}{subsection.3.1}{}}
+\@writefile{toc}{\contentsline {paragraph}{Training the rungs longer.}{4}{section*.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Streaming CTC models.}{4}{section*.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {2.4}CPU export and streaming measurement}{4}{subsection.2.4}\protected@file@percent }
+\newlabel{sec:method:cpu}{{2.4}{4}{CPU export and streaming measurement}{subsection.2.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Results}{4}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Large models: adaptation works, continuation and reward training do not}{4}{subsection.3.1}\protected@file@percent }
+\newlabel{sec:large}{{3.1}{4}{Large models: adaptation works, continuation and reward training do not}{subsection.3.1}{}}
 \@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Adapted models on the full development set, official scorer, GPU decoding. ``Initial'' is the pretrained model's WER; FT: fine-tuning. Parameter counts are for the merged or fully trained model.}}{4}{table.1}\protected@file@percent }
 \newlabel{tab:adapted}{{1}{4}{Adapted models on the full development set, official scorer, GPU decoding. ``Initial'' is the pretrained model's WER; FT: fine-tuning. Parameter counts are for the merged or fully trained model}{table.1}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Left: Dev-1000 WER of every Cohere continuation by optimizer update after the step-1,000 checkpoint (dotted line: its score); RL v4 starts from SFT v1 at update 1,200. Right: Tiny and its compressed students against parameter count; the dashed line is the 20\% target for compact models. Both panels use the quick scorer. The ladder changes architecture and training exposure at every rung, so it is a lineage, not a scaling law.}}{4}{figure.1}\protected@file@percent }
-\newlabel{fig:main}{{1}{4}{Left: Dev-1000 WER of every Cohere continuation by optimizer update after the step-1,000 checkpoint (dotted line: its score); RL v4 starts from SFT v1 at update 1,200. Right: Tiny and its compressed students against parameter count; the dashed line is the 20\% target for compact models. Both panels use the quick scorer. The ladder changes architecture and training exposure at every rung, so it is a lineage, not a scaling law}{figure.1}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Compact autoregressive models: refinement helps, compression costs}{4}{subsection.3.2}\protected@file@percent }
-\newlabel{sec:compact}{{3.2}{4}{Compact autoregressive models: refinement helps, compression costs}{subsection.3.2}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Whole-recording GPU decoding on all 47,929 Dev recordings (quick scorer, BF16). Cohere decodes recordings longer than 35\,s in overlapping 35\,s chunks.}}{4}{table.2}\protected@file@percent }
-\newlabel{tab:newfull}{{2}{4}{Whole-recording GPU decoding on all 47,929 Dev recordings (quick scorer, BF16). Cohere decodes recordings longer than 35\,s in overlapping 35\,s chunks}{table.2}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Left: Dev-1000 WER of every Cohere continuation by update after the step-1,000 checkpoint (dotted line: its score); RL v4 starts from SFT v1 at update 1,200. Right: Tiny and its students on full Dev against parameter count after the first training stage (greedy and beam 4) and after further training (diamonds); the dashed line is the 20\% target. Quick scorer. The ladder changes architecture and training exposure at every rung, so it is a lineage, not a scaling law.}}{5}{figure.1}\protected@file@percent }
+\newlabel{fig:main}{{1}{5}{Left: Dev-1000 WER of every Cohere continuation by update after the step-1,000 checkpoint (dotted line: its score); RL v4 starts from SFT v1 at update 1,200. Right: Tiny and its students on full Dev against parameter count after the first training stage (greedy and beam 4) and after further training (diamonds); the dashed line is the 20\% target. Quick scorer. The ladder changes architecture and training exposure at every rung, so it is a lineage, not a scaling law}{figure.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Compact autoregressive models: refinement helps, compression costs}{5}{subsection.3.2}\protected@file@percent }
+\newlabel{sec:compact}{{3.2}{5}{Compact autoregressive models: refinement helps, compression costs}{subsection.3.2}{}}
 \citation{tian2023peakfirst}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Where the errors are}{5}{subsection.3.3}\protected@file@percent }
-\newlabel{sec:errors}{{3.3}{5}{Where the errors are}{subsection.3.3}{}}
-\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Recognition and latency on CPU}{5}{subsection.3.4}\protected@file@percent }
-\newlabel{sec:cpu}{{3.4}{5}{Recognition and latency on CPU}{subsection.3.4}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Exported CPU packages: official full-Dev scores, and median streaming latencies in milliseconds under the reference evaluator (p95 values in Appendix~\ref {app:deployment}). The 26M model was not timed.}}{5}{table.3}\protected@file@percent }
-\newlabel{tab:cpupackages}{{3}{5}{Exported CPU packages: official full-Dev scores, and median streaming latencies in milliseconds under the reference evaluator (p95 values in Appendix~\ref {app:deployment}). The 26M model was not timed}{table.3}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {4}Limitations}{5}{section.4}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Compact autoregressive models on all 47,929 Dev recordings (quick scorer, whole-recording GPU decoding). Each student is cut from the model above it; ``+'' rows continue the row before them. Tiny with beam 2 scores 17.34\%; m2s was not decoded with a beam.}}{6}{table.2}\protected@file@percent }
+\newlabel{tab:compactfull}{{2}{6}{Compact autoregressive models on all 47,929 Dev recordings (quick scorer, whole-recording GPU decoding). Each student is cut from the model above it; ``+'' rows continue the row before them. Tiny with beam 2 scores 17.34\%; m2s was not decoded with a beam}{table.2}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.3}Where the errors are}{6}{subsection.3.3}\protected@file@percent }
+\newlabel{sec:errors}{{3.3}{6}{Where the errors are}{subsection.3.3}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.4}Recognition and latency on CPU}{6}{subsection.3.4}\protected@file@percent }
+\newlabel{sec:cpu}{{3.4}{6}{Recognition and latency on CPU}{subsection.3.4}{}}
 \bibstyle{abbrvnat}
 \bibdata{references}
 \bibcite{ahmadian2024back}{{1}{2024}{{Ahmadian et~al.}}{{Ahmadian, Cremer, Gall{\'e}, Fadaee, Kreutzer, Pietquin, {\"U}st{\"u}n, and Hooker}}}
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Exported CPU packages: official full-Dev scores and median streaming latencies in milliseconds. Timing A: official evaluator image, four CPU cores, TTFT from the aligned speech onset. Timing B: the challenge's local decoder, one thread of a laptop CPU, beam 4, TTFT from the start of the audio (no onset alignment); A and B are not comparable. The 26M model was not timed; p95 values and CPU cost are in Table~\ref {tab:packagedetail}.}}{7}{table.3}\protected@file@percent }
+\newlabel{tab:cpupackages}{{3}{7}{Exported CPU packages: official full-Dev scores and median streaming latencies in milliseconds. Timing A: official evaluator image, four CPU cores, TTFT from the aligned speech onset. Timing B: the challenge's local decoder, one thread of a laptop CPU, beam 4, TTFT from the start of the audio (no onset alignment); A and B are not comparable. The 26M model was not timed; p95 values and CPU cost are in Table~\ref {tab:packagedetail}}{table.3}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {4}Limitations}{7}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Conclusion}{7}{section.5}\protected@file@percent }
+\newlabel{body:end}{{5}{7}{Conclusion}{section.5}{}}
 \bibcite{cohere2026}{{2}{2026}{{Cohere Labs}}{{}}}
 \bibcite{indra2026}{{3}{2026}{{Datalab}}{{}}}
 \bibcite{gandhi2023distilwhisper}{{4}{2023}{{Gandhi et~al.}}{{Gandhi, von Platen, and Rush}}}
@@ -71,7 +78,6 @@
 \bibcite{kim2016sequence}{{10}{2016}{{Kim and Rush}}{{}}}
 \bibcite{parakeetultra2026}{{11}{2026}{{Moondream}}{{}}}
 \bibcite{muralidharan2024compact}{{12}{2024}{{Muralidharan et~al.}}{{Muralidharan, Sreenivas, Joshi, Chochowski, Patwary, Shoeybi, Catanzaro, Kautz, and Molchanov}}}
-\@writefile{toc}{\contentsline {section}{\numberline {5}Conclusion}{6}{section.5}\protected@file@percent }
 \bibcite{noroozi2024streaming}{{13}{2024}{{Noroozi et~al.}}{{Noroozi, Majumdar, Kumar, Balam, and Ginsburg}}}
 \bibcite{nemotronstreaming2026}{{14}{2026}{{NVIDIA}}{{}}}
 \bibcite{onnxruntime2026}{{15}{2026}{{ONNX Runtime Developers}}{{}}}
@@ -86,72 +92,81 @@
 \bibcite{vyas2024soap}{{24}{2024}{{Vyas et~al.}}{{Vyas, Morwani, Zhao, Kwun, Shapira, Brandfonbrener, Janson, and Kakade}}}
 \bibcite{glmasrnano2025}{{25}{2025}{{Z.ai}}{{}}}
 \bibcite{zheng2025sap}{{26}{2025}{{Zheng et~al.}}{{Zheng, Phukon, Na, Cutrell, Han, Hasegawa-Johnson, Jiang, Kuila, Lea, MacDonald, Mantena, Ravichandran, Sari, Tomanek, Yoo, and Zwilling}}}
-\newlabel{main:end}{{5}{7}{Conclusion}{section*.7}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {A}Data, Scoring and Reproducibility}{8}{appendix.A}\protected@file@percent }
-\newlabel{app:recipe}{{A}{8}{Data, Scoring and Reproducibility}{appendix.A}{}}
-\@writefile{toc}{\contentsline {paragraph}{Populations.}{8}{section*.8}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Scoring.}{8}{section*.9}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Evidence.}{8}{section*.10}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Recovery.}{8}{section*.11}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Parameter counting and model identities.}{8}{section*.12}\protected@file@percent }
+\newlabel{main:end}{{5}{9}{Conclusion}{section*.8}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {A}Data, Scoring and Reproducibility}{10}{appendix.A}\protected@file@percent }
+\newlabel{app:recipe}{{A}{10}{Data, Scoring and Reproducibility}{appendix.A}{}}
+\@writefile{toc}{\contentsline {paragraph}{Populations.}{10}{section*.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Scoring.}{10}{section*.10}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Evidence.}{10}{section*.11}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Recovery.}{10}{section*.12}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Parameter counting and model identities.}{10}{section*.13}\protected@file@percent }
 \citation{vyas2024soap}
-\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Selected training and recovery settings. Base counts exclude LoRA additions. Final recovery states need not be the accuracy-selected checkpoints.}}{9}{table.4}\protected@file@percent }
-\newlabel{tab:recipes}{{4}{9}{Selected training and recovery settings. Base counts exclude LoRA additions. Final recovery states need not be the accuracy-selected checkpoints}{table.4}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {B}Objectives and Optimizers}{9}{appendix.B}\protected@file@percent }
-\newlabel{app:objectives}{{B}{9}{Objectives and Optimizers}{appendix.B}{}}
-\@writefile{toc}{\contentsline {paragraph}{Teacher-forced losses.}{9}{section*.13}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Blocked SOAP.}{9}{section*.14}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Duration balancing.}{9}{section*.15}\protected@file@percent }
-\@writefile{toc}{\contentsline {paragraph}{Sequence reward.}{9}{section*.16}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Selected training and recovery settings. Base counts exclude LoRA additions. Final recovery states need not be the accuracy-selected checkpoints.}}{11}{table.4}\protected@file@percent }
+\newlabel{tab:recipes}{{4}{11}{Selected training and recovery settings. Base counts exclude LoRA additions. Final recovery states need not be the accuracy-selected checkpoints}{table.4}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {B}Objectives and Optimizers}{11}{appendix.B}\protected@file@percent }
+\newlabel{app:objectives}{{B}{11}{Objectives and Optimizers}{appendix.B}{}}
+\@writefile{toc}{\contentsline {paragraph}{Teacher-forced losses.}{11}{section*.14}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Blocked SOAP.}{11}{section*.15}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Duration balancing.}{11}{section*.16}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Sequence reward.}{11}{section*.17}\protected@file@percent }
+\@writefile{toc}{\contentsline {paragraph}{Tiny runs.}{12}{section*.18}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {C}Cohere Continuations in Detail}{12}{appendix.C}\protected@file@percent }
+\newlabel{app:cohere}{{C}{12}{Cohere Continuations in Detail}{appendix.C}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Cohere continuations from the step-1,000 checkpoint (RL v4 starts from SFT v1 step 1,200). Data: duration-balanced Train, or the hard-example set. Dev-1000 quick WER (\%) at the start, the best and the last evaluation; updates are optimizer steps completed before the run ended or was stopped.}}{12}{table.5}\protected@file@percent }
+\newlabel{tab:cohereruns}{{5}{12}{Cohere continuations from the step-1,000 checkpoint (RL v4 starts from SFT v1 step 1,200). Data: duration-balanced Train, or the hard-example set. Dev-1000 quick WER (\%) at the start, the best and the last evaluation; updates are optimizer steps completed before the run ended or was stopped}{table.5}{}}
 \citation{prabhavalkar2018mwer}
-\@writefile{toc}{\contentsline {paragraph}{Tiny runs.}{10}{section*.17}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {C}Cohere Continuations in Detail}{10}{appendix.C}\protected@file@percent }
-\newlabel{app:cohere}{{C}{10}{Cohere Continuations in Detail}{appendix.C}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Cohere continuations from the step-1,000 checkpoint (RL v4 starts from SFT v1 step 1,200). Data: duration-balanced Train, or the hard-example set. Dev-1000 quick WER (\%) at the start, the best and the last evaluation; updates are optimizer steps completed before the run ended or was stopped.}}{10}{table.5}\protected@file@percent }
-\newlabel{tab:cohereruns}{{5}{10}{Cohere continuations from the step-1,000 checkpoint (RL v4 starts from SFT v1 step 1,200). Data: duration-balanced Train, or the hard-example set. Dev-1000 quick WER (\%) at the start, the best and the last evaluation; updates are optimizer steps completed before the run ended or was stopped}{table.5}{}}
 \citation{muralidharan2024compact}
-\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces The selected Cohere checkpoint (SFT v1, step 1,200) on Dev-1000 by beam width.}}{11}{table.6}\protected@file@percent }
-\newlabel{tab:coherebeams}{{6}{11}{The selected Cohere checkpoint (SFT v1, step 1,200) on Dev-1000 by beam width}{table.6}{}}
-\@writefile{toc}{\contentsline {paragraph}{Why reward training failed here.}{11}{section*.18}\protected@file@percent }
-\@writefile{toc}{\contentsline {section}{\numberline {D}Structured Compression in Detail}{11}{appendix.D}\protected@file@percent }
-\newlabel{app:compression}{{D}{11}{Structured Compression in Detail}{appendix.D}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces The student ladder: each rung is cut from the previous trained rung and distilled; best Dev-1000 checkpoint, greedy decoding. Shapes are the saved designs.}}{11}{table.7}\protected@file@percent }
-\newlabel{tab:newladder}{{7}{11}{The student ladder: each rung is cut from the previous trained rung and distilled; best Dev-1000 checkpoint, greedy decoding. Shapes are the saved designs}{table.7}{}}
-\@writefile{toc}{\contentsline {paragraph}{Vocabulary.}{11}{section*.19}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Student checkpoint selection. Steps count optimizer updates inside each run; one staged epoch is 1,332 updates.}}{12}{table.8}\protected@file@percent }
-\newlabel{tab:newselection}{{8}{12}{Student checkpoint selection. Steps count optimizer updates inside each run; one staged epoch is 1,332 updates}{table.8}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {E}Error Analysis Tables}{12}{appendix.E}\protected@file@percent }
-\newlabel{app:errors}{{E}{12}{Error Analysis Tables}{appendix.E}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Full-Dev diagnostics by etiology, beam 4: Cohere (step 1,000) and Tiny. Percentages; the error share is the group's fraction of all uncapped word errors. Etiology is not a severity label.}}{12}{table.9}\protected@file@percent }
-\newlabel{tab:newetiology}{{9}{12}{Full-Dev diagnostics by etiology, beam 4: Cohere (step 1,000) and Tiny. Percentages; the error share is the group's fraction of all uncapped word errors. Etiology is not a severity label}{table.9}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Full-Dev error decomposition, beam 4: Cohere (step 1,000) and Tiny. S, D, I are uncapped rates per reference word, so their sum exceeds the clipped WER. Exact: recordings transcribed without error.}}{12}{table.10}\protected@file@percent }
-\newlabel{tab:newerrors}{{10}{12}{Full-Dev error decomposition, beam 4: Cohere (step 1,000) and Tiny. S, D, I are uncapped rates per reference word, so their sum exceeds the clipped WER. Exact: recordings transcribed without error}{table.10}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {F}Deployment Details}{12}{appendix.F}\protected@file@percent }
-\newlabel{app:deployment}{{F}{12}{Deployment Details}{appendix.F}{}}
-\@writefile{toc}{\contentsline {paragraph}{Chunk length.}{12}{section*.20}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Full-Dev diagnostics by recording duration, beam 4: Cohere (step 1,000) and Tiny. WER is the clipped per-bucket rate; the error share is each bucket's fraction of all uncapped word errors.}}{13}{table.11}\protected@file@percent }
-\newlabel{tab:newduration}{{11}{13}{Full-Dev diagnostics by recording duration, beam 4: Cohere (step 1,000) and Tiny. WER is the clipped per-bucket rate; the error share is each bucket's fraction of all uncapped word errors}{table.11}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {12}{\ignorespaces Cohere step-1,000 checkpoint, Dev-1000, by inference chunk length (greedy, rescored from saved predictions).}}{13}{table.12}\protected@file@percent }
-\newlabel{tab:newchunking}{{12}{13}{Cohere step-1,000 checkpoint, Dev-1000, by inference chunk length (greedy, rescored from saved predictions)}{table.12}{}}
-\@writefile{toc}{\contentsline {paragraph}{Tiny ONNX package.}{13}{section*.21}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {13}{\ignorespaces The Tiny ONNX CPU package on 300 Dev recordings by final beam width (quick scorer; two worker processes, one thread each).}}{13}{table.13}\protected@file@percent }
-\newlabel{tab:newcpu}{{13}{13}{The Tiny ONNX CPU package on 300 Dev recordings by final beam width (quick scorer; two worker processes, one thread each)}{table.13}{}}
-\@writefile{toc}{\contentsline {paragraph}{Latency protocol.}{13}{section*.22}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {14}{\ignorespaces Streaming latency in milliseconds (P50/P95) using the reference evaluator. The 5M and Tiny runs use the official Docker image with four CPU cores; 1M uses the same reference code in its CPU qualification image.}}{14}{table.14}\protected@file@percent }
-\newlabel{tab:timing}{{14}{14}{Streaming latency in milliseconds (P50/P95) using the reference evaluator. The 5M and Tiny runs use the official Docker image with four CPU cores; 1M uses the same reference code in its CPU qualification image}{table.14}{}}
-\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces The 5.87M package under the streaming evaluator. Left: timing distributions with their tails. Right: paired ordinary and stable TTFT. No recording reaches the 100\,ms target; stability concerns the eventual hypothesis, not its correctness.}}{14}{figure.2}\protected@file@percent }
-\newlabel{fig:latency}{{2}{14}{The 5.87M package under the streaming evaluator. Left: timing distributions with their tails. Right: paired ordinary and stable TTFT. No recording reaches the 100\,ms target; stability concerns the eventual hypothesis, not its correctness}{figure.2}{}}
-\@writefile{toc}{\contentsline {paragraph}{Local decoding comparison of the LoRA teacher.}{14}{section*.23}\protected@file@percent }
-\@writefile{lot}{\contentsline {table}{\numberline {15}{\ignorespaces Local Cohere decoding comparison. All models are merged BF16 checkpoints. Error rates are percentages.}}{14}{table.15}\protected@file@percent }
-\newlabel{tab:decoding}{{15}{14}{Local Cohere decoding comparison. All models are merged BF16 checkpoints. Error rates are percentages}{table.15}{}}
-\@writefile{toc}{\contentsline {section}{\numberline {G}Additional Models and Unsuccessful Experiments}{14}{appendix.G}\protected@file@percent }
-\newlabel{app:additional}{{G}{14}{Additional Models and Unsuccessful Experiments}{appendix.G}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {16}{\ignorespaces Recognition before fine-tuning. Error rates are percentages.}}{15}{table.16}\protected@file@percent }
-\newlabel{tab:initial}{{16}{15}{Recognition before fine-tuning. Error rates are percentages}{table.16}{}}
-\@writefile{lot}{\contentsline {table}{\numberline {17}{\ignorespaces Additional development results. Parameter counts include separate LoRA adapters.}}{15}{table.17}\protected@file@percent }
-\newlabel{tab:additional}{{17}{15}{Additional development results. Parameter counts include separate LoRA adapters}{table.17}{}}
-\@writefile{toc}{\contentsline {paragraph}{Learning curves.}{15}{section*.24}\protected@file@percent }
-\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Full-Dev WER and CER during the original adaptations (official scorer). Epoch zero is the pretrained model; open circles mark the selected epochs. Cohere uses unmerged adapters here.}}{15}{figure.3}\protected@file@percent }
-\newlabel{fig:curves}{{3}{15}{Full-Dev WER and CER during the original adaptations (official scorer). Epoch zero is the pretrained model; open circles mark the selected epochs. Cohere uses unmerged adapters here}{figure.3}{}}
-\@writefile{toc}{\contentsline {paragraph}{Memorization diagnostic.}{15}{section*.25}\protected@file@percent }
-\gdef \@abspage@last{15}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Whole-recording GPU decoding on all 47,929 Dev recordings (quick scorer, BF16). Cohere decodes recordings longer than 35\,s in overlapping 35\,s chunks.}}{13}{table.6}\protected@file@percent }
+\newlabel{tab:newfull}{{6}{13}{Whole-recording GPU decoding on all 47,929 Dev recordings (quick scorer, BF16). Cohere decodes recordings longer than 35\,s in overlapping 35\,s chunks}{table.6}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces The selected Cohere checkpoint (SFT v1, step 1,200) on Dev-1000 by beam width.}}{13}{table.7}\protected@file@percent }
+\newlabel{tab:coherebeams}{{7}{13}{The selected Cohere checkpoint (SFT v1, step 1,200) on Dev-1000 by beam width}{table.7}{}}
+\@writefile{toc}{\contentsline {paragraph}{Why reward training failed here.}{13}{section*.19}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D}Structured Compression in Detail}{13}{appendix.D}\protected@file@percent }
+\newlabel{app:compression}{{D}{13}{Structured Compression in Detail}{appendix.D}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces The student ladder: each rung is cut from the previous trained rung and distilled; best Dev-1000 checkpoint of the first training stage, greedy decoding. Shapes are the saved designs.}}{14}{table.8}\protected@file@percent }
+\newlabel{tab:newladder}{{8}{14}{The student ladder: each rung is cut from the previous trained rung and distilled; best Dev-1000 checkpoint of the first training stage, greedy decoding. Shapes are the saved designs}{table.8}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {9}{\ignorespaces Student checkpoint selection in the first training stage. Steps count optimizer updates inside each run; one staged epoch is 1,332 updates.}}{14}{table.9}\protected@file@percent }
+\newlabel{tab:newselection}{{9}{14}{Student checkpoint selection in the first training stage. Steps count optimizer updates inside each run; one staged epoch is 1,332 updates}{table.9}{}}
+\@writefile{toc}{\contentsline {paragraph}{Second stage.}{14}{section*.20}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {10}{\ignorespaces Continuation runs of the compact models, in the order they were started. Dev-1000 quick WER (\%) at the start, the best and the last evaluation; updates are optimizer steps completed when the run finished its epoch, was stopped (budget exhausted or no progress), or was paused.}}{14}{table.10}\protected@file@percent }
+\newlabel{tab:laterruns}{{10}{14}{Continuation runs of the compact models, in the order they were started. Dev-1000 quick WER (\%) at the start, the best and the last evaluation; updates are optimizer steps completed when the run finished its epoch, was stopped (budget exhausted or no progress), or was paused}{table.10}{}}
+\@writefile{toc}{\contentsline {paragraph}{Vocabulary.}{14}{section*.21}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {11}{\ignorespaces Error decomposition of the compact models on full Dev at the beam width shown (uncapped rates per reference word; Exact: recordings transcribed without error; runaway: hypotheses over 1.5 times the reference length, with their share of all word errors).}}{15}{table.11}\protected@file@percent }
+\newlabel{tab:studenterrors}{{11}{15}{Error decomposition of the compact models on full Dev at the beam width shown (uncapped rates per reference word; Exact: recordings transcribed without error; runaway: hypotheses over 1.5 times the reference length, with their share of all word errors)}{table.11}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {E}Error Analysis Tables}{15}{appendix.E}\protected@file@percent }
+\newlabel{app:errors}{{E}{15}{Error Analysis Tables}{appendix.E}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {12}{\ignorespaces Full-Dev diagnostics by etiology, beam 4: Cohere (step 1,000) and Tiny. Percentages; the error share is the group's fraction of all uncapped word errors. Etiology is not a severity label.}}{15}{table.12}\protected@file@percent }
+\newlabel{tab:newetiology}{{12}{15}{Full-Dev diagnostics by etiology, beam 4: Cohere (step 1,000) and Tiny. Percentages; the error share is the group's fraction of all uncapped word errors. Etiology is not a severity label}{table.12}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {13}{\ignorespaces Full-Dev error decomposition, beam 4: Cohere (step 1,000) and Tiny. S, D, I are uncapped rates per reference word, so their sum exceeds the clipped WER. Exact: recordings transcribed without error.}}{15}{table.13}\protected@file@percent }
+\newlabel{tab:newerrors}{{13}{15}{Full-Dev error decomposition, beam 4: Cohere (step 1,000) and Tiny. S, D, I are uncapped rates per reference word, so their sum exceeds the clipped WER. Exact: recordings transcribed without error}{table.13}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {14}{\ignorespaces Full-Dev diagnostics by recording duration, beam 4: Cohere (step 1,000) and Tiny. WER is the clipped per-bucket rate; the error share is each bucket's fraction of all uncapped word errors.}}{16}{table.14}\protected@file@percent }
+\newlabel{tab:newduration}{{14}{16}{Full-Dev diagnostics by recording duration, beam 4: Cohere (step 1,000) and Tiny. WER is the clipped per-bucket rate; the error share is each bucket's fraction of all uncapped word errors}{table.14}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {F}Deployment Details}{16}{appendix.F}\protected@file@percent }
+\newlabel{app:deployment}{{F}{16}{Deployment Details}{appendix.F}{}}
+\@writefile{toc}{\contentsline {paragraph}{Chunk length.}{16}{section*.22}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {15}{\ignorespaces Cohere step-1,000 checkpoint, Dev-1000, by inference chunk length (greedy, rescored from saved predictions).}}{16}{table.15}\protected@file@percent }
+\newlabel{tab:newchunking}{{15}{16}{Cohere step-1,000 checkpoint, Dev-1000, by inference chunk length (greedy, rescored from saved predictions)}{table.15}{}}
+\@writefile{toc}{\contentsline {paragraph}{Later ONNX packages.}{16}{section*.23}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {16}{\ignorespaces The Tiny ONNX CPU package on 300 Dev recordings by final beam width in the first pilot (quick scorer; two worker processes, one thread each).}}{16}{table.16}\protected@file@percent }
+\newlabel{tab:newcpu}{{16}{16}{The Tiny ONNX CPU package on 300 Dev recordings by final beam width in the first pilot (quick scorer; two worker processes, one thread each)}{table.16}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {17}{\ignorespaces The later ONNX packages under the challenge's local streaming decoder on a 100-recording Dev subset (12.5 min of audio), audio paced in real time, one ONNX Runtime thread. Official full-Dev scores; latencies in milliseconds from the start of the audio (TTFT, stable TTFT) or from its end (TTLT); ``revised'' counts recordings whose first emitted word differed from the final first word; cost is CPU seconds per hour of audio on a 300-recording subset with two worker processes.}}{17}{table.17}\protected@file@percent }
+\newlabel{tab:packagedetail}{{17}{17}{The later ONNX packages under the challenge's local streaming decoder on a 100-recording Dev subset (12.5 min of audio), audio paced in real time, one ONNX Runtime thread. Official full-Dev scores; latencies in milliseconds from the start of the audio (TTFT, stable TTFT) or from its end (TTLT); ``revised'' counts recordings whose first emitted word differed from the final first word; cost is CPU seconds per hour of audio on a 300-recording subset with two worker processes}{table.17}{}}
+\@writefile{toc}{\contentsline {paragraph}{Latency protocol.}{17}{section*.24}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {18}{\ignorespaces Streaming latency in milliseconds (P50/P95) using the reference evaluator. The 5M and Tiny runs use the official Docker image with four CPU cores; 1M uses the same reference code in its CPU qualification image.}}{17}{table.18}\protected@file@percent }
+\newlabel{tab:timing}{{18}{17}{Streaming latency in milliseconds (P50/P95) using the reference evaluator. The 5M and Tiny runs use the official Docker image with four CPU cores; 1M uses the same reference code in its CPU qualification image}{table.18}{}}
+\@writefile{toc}{\contentsline {paragraph}{Local decoding comparison of the LoRA teacher.}{17}{section*.25}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {19}{\ignorespaces Local Cohere decoding comparison. All models are merged BF16 checkpoints. Error rates are percentages.}}{17}{table.19}\protected@file@percent }
+\newlabel{tab:decoding}{{19}{17}{Local Cohere decoding comparison. All models are merged BF16 checkpoints. Error rates are percentages}{table.19}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces The 5.87M package under the streaming evaluator. Left: timing distributions with their tails. Right: paired ordinary and stable TTFT. No recording reaches the 100\,ms target; stability concerns the eventual hypothesis, not its correctness.}}{18}{figure.2}\protected@file@percent }
+\newlabel{fig:latency}{{2}{18}{The 5.87M package under the streaming evaluator. Left: timing distributions with their tails. Right: paired ordinary and stable TTFT. No recording reaches the 100\,ms target; stability concerns the eventual hypothesis, not its correctness}{figure.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {G}Additional Models and Unsuccessful Experiments}{18}{appendix.G}\protected@file@percent }
+\newlabel{app:additional}{{G}{18}{Additional Models and Unsuccessful Experiments}{appendix.G}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {20}{\ignorespaces Recognition before fine-tuning. Error rates are percentages.}}{18}{table.20}\protected@file@percent }
+\newlabel{tab:initial}{{20}{18}{Recognition before fine-tuning. Error rates are percentages}{table.20}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {21}{\ignorespaces Additional development results. Parameter counts include separate LoRA adapters.}}{18}{table.21}\protected@file@percent }
+\newlabel{tab:additional}{{21}{18}{Additional development results. Parameter counts include separate LoRA adapters}{table.21}{}}
+\@writefile{toc}{\contentsline {paragraph}{Learning curves.}{18}{section*.26}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Full-Dev WER and CER during the original adaptations (official scorer). Epoch zero is the pretrained model; open circles mark the selected epochs. Cohere uses unmerged adapters here.}}{19}{figure.3}\protected@file@percent }
+\newlabel{fig:curves}{{3}{19}{Full-Dev WER and CER during the original adaptations (official scorer). Epoch zero is the pretrained model; open circles mark the selected epochs. Cohere uses unmerged adapters here}{figure.3}{}}
+\@writefile{toc}{\contentsline {paragraph}{Memorization diagnostic.}{19}{section*.27}\protected@file@percent }
+\gdef \@abspage@last{19}

@@ -117,8 +117,11 @@ def expand(encoder_output, audio_mask, k):
     return clone_encoder_output(encoder_output, index), audio_mask.index_select(0, index)
 
 
-def response_logprobs(model, encoder_output, audio_mask, sequences, prefix, mask, autocast):
-    """log p(token) for the response part of each sampled sequence, decoder-only."""
+def response_logprobs(model, encoder_output, audio_mask, sequences, prefix, mask, autocast, stable=False):
+    """log p(token) for the response part of each sampled sequence, decoder-only.
+
+    stable: use the margin-based log-softmax of losses.py (config "stable_losses").
+    """
     decoder_inputs = sequences[:, :-1]
     # The decoder sees the prompt plus every sampled token up to and including the first EOS.
     attention = torch.cat([torch.ones((len(sequences), prefix), dtype=torch.bool, device=sequences.device),
@@ -126,7 +129,7 @@ def response_logprobs(model, encoder_output, audio_mask, sequences, prefix, mask
     with autocast:
         logits = model(encoder_outputs=encoder_output, attention_mask=audio_mask, decoder_input_ids=decoder_inputs,
                        decoder_attention_mask=attention.long(), use_cache=False).logits
-    return selected_token_logprobs(logits[:, prefix - 1:], sequences[:, prefix:])
+    return selected_token_logprobs(logits[:, prefix - 1:], sequences[:, prefix:], stable=stable)
 
 
 class RLStep:
@@ -145,6 +148,7 @@ class RLStep:
         if self.settings.samples_per_recording < 2:
             raise ValueError('RLOO needs at least 2 samples per recording')
         self.autocast_factory = autocast_factory
+        self.stable_losses = config.get('stable_losses', False)
 
     def sampling_config(self):
         """Plain ancestral sampling: no beam search, top-k/top-p or repetition tricks."""
@@ -218,12 +222,12 @@ class RLStep:
         # 4. Log-probabilities under the policy (with gradient) and the reference (without), decoder only.
         policy_states, mask_k = expand(encoder_output, audio_mask, k)
         policy_logprobs = response_logprobs(self.model, policy_states, mask_k, sequences, prefix, mask,
-                                            self.autocast_factory())
+                                            self.autocast_factory(), stable=self.stable_losses)
         with torch.no_grad(), self.autocast_factory():
             reference_encoder = self.reference.get_encoder()(**encoder_inputs)
             reference_states, _ = expand(reference_encoder, audio_mask, k)
             reference_logprobs = response_logprobs(self.reference, reference_states, mask_k, sequences, prefix, mask,
-                                                   self.autocast_factory())
+                                                   self.autocast_factory(), stable=self.stable_losses)
         token_counts = mask.sum(dim=-1).clamp_min(1)
         kl = ((policy_logprobs.detach() - reference_logprobs) * mask).sum(dim=-1) / token_counts
         returns = rewards - settings.kl_weight * kl

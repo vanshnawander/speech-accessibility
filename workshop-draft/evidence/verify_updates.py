@@ -1,4 +1,4 @@
-"""Check the built manuscript against the frozen evidence ledger.
+"""Check the built manuscript against the frozen evidence ledger (evidence/updates.json).
 
 Verifies: source hashes (when the original files are present), every generated table row
 against the ledger, aggregate consistency of the error analyses, citation keys, the page
@@ -15,7 +15,7 @@ ROOT = PAPER.parent
 
 
 def main():
-    data = json.loads((PAPER / 'evidence/updates_20261023.json').read_text())
+    data = json.loads((PAPER / 'evidence/updates.json').read_text())
     checked, absent, changed = [], [], []
     for name, record in data['sources'].items():
         path = ROOT / name
@@ -34,6 +34,9 @@ def main():
 
     def pct(x):
         return f'{100*x:.2f}'
+
+    def ms(x):
+        return f'{1000*x:,.0f}'
 
     final_present = data['final_checkpoint']['full_dev_evaluated']
     assert len(rows('full_dev')) == len(data['full_dev']) == (5 if final_present else 4)
@@ -62,6 +65,75 @@ def main():
         assert row[0] == record['run'] and row[1] == f"{record['parameters']/1e6:.2f}"
         assert row[-2:] == [pct(record['wer']), pct(record['cer'])]
         assert record['recordings'] == 1000 and record['final_state'] in ('complete', 'stopped')
+
+    # Compact models on full Dev: every row's greedy and beam-4 scores come from a 47,929-recording evaluation.
+    students = {(r['name'], r['beams']): r for r in data['students_full_dev']}
+    for r in data['full_dev'][:3]:
+        students[('tiny_rl_step4446', r['beams'])] = r
+    assert all(r['recordings'] == 47929 for r in students.values())
+    order = ['tiny_rl_step4446', 'tiny_rl_v2_s400', 'm24', 'm24_rl2', 'm15s2', 'm15s2_rl2', 'm10s', 'm7g', 'm7g_e2',
+             'm5g', 'm5g_e2', 'm3g', 'm2s']
+    compact = rows('compact_full')
+    assert len(compact) == len(order)
+    for row, name in zip(compact, order, strict=True):
+        greedy, beam4 = students.get((name, 1)), students.get((name, 4))
+        assert row[1] == f"{(greedy or beam4)['parameters']/1e6:.2f}"
+        assert row[3:5] == ([pct(greedy['wer']), pct(greedy['cer'])] if greedy else ['--', '--'])
+        assert row[5:7] == ([pct(beam4['wer']), pct(beam4['cer'])] if beam4 else ['--', '--'])
+    # The error table lists the same models in the same order, at beam 4 where it was run, else greedy.
+    expected = []
+    for name in order:
+        shown = students.get((name, 4)) or students.get((name, 1))
+        analysis = data['analyses']['tiny_full'] if name == 'tiny_rl_step4446' else shown.get('analysis')
+        if analysis:
+            o, runaway = analysis['groups']['overall'], analysis['runaway_transcripts']
+            expected.append([str(shown['beams']), pct(o['substitution_rate']), pct(o['deletion_rate']), pct(o['insertion_rate']),
+                             pct(o['exact']), f"{runaway['count']:,}", pct(runaway['share_of_all_errors'])])
+    for row, want in zip(rows('student_errors'), expected, strict=True):
+        assert row[2:] == want, (row, want)
+
+    # Continuation runs.
+    later = data['later_runs'] | {'rl_tiny_v2_sum': data['tiny_runs']['rl_tiny_v2_sum']}
+    later_names = {'Tiny RL v2': 'rl_tiny_v2_sum', 'Tiny RL v2 (cont.)': 'tiny_rl_v2c2', 'm24 epoch 2': 'm24_e2', 'm24 RL': 'm24_rl2',
+                   'm15s2 epoch 3': 'm15s2_e3', 'm15s2 RL': 'm15s2_rl2', 'm7g epoch 2': 'm7g_e2', 'm5g epoch 2': 'm5g_e2',
+                   'm3g epoch 2': 'm3g_e2'}
+    for row in rows('later_runs'):
+        r = later[later_names[row[0]]]
+        evals = r['evaluations']
+        best = min(evals, key=lambda e: e['wer'])
+        assert row[4].startswith(f"{r['final_step']:,}")
+        assert row[5] == pct(evals[0]['wer']) and row[6] == f"{pct(best['wer'])} ({best['step']:,})"
+        assert row[7] == f"{pct(evals[-1]['wer'])} ({evals[-1]['step']:,})"
+
+    # CPU packages: the later rows come from the ledger; the earlier rows are the 20 October official measurements.
+    packages = data['packages']
+    labels = {'Tiny, SFT + RL': 'tiny_rl_step4446', 'm24, 2 ep. + RL': 'm24_rl2', 'm15s2, 3 ep. + RL': 'm15s2_rl2'}
+    later_rows = [row for row in rows('packages') if row[-1] == 'B']
+    assert len(later_rows) == len(packages) == 3
+    for row in later_rows:
+        name = labels[row[0]]
+        lat = packages[name]['latency']['4']
+        official = data['official_tiny_full_dev']['4'] if name == 'tiny_rl_step4446' else students[(name, 4)]['official']
+        assert official['n_utts'] == 47929
+        assert row[3:5] == [pct(official['wer']), pct(official['cer'])]
+        assert row[5:8] == [ms(lat['ttft']['median']), ms(lat['stable_ttft']['median']), ms(lat['ttlt']['median'])]
+        assert lat['recordings'] == 100 and lat['ttft']['count'] == 100
+    assert [row[:5] for row in rows('packages') if row[-1] != 'B'] == [
+        ['Tiny, SFT epoch 5', '27.09', 'FP32', '20.10', '14.05'], ['FastConformer CTC', '26.46', 'INT8', '27.36', '16.31'],
+        ['Pruned FastConformer', '5.87', 'FP32', '53.31', '34.71'], ['Causal conv.\\ CTC', '1.06', 'FP32', '67.74', '36.45']]
+    for row in rows('package_detail'):
+        name = labels[row[0]]
+        lat = packages[name]['latency'][row[1]]
+        cost = packages[name]['cost'].get(row[1])
+        assert row[4:10] == [ms(lat['ttft']['median']), ms(lat['ttft']['p95']), ms(lat['stable_ttft']['median']),
+                             ms(lat['stable_ttft']['p95']), ms(lat['ttlt']['median']), ms(lat['ttlt']['p95'])]
+        assert row[10] == str(lat['first_word_revised'])
+        assert row[11] == (f"{cost['compute_seconds_per_audio_hour']:.0f}" if cost else '--')
+        if cost:
+            assert cost['recordings'] == 300
+    for p in packages.values():
+        assert p['parity']['mismatches'] == 0 or p['label'] == 'Tiny SFT+RL'
+
     for row, record in zip(rows('chunking'), data['cohere_chunking'], strict=True):
         assert row == [str(record['window_seconds']), pct(record['wer']), pct(record['cer'])]
     for row, record in zip(rows('cpu_tiny'), data['cpu_dev300'], strict=True):
@@ -70,7 +142,7 @@ def main():
     analyses = data['analyses']
     cohere_key = 'cohere_final_full' if 'cohere_final_full' in analyses else 'cohere_start_full'
     cohere, tiny = analyses[cohere_key], analyses['tiny_full']
-    for a in (cohere, tiny):
+    for a in [cohere, tiny] + [r['analysis'] for r in data['students_full_dev'] if r['analysis']]:
         assert sum(r['recordings'] for r in a['by_duration'].values()) == 47929
         assert sum(r['recordings'] for r in a['by_etiology'].values()) == 47929
         assert abs(sum(r['share_of_all_errors'] for r in a['by_duration'].values()) - 1) < 1e-12
@@ -84,8 +156,11 @@ def main():
         assert row[1:] == [f"{c['recordings']:,}", pct(c['wer']), pct(t['wer']), pct(c['share_of_all_errors']), pct(t['share_of_all_errors'])]
 
     aux = (PAPER / 'neurips_2026.aux').read_text()
-    assert re.search(r'\\newlabel\{main:end\}\{\{[^}]*\}\{7\}', aux), 'main paper must end on page 7'
-    assert re.search(r'\\newlabel\{app:recipe\}\{\{A\}\{8\}', aux), 'appendix must start on page 8'
+    body_end = int(re.search(r'\\newlabel\{body:end\}\{\{[^}]*\}\{(\d+)\}', aux).group(1))
+    refs_end = int(re.search(r'\\newlabel\{main:end\}\{\{[^}]*\}\{(\d+)\}', aux).group(1))
+    appendix = int(re.search(r'\\newlabel\{app:recipe\}\{\{A\}\{(\d+)\}', aux).group(1))
+    assert body_end == 7, f'main text must end on page 7 (ends on {body_end})'
+    assert appendix == refs_end + 1, 'appendix must start on the page after the references'
     log = (PAPER / 'neurips_2026.log').read_text()
     assert not re.search(r'Overfull|undefined|LaTeX Warning:', log), 'LaTeX layout or reference warnings'
     all_tex = '\n'.join(f.read_text() for f in PAPER.rglob('*.tex'))
@@ -97,19 +172,22 @@ def main():
         pages = len(pdf)
         text = '\n'.join(p.get_text() for p in pdf)
     numbers = [pct(data['full_dev'][2]['wer']), pct(data['full_dev'][3]['wer']), pct(data['ladder'][0]['wer']),
-               pct(data['ladder'][-1]['wer']), pct(data['cohere_final_dev1000'][1]['wer']), '8.41', '13.12', '20.10']
+               pct(data['ladder'][-1]['wer']), pct(data['cohere_final_dev1000'][1]['wer']), '8.41', '13.12', '20.10',
+               pct(students[('m2s', 1)]['wer']), pct(students[('m24_rl2', 4)]['official']['wer']),
+               pct(students[('m15s2_rl2', 4)]['official']['wer']), pct(data['official_tiny_full_dev']['4']['wer'])]
     if final_present:
         numbers.append(pct(data['full_dev'][4]['wer']))
     for number in numbers:
         assert number in text, f'Missing rendered result: {number}'
     report = {'state': 'verified', 'snapshot_utc': data['snapshot_utc'], 'full_pdf_pages': pages,
-              'main_pages_including_references': 7, 'appendix_start_page': 8,
+              'main_text_pages': body_end, 'main_pages_including_references': refs_end, 'appendix_start_page': appendix,
               'final_cohere_full_dev_present': final_present,
               'source_hashes_checked': len(checked), 'source_files_absent': absent, 'source_hashes_changed': changed,
               'full_dev_rows': len(data['full_dev']), 'cohere_run_rows': len(runs), 'ladder_rows': len(data['ladder']),
+              'compact_full_dev_rows': len(compact), 'later_run_rows': len(rows('later_runs')), 'packages_timed': len(packages),
               'citation_keys_verified': len(cited), 'no_latex_overflow_or_reference_warnings': True,
               'scope': 'Frozen scores, aggregate diagnostics, source provenance and PDF layout; no new inference, Test score or significance claim'}
-    (PAPER / 'evidence/updates_verification_20261023.json').write_text(json.dumps(report, indent=2) + '\n')
+    (PAPER / 'evidence/updates_verification.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
 
 

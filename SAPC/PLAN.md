@@ -168,6 +168,69 @@ model has done so far. 4% is the target; 6% would already be a strong result for
 Budget (Modal, $100 cap): about $51 before 2026-10-23; benchmarks/probes/false starts ~$5; m7g
 ~$3; RL v2 at most $12 (3 h cap); SFT v1 at most $10; evals ~$2. Remaining ladder rungs ~$10.
 
+
+**Stage 3d: Granite Speech 5.0 2B vs Cohere (added 2026-10-23 evening).**
+
+Question: does IBM's `granite-speech-5.0-2b` (conformer CTC encoder + Q-Former + Granite 4.0 1B LLM, 2.3B
+parameters) match Cohere Transcribe on SAPC2 zero-shot and after one epoch of the same full-weight SOAP SFT?
+Family: `moonshine/families.py::GraniteFamily` (chat prompt `USER: <|audio|>{task}\n ASSISTANT:`, loss on the
+transcript tokens only, whole recordings, vocab 100,353). Prompt chosen by measuring the model card's four
+ASR prompts on Dev-1000: raw transcript prompt 20.25% beat punctuation 20.92% and the language-ID variants.
+
+Zero-shot (quick scorer, greedy): Dev-1000 Granite 20.25/13.84 vs Cohere base 17.55/11.87; full Dev Granite
+22.12/15.22 vs Cohere 18.91/12.88 (official SCTK for Cohere: 18.86/12.84).
+
+Training (`modal_runs/configs/granite_sft_e1.json`, run `granite_sft_e1`, H100): one plain epoch (1,841 updates
+of up to 256 recordings), peak LR 1e-5, 200 warmup, cosine to 10%, Dev-1000 every 250 updates. Efficiency
+work before the final launch: the first run peaked at 78 GB and ran 11-12 s/update at 45-60% GPU; profiling
+showed 6.4 s CPU vs 4.8 s GPU per update with 236 forced syncs and repeated FP32->BF16 weight casts.
+Fixes: activation checkpointing on the conformer blocks (peak 47 GB), one autocast cast cache per update,
+no per-microbatch `.item()`/isfinite syncs. Result: 10.3 -> 6.4 s/update in the benchmark, 7.2 s/update
+live (70% GPU; the rest is kernel-launch overhead of 136k launches per update, which only
+torch.compile/CUDA graphs would remove). A run started on a stale warm container had to be relaunched;
+runs now log `code_sha256` in their start event. Comparison write-up: `runs/analysis/GRANITE_VS_COHERE.md`.
+
+**Direction change (2026-10-25): local small models only.** All training from now on is Moonshine
+Tiny and the ladder students on the local 6 GB GPU; no further Modal training. The Granite one-epoch
+run stays paused at step 752 (best Dev-1000 10.74% at step 500, exported on the volume) and is not
+resumed unless asked.
+
+**Stage 3e: the softmax/cross-entropy fix (arXiv 2610.31642).** Barron et al. show that standard
+cross-entropy zeroes the target gradient once the logit margin passes the FP32 precision cliff
+(~16.6) while the other gradients stay positive, and that soft-target distillation keeps a spurious
+gradient when student and teacher agree. Both reproduced; log-space forms added to `moonshine/losses.py`
+behind the recipe key `stable_losses` (SFT, KD and RL), verified by FP64 gradcheck and an exact
+reference (`runs/scratch/softmax_fix_check.py`). Measured on Train batches: 0.43% of Tiny's target
+tokens (mostly EOS) are past the cliff and the parameter gradient differs by 0.7%; the m7g student
+never reaches it. A deterministic two-arm A/B on Tiny (`configs/ab_tiny_softmax_*.json`,
+`runs/ab_tiny_softmax/`) showed no gain: at update 100 the stable arm is 0.22 points worse on
+Dev-1000 (16.76% vs 16.54%, both drifting up from 16.20% under plain CE), so the flag stays opt-in
+(default false) and is not claimed as an improvement. Write-up:
+`runs/analysis/softmax_fix/SOFTMAX_FIX.md`.
+
+**Stage 3f: the ladder on full Dev, locally (2026-10-26/27).** Every student is now scored on all 47,929 Dev
+recordings on the local GPU (greedy; beam 4 and the local second epochs follow in the same queue):
+m24 23.76%, m15s2 33.84%, m10s 43.60%, m7g 54.55%, m5g 64.55%, m3g 71.13%, m2s 88.4% WER, each 1-3 points
+above its Dev-1000 score. Error analysis per model and across models (duration, etiology, failure modes,
+hardest recordings): `runs/analysis/ladder_full_dev/` with the paper-facing summary `LADDER_FULL_DEV.md`.
+Cards on Hugging Face carry the full-Dev section and the prediction files (`evaluations/`). The whole
+pipeline is a resumable sequential job queue: `runs/queue/make_ladder_queue.py` -> `ladder.json`,
+run by `runs/queue/run_queue.py` (log `runs/logs/ladder_queue.log`); the undertrained students
+(m7g, m5g, m3g, m10s) get a local second epoch (`configs/ladder_local/*_e2.json`, runs in
+`runs/ladder_local/`), each followed by its own full-Dev evaluation and a publish-if-better step.
+Local evaluation needs `--max-padded-seconds 200`: two padded 200 s windows in one batch make SDPA
+fall back to the math kernel and exceed 6 GB.
+
+**Stage 3g: Track 2 round on Modal (2026-10-27, $30 allowance, about $25 spent).** Tiny RL v2 (summed
+log-probs) is not an improvement: its best checkpoint equals RL v1 on full Dev (18.63/16.70 vs 18.62/16.72) and
+900 further updates stayed flat, so the Track 2 submission stays `runs/submissions/tiny_rl_step4446/submission_beam4.zip`
+(official-style latency on 100 Dev recordings: TTFT identical to greedy, TTLT median 201 ms vs 148 ms, p90 455 vs 311).
+The students gained from a further SOAP epoch plus RLOO (4 samples, summed log-probs, no activation checkpointing
+on the Modal image): m24 23.76 -> 21.87 greedy / 21.05 -> 19.74 beam 4 (Dev-1000 22.06 -> 19.61); m15s2 33.84 -> 31.64
+greedy / 30.18 -> 28.37 beam 4 (Dev-1000 31.88 -> 29.29). Both are published (`sapc2-moonshine-m24`, `-m15s`) and
+packaged for CPU streaming (`runs/submissions/{m24_rl2,m15s2_rl2}_track2/submission_beam4.zip`, 40/40 ONNX parity).
+Generated status document: `runs/analysis/track2_models/track2_models.pdf` (`make_track2_models.py`).
+
 **Stage 4: CPU speed and stable TTFT.**
 - Stable TTFT = time from speech onset until the first emitted word already equals the final
   first word. The best package so far had a median of 698 ms (5M CTC). The old Tiny wrapper only

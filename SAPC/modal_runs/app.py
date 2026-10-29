@@ -123,25 +123,45 @@ def manifests(splits: str = 'Train,Dev'):
     print(json.dumps(build_manifests.remote(tuple(splits.split(','))), indent=2))
 
 
+@app.function(image=image, cpu=4, memory=16384, timeout=1800, volumes=volumes)
+def build_unseen_dev():
+    """dev_seen.jsonl / dev_unseen.jsonl next to the volume's manifests (see moonshine/dev_unseen.py)."""
+    from moonshine.dev_unseen import main as split_dev
+    import sys
+    runs_volume.reload()
+    sys.argv = ['dev_unseen', '--manifests', str(REMOTE / 'manifests')]
+    report = split_dev()
+    runs_volume.commit()
+    return report
+
+
+@app.local_entrypoint()
+def unseen_dev():
+    print(json.dumps(build_unseen_dev.remote(), indent=2))
+
+
 # ---------------------------------------------------------------------------
 # Inputs
 # ---------------------------------------------------------------------------
 
 @app.function(image=image, cpu=2, memory=4096, timeout=1800, volumes=volumes)
-def stage_hf_model(repo, revision, name):
-    """Download a Hugging Face checkpoint into /runs/sapc_moonshine/inputs/<name> (pinned revision)."""
+def stage_hf_model(repo, revision, name, hf_token=None):
+    """Download a Hugging Face checkpoint into /runs/sapc_moonshine/inputs/<name> (pinned revision).
+
+    hf_token: needed for gated repositories; passed per call, never stored."""
     from huggingface_hub import snapshot_download
     target = REMOTE / 'inputs' / name
-    path = snapshot_download(repo, revision=revision, local_dir=str(target),
-                             allow_patterns=['*.json', '*.safetensors', '*.txt', '*.model'])
+    path = snapshot_download(repo, revision=revision, local_dir=str(target), token=hf_token,
+                             allow_patterns=['*.json', '*.safetensors', '*.txt', '*.model', '*.jinja'])
     (target / 'source.json').write_text(json.dumps({'repo': repo, 'revision': revision}))
     runs_volume.commit()
     return sorted(p.name for p in Path(path).iterdir())
 
 
 @app.local_entrypoint()
-def stage(repo: str, revision: str, name: str):
-    print(stage_hf_model.remote(repo, revision, name))
+def stage(repo: str, revision: str, name: str, gated: bool = False):
+    from huggingface_hub import get_token
+    print(stage_hf_model.remote(repo, revision, name, get_token() if gated else None))
 
 
 @app.local_entrypoint()
@@ -417,6 +437,45 @@ def cast_bf16(source: str, destination: str):
 # ---------------------------------------------------------------------------
 # Monitoring and download
 # ---------------------------------------------------------------------------
+
+@app.function(image=image, cpu=2, memory=8192, timeout=900, volumes=volumes)
+def tensor_check(folder, keys):
+    """Mean |value| of the named tensors in <folder>/model.safetensors (zero means a torn or empty write)."""
+    from safetensors import safe_open
+    runs_volume.reload()
+    out = {}
+    with safe_open(str(Path(folder) / 'model.safetensors'), framework='pt') as f:
+        zero = 0
+        for k in f.keys():
+            t = f.get_tensor(k)
+            if k in keys:
+                out[k] = float(t.float().abs().mean())
+            if float(t.float().abs().max()) == 0.0:
+                zero += 1
+    out['all_zero_tensors'] = zero
+    return out
+
+
+@app.local_entrypoint()
+def check_tensors(folder: str):
+    keys = ['model.encoder.layers.14.norm_out.weight', 'model.encoder.layers.14.self_attn.linear_k.bias',
+            'model.transf_decoder._decoder.layers.7.second_sub_layer.out_projection.weight']
+    print(json.dumps(tensor_check.remote(folder, keys), indent=1))
+
+
+@app.function(image=image, cpu=2, memory=4096, timeout=1800, volumes=volumes)
+def file_sha256(path):
+    """SHA-256 of a file on the volume, to verify a local download against."""
+    import hashlib
+    runs_volume.reload()
+    with open(path, 'rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+@app.local_entrypoint()
+def sha256(path: str):
+    print(file_sha256.remote(path))
+
 
 @app.function(image=image, cpu=1, memory=1024, timeout=120)
 def source_check():

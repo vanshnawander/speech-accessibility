@@ -115,6 +115,11 @@ def analyze(name, predictions_path, manifest_path, limit, out_dir):
     deletions = Counter(ref for r in per_recording for tag, ref, hyp in r['ops'] if tag == 'delete')
     insertions = Counter(hyp for r in per_recording for tag, ref, hyp in r['ops'] if tag == 'insert')
     worst = sorted(per_recording, key=lambda r: -r['errors'])[:25]
+    # The worst recordings by raw error count are runaway loops. "Bounded" failures are the ones
+    # where the model produced a transcript of plausible length and still got nearly every word
+    # wrong: these show what the model cannot recognize, not what its decoder does when it is lost.
+    bounded = [r for ratio, r in ratios if 0.5 <= ratio <= 1.5 and r['ref_words'] >= 5]
+    worst_bounded = sorted(bounded, key=lambda r: (-min(1.0, r['errors'] / r['ref_words']), -r['errors']))[:25]
 
     analysis = {
         'name': name, 'predictions': str(predictions_path), 'recordings': len(per_recording), 'groups': groups,
@@ -132,6 +137,8 @@ def analyze(name, predictions_path, manifest_path, limit, out_dir):
         'top_deletions': [{'word': w, 'count': c} for w, c in deletions.most_common(20)],
         'top_insertions': [{'word': w, 'count': c} for w, c in insertions.most_common(20)],
         'worst_recordings': [{k: r[k] for k in ('id', 'duration', 'etiology', 'ref_words', 'S', 'D', 'I', 'ref', 'hyp')} for r in worst],
+        'worst_bounded_recordings': [{k: r[k] for k in ('id', 'duration', 'etiology', 'speaker', 'ref_words', 'S', 'D', 'I', 'ref', 'hyp')}
+                                     for r in worst_bounded],
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     write_json(out_dir / 'analysis.json', analysis)
@@ -177,9 +184,14 @@ def render_report(a):
     lines += ['', '| deleted word | count | | inserted word | count |', '|---|---:|---|---|---:|']
     for d, i in zip(a['top_deletions'][:10], a['top_insertions'][:10]):
         lines.append(f'| {d["word"]} | {d["count"]} | | {i["word"]} | {i["count"]} |')
-    lines += ['', '## Worst recordings', '']
+    lines += ['', '## Worst recordings (most errors; mostly runaway decoding)', '']
     for w in a['worst_recordings'][:10]:
         lines += [f'- {w["duration"]:.1f} s, {w["etiology"]}, {w["ref_words"]} ref words, S/D/I {w["S"]}/{w["D"]}/{w["I"]}',
+                  f'  - ref: {w["ref"][:200]}', f'  - hyp: {w["hyp"][:200]}']
+    lines += ['', '## Worst bounded recordings (plausible length, nearly every word wrong)', '']
+    for w in a.get('worst_bounded_recordings', [])[:10]:
+        wer = (w['S'] + w['D'] + w['I']) / w['ref_words']
+        lines += [f'- {w["duration"]:.1f} s, {w["etiology"]}, speaker `{w["speaker"][:8]}…`, {w["ref_words"]} ref words, WER {pct(wer)}',
                   f'  - ref: {w["ref"][:200]}', f'  - hyp: {w["hyp"][:200]}']
     return '\n'.join(lines) + '\n'
 
@@ -191,6 +203,13 @@ def render_comparison(analyses):
         o = a['groups']['overall']
         lines.append(f'| {a["name"]} | {a["recordings"]} | {pct(o["wer"])} | {pct(o["cer"])} | {pct(o["exact"])} | {o["empty_outputs"]} | '
                      f'{pct(o["substitution_rate"])} / {pct(o["deletion_rate"])} / {pct(o["insertion_rate"])} |')
+    lines += ['', '## Failure modes', '',
+              '| model | runaway transcripts | share of errors from runaways | truncated transcripts | worst-10% speakers\' share of errors | median speaker WER |',
+              '|---|---:|---:|---:|---:|---:|']
+    for a in analyses:
+        r, t, s = a['runaway_transcripts'], a['truncated_transcripts'], a['speakers']
+        lines.append(f"| {a['name']} | {r['count']} | {pct(r['share_of_all_errors'])} | {t['count']} | "
+                     f"{pct(s['share_of_errors_from_worst_10pct'])} | {pct(s['median_wer'])} |")
     lines += ['', '## WER by duration', '', '| bucket | ' + ' | '.join(names) + ' |', '|---|' + '---:|' * len(names)]
     for _, _, label in DURATION_EDGES:
         cells = [pct(a['by_duration'][label]['wer']) if label in a['by_duration'] else '–' for a in analyses]

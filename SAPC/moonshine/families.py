@@ -60,6 +60,23 @@ def freeze_batchnorm(model):
                 parameter.requires_grad_(False)
 
 
+def checkpoint_layers(layers):
+    """Activation checkpointing for a ModuleList whose blocks are not covered by HF's own switch.
+
+    Each block's forward is recomputed in the backward pass instead of keeping its activations,
+    trading ~30% more compute in those blocks for their activation memory. Inference is untouched.
+    """
+    from torch.utils.checkpoint import checkpoint
+    for layer in layers:
+        original = layer.forward
+
+        def wrapped(*args, _original=original, **kwargs):
+            if torch.is_grad_enabled():
+                return checkpoint(_original, *args, use_reentrant=False, **kwargs)
+            return _original(*args, **kwargs)
+        layer.forward = wrapped
+
+
 class MoonshineFamily:
     name = 'moonshine'
     encoder_keys = ('input_values', 'attention_mask')

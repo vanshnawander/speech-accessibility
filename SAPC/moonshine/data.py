@@ -71,7 +71,8 @@ def read_audio(row):
     """Load a 16 kHz mono PCM16 WAV as float32 in [-1, 1].
 
     If the row has 'offset_samples' / 'sample_count', only that slice is read
-    (used for 20 s decoding windows).
+    (used for 20 s decoding windows). A 'speed' factor other than 1 resamples the waveform
+    (speed perturbation: 1.1 plays 10% faster and higher, as in Kaldi's augmentation).
     """
     with wave.open(str(resolve(row['audio_filepath'])), 'rb') as stream:
         if (stream.getframerate(), stream.getnchannels(), stream.getsampwidth()) != (SAMPLE_RATE, 1, 2):
@@ -83,6 +84,10 @@ def read_audio(row):
     audio = np.frombuffer(pcm, dtype='<i2').astype(np.float32) / 32768.0
     if len(audio) != count:
         raise RuntimeError('Truncated audio: ' + row['id'])
+    speed = float(row.get('speed', 1.0))
+    if speed != 1.0:
+        positions = np.arange(int(round(len(audio) / speed))) * speed
+        audio = np.interp(positions, np.arange(len(audio)), audio).astype(np.float32)
     return audio
 
 
@@ -141,8 +146,8 @@ def add_target_tokens(rows, tokenizer, chunk=20000):
 
 def keep_training_fields(rows):
     """Drop manifest fields that training never reads, to save RAM."""
-    needed = ('id', 'audio_filepath', 'duration', 'tokens', 'refs')
-    return [{key: row[key] for key in needed} for row in rows]
+    needed = ('id', 'audio_filepath', 'duration', 'tokens', 'refs', 'etiology')
+    return [{key: row[key] for key in needed if key in row} for row in rows]
 
 
 def make_batch(processor, rows, audio_readers):
@@ -270,6 +275,38 @@ def balance_by_duration(rows, seed, max_repeats=None):
                                                'buckets': summary}
 
 
+def oversample_by_etiology(rows, seed, factors, speed_range=None):
+    """Add extra presentations of the etiologies that the model finds hardest.
+
+    rows is one epoch (already duration-balanced). For each etiology with factor f > 1, the epoch
+    gains round((f - 1) x its rows) extra draws, taken in shuffled cycles of that etiology's rows,
+    so nothing is dropped and the duration mix of the extras follows the balanced epoch's.
+    The factors come from the starting model's Dev WER per etiology relative to its overall WER
+    (e.g. cerebral palsy 1.56, Down syndrome 1.37 for Tiny). With speed_range (lo, hi), each
+    extra draw is played at a speed drawn uniformly from that range (and its duration adjusted),
+    so the repeated recordings are not exact copies. Returns (rows, summary).
+    """
+    by_etiology = {}
+    for row in rows:
+        by_etiology.setdefault(row.get('etiology', 'unknown'), []).append(row)
+    rng = random.Random(seed + 1)
+    extras, summary = [], []
+    for etiology, factor in sorted(factors.items()):
+        group = by_etiology.get(etiology, [])
+        draws = int(round(max(0.0, factor - 1) * len(group)))
+        chosen = []
+        while group and len(chosen) < draws:
+            cycle = group.copy()
+            rng.shuffle(cycle)
+            chosen.extend(cycle[:draws - len(chosen)])
+        for row in chosen:
+            speed = rng.uniform(*speed_range) if speed_range else 1.0
+            extras.append({**row, 'speed': round(speed, 4), 'duration': float(row['duration']) / speed})
+        summary.append({'etiology': etiology, 'factor': factor, 'rows_in_epoch': len(group), 'extra_draws': draws,
+                        'extra_hours': sum(float(r['duration']) for r in extras[-draws:] if draws) / 3600})
+    return rows + extras, {'extra_draws': len(extras), 'speed_range': speed_range, 'etiologies': summary}
+
+
 # Finer duration groups (seconds) used only to keep each microbatch similar in length,
 # so little compute is wasted on padding.
 BATCH_GROUP_UPPER_EDGES = (2, 3, 4, 6, 8, 12, 20, 35, 60, 100, 200)
@@ -281,12 +318,14 @@ def fits(count, longest_seconds, widest_tokens, policy):
     policy keys:
       max_items       rows per microbatch
       padded_seconds  rows x longest audio (audio memory)
-      attention_cost  rows x longest audio^2 (encoder attention memory)
+      attention_cost  rows x longest audio^2 (encoder attention memory) for padded microbatches;
+                      a row on its own always fits, because without padding the attention
+                      kernel never materializes the (frames x frames) matrices
       decoder_tokens  rows x longest target (decoder memory)
     """
     return (count <= policy['max_items']
             and count * longest_seconds <= policy['padded_seconds']
-            and count * longest_seconds ** 2 <= policy['attention_cost']
+            and (count == 1 or count * longest_seconds ** 2 <= policy['attention_cost'])
             and count * widest_tokens <= policy['decoder_tokens'])
 
 

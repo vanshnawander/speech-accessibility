@@ -144,12 +144,14 @@ For additional information on amsmath, use the `?' option.
 (/usr/share/texlive/texmf-dist/tex/latex/amsfonts/umsb.fd)
 (/usr/share/texlive/texmf-dist/tex/latex/microtype/mt-msb.cfg)
 (/usr/share/texlive/texmf-dist/tex/latex/base/t1cmtt.fd) (./introduction.tex
-(/usr/share/texlive/texmf-dist/tex/latex/psnfss/ts1ptm.fd) [1{/var/lib/texmf/fo
-nts/map/pdftex/updmap/pdftex.map}{/usr/share/texlive/texmf-dist/fonts/enc/dvips
-/base/8r.enc}]) (./methodology.tex [2]) (./results.tex (./tables/adapted.tex)
-[3] (./tables/updates/full_dev.tex) [4 <./figures/updates_cohere_and_ladder.pdf
->] (./tables/cpu_packages.tex)) (./limitations.tex) (./conclusion.tex [5])
+[1{/var/lib/texmf/fonts/map/pdftex/updmap/pdftex.map}{/usr/share/texlive/texmf-
+dist/fonts/enc/dvips/base/8r.enc}]
+(/usr/share/texlive/texmf-dist/tex/latex/psnfss/ts1ptm.fd)) (./methodology.tex
+[2] [3]) (./results.tex (./tables/adapted.tex) [4]
+(./tables/updates/compact_full.tex) [5 <./figures/updates_cohere_and_ladder.pdf
+>] (./tables/updates/packages.tex)) (./limitations.tex [6]) (./conclusion.tex)
 (./neurips_2026.bbl
+Underfull \vbox (badness 10000) has occurred while \output is active [7]
 Underfull \hbox (badness 2582) in paragraph at lines 17--23
 []\T1/ptm/m/n/10 (+20) Cohere Labs.  Co-here Tran-scribe: cohere-transcribe-03-
 2026 model card.  Hug-
@@ -157,14 +159,14 @@ Underfull \hbox (badness 2582) in paragraph at lines 17--23
 Underfull \hbox (badness 10000) in paragraph at lines 17--23
 \T1/ptm/m/n/10 (+20) ging Face model card, 2026.  URL [][]$\T1/cmtt/m/n/10 http
 s : / / huggingface . co / CohereLabs /
-[6]) [7] (./appendix.tex
+[8]) [9] (./appendix.tex
 Underfull \hbox (badness 10000) in paragraph at lines 10--11
  []\T1/ptm/b/n/10 (+20) Evidence.[] \T1/ptm/m/n/10 (+20) Ev-ery gen-er-ated ta-
 ble and macro in this pa-per is ren-dered from
 
-Underfull \hbox (badness 2698) in paragraph at lines 10--11
-\T1/cmtt/m/n/10 evidence/updates_20261023.json\T1/ptm/m/n/10 (+20) , which free
-zes rescored quick scores of the saved
+Underfull \hbox (badness 2486) in paragraph at lines 10--11
+\T1/cmtt/m/n/10 evidence/updates.json\T1/ptm/m/n/10 (+20) , which freezes resco
+red quick scores of the saved pre-dic-tion
 (./tables/training_recipes.tex)
 Underfull \hbox (badness 2547) in paragraph at lines 18--19
 \T1/ptm/m/n/10 (+20) to Nemotron. The teacher is \T1/cmtt/m/n/10 CohereLabs/coh
@@ -175,15 +177,19 @@ Underfull \hbox (badness 1132) in paragraph at lines 18--19
 m_streaming_80ms \T1/ptm/m/n/10 (+20) (re-vi-sion \T1/cmtt/m/n/10 4207369a\T1/p
 tm/m/n/10 (+20) )
 
-Underfull \vbox (badness 2865) has occurred while \output is active [8]
-[9] (./tables/updates/cohere_runs.tex) (./tables/updates/cohere_beams.tex)
-[10] (./tables/updates/ladder.tex) (./tables/updates/selection.tex) [11]
-(./tables/updates/etiology.tex) (./tables/updates/errors.tex)
-(./tables/updates/duration.tex) (./tables/updates/chunking.tex) [12]
-(./tables/updates/cpu_tiny.tex) (./tables/streaming_latency.tex)
-(./tables/cohere_decoding.tex) [13] (./tables/baselines.tex)
-(./tables/additional_models.tex) [14 <./figures/5m_latency_mechanism.pdf>])
-[15 <./figures/full_dev_learning_curves.pdf>] (./neurips_2026.aux) )
+Underfull \vbox (badness 2865) has occurred while \output is active [10]
+[11] (./tables/updates/cohere_runs.tex) (./tables/updates/full_dev.tex)
+(./tables/updates/cohere_beams.tex) [12] (./tables/updates/ladder.tex)
+(./tables/updates/selection.tex) (./tables/updates/later_runs.tex)
+(./tables/updates/student_errors.tex) [13] [14] (./tables/updates/etiology.tex)
+(./tables/updates/errors.tex) (./tables/updates/duration.tex)
+(./tables/updates/chunking.tex)
+Underfull \vbox (badness 2538) has occurred while \output is active [15]
+(./tables/updates/cpu_tiny.tex) (./tables/updates/package_detail.tex)
+(./tables/streaming_latency.tex) [16] (./tables/cohere_decoding.tex)
+(./tables/baselines.tex [17]) (./tables/additional_models.tex) [18 <./figures/5
+m_latency_mechanism.pdf>]) [19 <./figures/full_dev_learning_curves.pdf>]
+(./neurips_2026.aux) )
 (see the transcript file for additional information) </home/vanshnawander/.texl
 ive2023/texmf-var/fonts/pk/ljfour/jknappen/ec/ectt1000.600pk></usr/share/texliv
 e/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10.pfb></usr/share/texlive/texm
@@ -195,12 +201,13 @@ amsfonts/cm/cmmi8.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfont
 s/cm/cmmi9.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cm
 r10.pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr6.pfb>
 </usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr7.pfb></usr/sh
-are/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></usr/share/texl
-ive/texmf-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/share/texlive/te
-xmf-dist/fonts/type1/public/amsfonts/cm/cmsy6.pfb></usr/share/texlive/texmf-dis
-t/fonts/type1/public/amsfonts/cm/cmsy7.pfb></usr/share/texlive/texmf-dist/fonts
-/type1/public/amsfonts/cm/cmsy9.pfb></usr/share/texlive/texmf-dist/fonts/type1/
-urw/times/utmb8a.pfb></usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmr8
-a.pfb></usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
-Output written on neurips_2026.pdf (15 pages, 329730 bytes).
+are/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr8.pfb></usr/share/texl
+ive/texmf-dist/fonts/type1/public/amsfonts/cm/cmr9.pfb></usr/share/texlive/texm
+f-dist/fonts/type1/public/amsfonts/cm/cmsy10.pfb></usr/share/texlive/texmf-dist
+/fonts/type1/public/amsfonts/cm/cmsy6.pfb></usr/share/texlive/texmf-dist/fonts/
+type1/public/amsfonts/cm/cmsy7.pfb></usr/share/texlive/texmf-dist/fonts/type1/p
+ublic/amsfonts/cm/cmsy9.pfb></usr/share/texlive/texmf-dist/fonts/type1/urw/time
+s/utmb8a.pfb></usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmr8a.pfb></
+usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmri8a.pfb>
+Output written on neurips_2026.pdf (19 pages, 352788 bytes).
 Transcript written on neurips_2026.log.

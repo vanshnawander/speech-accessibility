@@ -1,0 +1,22 @@
+% Generated from evidence/updates.json; do not hand-edit.
+\begin{table}[!htbp]
+\centering\scriptsize
+\caption{Continuation runs of the compact models, in the order they were started. Dev-1000 quick WER (\%) at the start, the best and the last evaluation; updates are optimizer steps completed when the run finished its epoch, was stopped (budget exhausted or no progress), or was paused.}
+\label{tab:laterruns}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lllrlrrr}
+\toprule
+Run & Starts from & Objective & Peak LR & Updates & Start & Best (step) & Last (step) \\
+\midrule
+Tiny RL v2 & Tiny RL v1, upd. 4,446 & RLOO $K{=}4$, sum & 1.0e-6 & 642 (stopped) & 16.57 & 16.20 (400) & 16.65 (600) \\
+Tiny RL v2 (cont.) & Tiny RL v2, upd. 642 & RLOO $K{=}4$, sum & 1.0e-6 & 3,342 (stopped) & 16.64 & 16.35 (2,300) & 16.64 (3,300) \\
+m24 epoch 2 & m24 epoch 1 & KD from Tiny RL & 1.5e-5 & 1,332 (complete) & 22.60 & 21.02 (700) & 21.67 (1,332) \\
+m24 RL & m24 epoch 2 & RLOO $K{=}4$, sum & 2.0e-6 & 3,141 (stopped) & 21.02 & 19.61 (1,900) & 19.84 (3,100) \\
+m15s2 epoch 3 & m15s2 epoch 2 & CE & 2.5e-5 & 1,332 (complete) & 31.88 & 30.59 (1,000) & 30.67 (1,332) \\
+m15s2 RL & m15s2 epoch 3 & RLOO $K{=}4$, sum & 2.0e-6 & 3,390 (stopped) & 30.59 & 29.29 (2,700) & 29.85 (3,300) \\
+m7g epoch 2 & m7g epoch 1 & KD from m15s2 & 2.0e-5 & 1,307 (complete) & 52.70 & 49.94 (1,100) & 50.22 (1,307) \\
+m5g epoch 2 & m5g epoch 1 & KD from m15s2 & 2.0e-5 & 1,307 (complete) & 63.53 & 59.96 (1,300) & 59.97 (1,307) \\
+m3g epoch 2 & m3g epoch 1 & KD from m15s2 & 2.0e-5 & 840 (paused) & 69.26 & 67.71 (800) & 67.71 (800) \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -10,7 +10,15 @@ Objectives, chosen by the config:
                   The teacher must use the same tokenizer (Tiny, Base, and students down to m10).
   RL              "objective": "rl" plus an "rl" settings block (see rl.py). The frozen
                   reference policy is config["init"]. A teacher, if given, joins the anchor.
-`init` may be a plain Hugging Face checkpoint or a cut-down student (student.py).
+`init` may be a plain Hugging Face checkpoint, a cut-down student (student.py) or an upcycled
+mixture of experts (moe.py). For an MoE, "moe": {"aux_weight": 0.01, "router_lr_multiplier": 10}
+adds the load-balancing loss and trains the routers at a higher learning rate (SFT/KD only).
+Data: "balanced" draws equally from duration buckets; "etiology_oversampling": {etiology: factor}
+adds extra presentations of the hardest etiologies, played at a random speed from
+"oversample_speed_range" (see data.oversample_by_etiology).
+"stable_losses": true switches CE, KL and RL log-probs to the log-space forms of Barron et
+al. (2026) that keep the target gradient past the FP32 precision cliff (see losses.py); it is
+part of the recipe and defaults to false so earlier runs resume unchanged.
 
 Fresh run: weights come from config["init"]; with init_optimizer=true the SOAP state
 saved next to them (trainer.pt) is loaded too, so training continues smoothly.
@@ -62,7 +70,7 @@ for _name in ('PYTORCH_ALLOC_CONF', 'PYTORCH_CUDA_ALLOC_CONF'):  # new and older
     os.environ.setdefault(_name, 'expandable_segments:True')
 import torch  # noqa: E402  (after the allocator setting above)
 
-from .data import (add_target_tokens, balance_by_duration, keep_training_fields,
+from .data import (add_target_tokens, balance_by_duration, keep_training_fields, oversample_by_etiology,
                    plan_epoch, read_jsonl, resolve, sha256, to_model_device, write_json)
 from . import families, losses
 from .soap import BlockSOAP
@@ -131,6 +139,15 @@ def format_duration(seconds):
     """e.g. 23412 -> '6h 30m'."""
     minutes = int(seconds // 60)
     return f'{minutes // 60}h {minutes % 60:02d}m'
+
+
+def code_fingerprint():
+    """SHA-256 over the moonshine package sources: logged at start so a run proves which code it ran."""
+    import hashlib
+    digest = hashlib.sha256()
+    for path in sorted(Path(__file__).parent.glob('*.py')):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:12]
 
 
 class GpuUtilization:
@@ -253,6 +270,8 @@ class Trainer:
         from .designs import Design
         design_file = Path(checkpoint_dir) / 'design.json'
         self.student_design = Design(**json.loads(design_file.read_text())) if design_file.exists() else None
+        moe_file = Path(checkpoint_dir) / 'moe.json'
+        self.moe_spec = json.loads(moe_file.read_text()) if moe_file.exists() else None
         model = self.family.load(checkpoint_dir).to(self.device)
         for parameter in model.parameters():
             parameter.requires_grad_(True)
@@ -260,6 +279,8 @@ class Trainer:
             # Granite's top-level wrapper refuses checkpointing; its LLM (the bulk of the compute) accepts it.
             target = model if model.supports_gradient_checkpointing else getattr(model, 'language_model', model)
             target.gradient_checkpointing_enable(gradient_checkpointing_kwargs={'use_reentrant': False})
+            if self.family.name == 'granite':  # the conformer encoder has no checkpointing switch of its own
+                families.checkpoint_layers(model.encoder.layers)
         model.config.use_cache = False
         model.generation_config.max_length = None  # generate() uses max_new_tokens instead
         self.family.prepare_for_training(model)  # dropout off; BatchNorm statistics frozen
@@ -298,14 +319,21 @@ class Trainer:
                 decoder_inputs = {key: value for key, value in inputs.items() if key not in self.family.encoder_keys}
                 logits = self.model(encoder_outputs=encoder_outputs, attention_mask=inputs['attention_mask'],
                                     **decoder_inputs, use_cache=False).logits
-            ce = losses.cross_entropy(logits, labels)
+            stable = self.config.get('stable_losses', False)
+            ce = losses.cross_entropy(logits, labels, stable=stable)
             kd_weight = self.config.get('kd_weight', 0.0)
             if self.teacher is None or not kd_weight:
-                return ce
-            with torch.no_grad():
-                teacher_logits = self.teacher(**inputs, use_cache=False).logits
-            kd = losses.distillation(logits, teacher_logits, labels, self.config.get('kd_temperature', 1.0))
-            return (1 - kd_weight) * ce + kd_weight * kd
+                loss = ce
+            else:
+                with torch.no_grad():
+                    teacher_logits = self.teacher(**inputs, use_cache=False).logits
+                kd = losses.distillation(logits, teacher_logits, labels, self.config.get('kd_temperature', 1.0),
+                                         stable=stable)
+                loss = (1 - kd_weight) * ce + kd_weight * kd
+            if self.moe_modules:  # Switch-style load balancing, summed over the MoE layers
+                aux_weight = self.config.get('moe', {}).get('aux_weight', 0.01)
+                loss = loss + aux_weight * sum(module.aux for module in self.moe_modules)
+            return loss
 
     def train_on_update(self, cpu_batches, row_groups):
         """Forward/backward over all microbatches of one update, then one optimizer step.
@@ -318,7 +346,7 @@ class Trainer:
         total_tokens = sum(int((batch['labels'] != -100).sum()) for batch in cpu_batches)
         total_rows = sum(len(rows) for rows in row_groups)
         self.optimizer.zero_grad(set_to_none=True)
-        mean_loss = 0.0
+        mean_loss = torch.zeros((), device=self.device)  # kept on the GPU: no sync per microbatch
         rl_stats = []
 
         def to_device(cpu_batch):
@@ -326,30 +354,38 @@ class Trainer:
 
         def backward(loss, share):
             """Accumulate share * gradient; backward right away so activations are freed."""
-            if not torch.isfinite(loss):
-                raise RuntimeError('Loss is not finite')
             (loss * share).backward()
-            return float(loss.detach()) * share
+            return loss.detach() * share
 
-        for cpu_batch, rows in zip(cpu_batches, row_groups):
-            if self.rl is not None:
-                share = len(rows) / total_rows
-                loss, stats = self.rl.loss(to_device(cpu_batch), rows, self.loss)
-                mean_loss += backward(loss, share)
-                rl_stats.append((stats, share))
-            else:
-                for piece in split_by_token_budget(cpu_batch, self.config['loss_tokens_per_forward']):
-                    batch = to_device(piece)
-                    share = int((batch['labels'] != -100).sum()) / total_tokens
-                    mean_loss += backward(self.loss(batch), share)
-                    del batch
+        # One autocast region for the whole update: the BF16 copies of the FP32 weights are cast
+        # once and reused by every microbatch instead of being recomputed for each one.
+        with self.autocast():
+            for cpu_batch, rows in zip(cpu_batches, row_groups):
+                if self.rl is not None:
+                    share = len(rows) / total_rows
+                    loss, stats = self.rl.loss(to_device(cpu_batch), rows, self.loss)
+                    mean_loss += backward(loss, share)
+                    rl_stats.append((stats, share))
+                else:
+                    for piece in split_by_token_budget(cpu_batch, self.config['loss_tokens_per_forward']):
+                        share = int((piece['labels'] != -100).sum()) / total_tokens  # counted on the CPU copy
+                        batch = to_device(piece)
+                        mean_loss += backward(self.loss(batch), share)
+                        del batch
+        # A single device sync per update: the loss must be finite before the weights move.
         grad_norm = torch.nn.utils.clip_grad_norm_(self.model.parameters(), self.config['grad_clip'],
                                                    error_if_nonfinite=True)
+        mean_loss = float(mean_loss)
+        if not math.isfinite(mean_loss):
+            raise RuntimeError('Loss is not finite')
         self.optimizer.step()
         self.optimizer.zero_grad(set_to_none=True)
         extra = {}
         if rl_stats:
             extra = {key: sum(stats[key] * share for stats, share in rl_stats) for key in rl_stats[0][0]}
+        if self.moe_modules:
+            from .moe import routing_summary
+            extra.update(routing_summary(self.model))
         return mean_loss, float(grad_norm), total_tokens, extra
 
     # ----- checkpoints ---------------------------------------------------
@@ -359,6 +395,10 @@ class Trainer:
         folder = Path(folder)
         self.model.config.use_cache = True  # inference default in the saved config
         try:
+            if self.moe_spec:
+                from .moe import save_moe
+                save_moe(self.model, self.moe_spec, self.processor, folder)
+                return
             if self.student_design:
                 from .student import save_student
                 save_student(self.model, self.student_design, self.processor, folder)
@@ -512,7 +552,17 @@ class Trainer:
 
         self.model = self.load_model(source)
         self.processor = self.family.load_processor(source)
-        self.optimizer = BlockSOAP(self.model.parameters(), lr=config['peak_lr'], betas=tuple(config['betas']),
+        from .moe import moe_modules, router_parameters
+        self.moe_modules = moe_modules(self.model)
+        groups = [{'params': list(self.model.parameters())}]
+        if self.moe_modules:
+            if config.get('objective', 'sft') == 'rl':
+                raise RuntimeError('RL is not implemented for mixture-of-experts models (routing statistics are stale)')
+            routers = set(id(p) for p in router_parameters(self.model))
+            groups = [{'params': [p for p in self.model.parameters() if id(p) not in routers]},
+                      {'params': [p for p in self.model.parameters() if id(p) in routers],
+                       'lr_scale': config.get('moe', {}).get('router_lr_multiplier', 1.0)}]
+        self.optimizer = BlockSOAP(groups, lr=config['peak_lr'], betas=tuple(config['betas']),
                                    weight_decay=config['weight_decay'], block_size=64,
                                    precondition_frequency=config['precondition_frequency'])
         self.epoch = self.cursor = self.step = 0
@@ -544,6 +594,10 @@ class Trainer:
         if config['balanced']:
             rows, summary = balance_by_duration(rows, config['seed'], config.get('balance_max_repeats'))
             write_json(self.run_dir / 'balanced_sampling.json', summary)
+        if config.get('etiology_oversampling'):
+            rows, summary = oversample_by_etiology(rows, config['seed'], config['etiology_oversampling'],
+                                                  config.get('oversample_speed_range'))
+            write_json(self.run_dir / 'etiology_oversampling.json', summary)
         self.rows = rows
         self.load_helpers()
         # Restore the random state last: building a student-format teacher consumes random numbers.
@@ -612,7 +666,7 @@ class Trainer:
             return self.latest
 
         total_updates = sum(len(plan) for plan in plans)
-        self.log({'event': 'start', 'resumed': bool(self.latest), 'device': self.device,
+        self.log({'event': 'start', 'resumed': bool(self.latest), 'device': self.device, 'code_sha256': code_fingerprint(),
                   'recordings_per_epoch': len(self.rows), 'updates_per_epoch': [len(p) for p in plans],
                   'step': self.step, 'epoch': self.epoch, 'cursor': self.cursor})
         fresh_run = not self.latest  # save_checkpoint() below sets self.latest
@@ -663,7 +717,7 @@ class Trainer:
                     updates_done = sum(len(p) for p in plans[:self.epoch]) + self.cursor
                     lr = learning_rate(updates_done, total_updates, config)
                     for group in self.optimizer.param_groups:
-                        group['lr'] = lr
+                        group['lr'] = lr * group.get('lr_scale', 1.0)
 
                     row_groups = [rows for rows, _ in futures]
                     cpu_batches = [wait_for_batch(future) for _, future in futures]
@@ -722,12 +776,14 @@ class Trainer:
         def padded(mb, key):
             if key == 'seconds':
                 return len(mb) * max(float(self.rows[i]['duration']) for i in mb)
+            if key == 'attention':  # padded rows x longest^2: the encoder's attention matrices (math kernel when padded)
+                return 0 if len(mb) == 1 else len(mb) * max(float(self.rows[i]['duration']) for i in mb) ** 2
             if key == 'tokens':
                 return len(mb) * max(len(self.rows[i]['tokens']) for i in mb)
             return len(mb)
 
         heaviest = {key: max(microbatches, key=lambda mb, k=key: padded(mb, k))
-                    for key in ('seconds', 'tokens', 'items')}
+                    for key in ('seconds', 'attention', 'tokens', 'items')}
         heaviest['longest_recording'] = max(microbatches, key=lambda mb: max(float(self.rows[i]['duration']) for i in mb))
 
         total_gb = torch.cuda.get_device_properties(0).total_memory / 1e9 if self.device == 'cuda' else None
@@ -808,6 +864,16 @@ class Trainer:
         gpu_utilization.close()
         return results
 
+    def profile_update(self, batches, row_groups):
+        """One update under the torch profiler; prints the operators that take the GPU and CPU time."""
+        from torch.profiler import ProfilerActivity, profile
+        with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA], record_shapes=False) as prof:
+            self.train_on_update(batches, row_groups)
+            torch.cuda.synchronize()
+        for sort_by in ('cuda_time_total', 'cpu_time_total'):
+            print(json.dumps({'profile_sorted_by': sort_by}), flush=True)
+            print(prof.key_averages().table(sort_by=sort_by, row_limit=25, max_name_column_width=70), flush=True)
+
     def _benchmark_updates(self, plan, pending, submit, timings, skip, gpu_utilization):
         """Run the planned updates for one benchmark policy, appending per-update timings."""
         prefetch = self.config['prefetch_updates']
@@ -819,7 +885,10 @@ class Trainer:
             waited = time.monotonic() - started
             if index == skip:
                 gpu_utilization.window()  # discard warm-up samples
-            self.train_on_update(batches, [rows for rows, _ in futures])
+            if index == skip and self.config.get('profile'):
+                self.profile_update(batches, [rows for rows, _ in futures])
+            else:
+                self.train_on_update(batches, [rows for rows, _ in futures])
             if self.device == 'cuda':
                 torch.cuda.synchronize()
             if index >= skip:

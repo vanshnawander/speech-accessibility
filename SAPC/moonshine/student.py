@@ -119,6 +119,9 @@ def save_student(model, design, processor, folder):
 def load_model(folder, dtype=torch.float32):
     """Load a student (design.json present) or any plain Hugging Face Moonshine checkpoint."""
     folder = Path(folder)
+    if (folder / 'moe.json').exists():
+        from .moe import load_moe
+        return load_moe(folder, dtype)
     if (folder / 'design.json').exists():
         from safetensors.torch import load_file
         design = Design(**json.loads((folder / 'design.json').read_text()))

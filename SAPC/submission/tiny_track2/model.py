@@ -17,7 +17,9 @@ Speed
   - Audio chunks are appended to a list and joined only when a decode runs.
 
 Final-decode beam width: read from decoding.json next to this file ({"final_beams": N}),
-default 1 (greedy). Partials are always greedy: they only need to be fast.
+default 1 (greedy). Partials are always greedy: they only need to be fast. decoding.json may
+also set "tokens_per_second" (the generation budget; students with a 1,024-token vocabulary
+need about 16 instead of 12).
 
 Environment variables (all optional):
   SAPC_TINY_THREADS          ONNX/torch intra-op threads (default 1)
@@ -75,6 +77,7 @@ class Model:
         settings_path = Path(__file__).resolve().parent / 'decoding.json'
         settings = json.loads(settings_path.read_text()) if settings_path.exists() else {}
         self.final_beams = int(os.environ.get('SAPC_TINY_FINAL_BEAMS', settings.get('final_beams', 1)))
+        self.tokens_per_second = float(settings.get('tokens_per_second', TOKENS_PER_SECOND))
         self._callback = None
         self.reset()
 
@@ -125,7 +128,7 @@ class Model:
         if len(audio) < MIN_SAMPLES:
             audio = np.pad(audio, (0, MIN_SAMPLES - len(audio)))
         inputs = self.processor(audio, sampling_rate=SAMPLE_RATE, return_tensors='pt')
-        limit = int(TOKENS_BASE + TOKENS_PER_SECOND * len(audio) / SAMPLE_RATE)
+        limit = int(TOKENS_BASE + self.tokens_per_second * len(audio) / SAMPLE_RATE)
         tokens = self.model.generate(**inputs, max_new_tokens=limit, do_sample=False, num_beams=beams,
                                      length_penalty=1.0, use_cache=True)
         return self.processor.decode(tokens[0], skip_special_tokens=True).strip()
