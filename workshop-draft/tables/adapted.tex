@@ -1,16 +1,15 @@
+% Official-scorer results on the full development set; Tiny's row uses the macros rendered from evidence/updates.json.
 \begin{table}[!htbp]
-\centering\small
-\caption{Adapted models on the full development set, official scorer, GPU decoding. ``Initial'' is the pretrained model's WER; FT: fine-tuning. Parameter counts are for the merged or fully trained model.}
+\centering\footnotesize
+\caption{Adapted models on the full development set: the pretrained model's WER and the best adapted checkpoint of each model (percentages). Cohere, Parakeet and Streaming Medium decode greedily on GPU; Tiny is the exported package of Section~\ref{sec:compact} with beam 4. Each adaptation stage is listed in Table~\ref{tab:adaptedstages}.}
 \label{tab:adapted}
-\begin{tabular}{lrrlrr}
-\toprule Model & Params (M) & Initial & Adaptation / checkpoint & WER (\%) & CER (\%) \\
+\begin{tabular}{lrlrrr}
+\toprule Model & Params (M) & Adaptation & Initial WER & WER & CER \\
 \midrule
-Cohere Transcribe & 2,065.65 & 18.86 & LoRA r32, epoch 3, merged & 8.41 & 5.60 \\
-Parakeet Ultra & 627.01 & 24.47 & LoRA r8, step 4,600 & 15.04 & 10.12 \\
-Parakeet Ultra & 627.01 & & Full FT, AdamW & 14.96 & 10.00 \\
-Parakeet Ultra & 627.01 & & Full FT, SOAP, step 22,000 & 13.12 & 8.99 \\
-Moonshine Str.\ Medium & 265.90 & 45.12 & Full FT, step 6,500 & 17.88 & 12.49 \\
-Moonshine Tiny & 27.09 & 39.50 & Full FT, epoch 5 & 20.00 & 13.95 \\
+Cohere Transcribe & 2,065.65 & LoRA, merged & 18.86 & 8.41 & 5.60 \\
+Parakeet Ultra & 627.01 & LoRA, then full FT with SOAP & 24.47 & 13.12 & 8.99 \\
+Moonshine Str.\ Medium & 265.90 & Full FT & 45.12 & 17.88 & 12.49 \\
+Moonshine Tiny & 27.09 & Full FT, SOAP, RL & 39.50 & \TinyOfficialBeamFour & \TinyOfficialBeamFourCER \\
 \bottomrule
 \end{tabular}
 \end{table}

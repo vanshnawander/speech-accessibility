@@ -122,6 +122,30 @@ def main():
     def exists(path):
         return (ROOT / path).exists()
 
+    # Data distribution of the full released Train and Dev sets, from the challenge's own manifest CSV
+    # for Train (copied from the training volume; the local training manifest is a subset) and the Dev
+    # manifest, by duration bucket (the error analysis's buckets) and by etiology.
+    from moonshine.analyze import duration_bucket, DURATION_EDGES
+
+    def distribution(path):
+        if path.endswith('.csv'):
+            with register(path).open(newline='', encoding='utf-8') as stream:
+                rows = [{**r, 'duration': float(r['duration'])} for r in csv.DictReader(stream)]
+        else:
+            rows = [json.loads(line) for line in register(path).open()]
+        def summarize(group):
+            return {'recordings': len(group), 'hours': sum(r['duration'] for r in group) / 3600,
+                    'speakers': len({r['speaker'] for r in group})}
+        by_duration = {label: summarize([r for r in rows if duration_bucket(r['duration']) == label])
+                       for _, _, label in DURATION_EDGES}
+        by_etiology = {e: summarize([r for r in rows if r['etiology'] == e]) for e in sorted({r['etiology'] for r in rows})}
+        return {'total': summarize(rows), 'by_duration': by_duration, 'by_etiology': by_etiology}
+
+    data_distribution = {'train': distribution('SAPC/manifests/full/Train.csv'),
+                         'dev': distribution('SAPC/manifests/dev.jsonl')}
+    unseen_ids = {json.loads(line)['id'] for line in register('SAPC/manifests/dev_unseen.jsonl').open()}
+    data_distribution['dev_unseen_prompt_recordings'] = len(unseen_ids)
+
     manifest = register('SAPC/manifests/dev.jsonl')
     rows = [json.loads(line) for line in manifest.open()]
     by_id = {row['id']: row for row in rows}
@@ -316,7 +340,7 @@ def main():
               'cohere_rl_v2': cohere_rl_v2_rescored, 'ladder': ladder, 'students_full_dev': students_full,
               'official_tiny_full_dev': official_tiny, 'later_runs': later_runs, 'cpu_dev300': cpu,
               'onnx_parity': {'recordings': parity['parity_recordings'], 'mismatches': len(parity['mismatches'])},
-              'packages': packages, 'latency_subset': latency_subset,
+              'packages': packages, 'latency_subset': latency_subset, 'data_distribution': data_distribution,
               'analyses': analyses, 'cohere_chunking': chunking, 'tiny_runs': tiny_runs,
               'published_models': ['sapc2-cohere-transcribe-sft', 'sapc2-cohere-transcribe-sft-v1', 'sapc2-moonshine-tiny-rl',
                                    'sapc2-moonshine-m24', 'sapc2-moonshine-m15s', 'sapc2-moonshine-m10s', 'sapc2-moonshine-m7g',

@@ -140,34 +140,42 @@ def main():
     parser.add_argument('--max-mismatch-fraction', type=float, default=0.05)
     parser.add_argument('--tokens-per-second', type=float, default=None,
                         help='generation budget per second of audio (default 12 for the 32k vocabulary, 16 for 1,024 tokens)')
+    parser.add_argument('--rezip-only', action='store_true',
+                        help='keep the exported ONNX checkpoint in <out>/package; refresh model.py, setup.sh and decoding.json and zip')
     args = parser.parse_args()
     out = SAPC / args.out
     package = out / 'package'
     staged = out / 'staged_checkpoint'
-    if package.exists():
-        shutil.rmtree(package)
-    vocab_size = stage_checkpoint(SAPC / args.checkpoint, staged)
-    export_onnx(staged, package / 'checkpoint')
+    if args.rezip_only:
+        if not (package / 'checkpoint' / 'encoder_model.onnx').exists():
+            raise SystemExit(f'No exported checkpoint under {package}; run without --rezip-only first')
+        vocab_size = json.loads((package / 'checkpoint' / 'config.json').read_text())['vocab_size']
+    else:
+        if package.exists():
+            shutil.rmtree(package)
+        vocab_size = stage_checkpoint(SAPC / args.checkpoint, staged)
+        export_onnx(staged, package / 'checkpoint')
     shutil.copy2(SAPC / 'submission/tiny_track2/model.py', package / 'model.py')
     shutil.copy2(SAPC / 'submission/tiny_track2/setup.sh', package / 'setup.sh')
     # The 1,024-token vocabulary spells words in ~32% more tokens, so its generation budget is larger.
     tokens_per_second = args.tokens_per_second or (12.0 if vocab_size >= 32768 else 16.0)
     (package / 'decoding.json').write_text(json.dumps({'final_beams': args.final_beams, 'tokens_per_second': tokens_per_second}))
 
-    checked, mismatches = parity(staged, package / 'checkpoint', args.parity_recordings)
-    report = {'checkpoint': str(args.checkpoint), 'parity_recordings': checked, 'mismatches': mismatches}
-    (out / 'build_report.json').write_text(json.dumps(report, indent=2))
-    print(json.dumps({'parity_recordings': checked, 'mismatches': len(mismatches)}))
-    # FP32 rounding in ONNX Runtime can flip a near-tie in greedy decoding on long recordings,
-    # so a few differing transcripts are expected; many would mean a broken export. The
-    # package's own Dev WER (evaluate_package.py) is the real acceptance test.
-    if len(mismatches) > args.max_mismatch_fraction * checked:
-        raise SystemExit('Too many ONNX transcripts differ from PyTorch; not zipping. See build_report.json')
+    if not args.rezip_only:
+        checked, mismatches = parity(staged, package / 'checkpoint', args.parity_recordings)
+        report = {'checkpoint': str(args.checkpoint), 'parity_recordings': checked, 'mismatches': mismatches}
+        (out / 'build_report.json').write_text(json.dumps(report, indent=2))
+        print(json.dumps({'parity_recordings': checked, 'mismatches': len(mismatches)}))
+        # FP32 rounding in ONNX Runtime can flip a near-tie in greedy decoding on long recordings,
+        # so a few differing transcripts are expected; many would mean a broken export. The
+        # package's own Dev WER (evaluate_package.py) is the real acceptance test.
+        if len(mismatches) > args.max_mismatch_fraction * checked:
+            raise SystemExit('Too many ONNX transcripts differ from PyTorch; not zipping. See build_report.json')
 
     archive = out / f'submission_beam{args.final_beams}.zip'
     with zipfile.ZipFile(archive, 'w', zipfile.ZIP_DEFLATED) as zf:
         for path in sorted(package.rglob('*')):
-            if path.is_file():
+            if path.is_file() and '__pycache__' not in path.parts and path.suffix != '.pyc':
                 zf.write(path, path.relative_to(package))
     print(f'wrote {archive} ({archive.stat().st_size / 1e6:.1f} MB)')
 

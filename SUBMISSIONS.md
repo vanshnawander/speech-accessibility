@@ -1,5 +1,19 @@
 # Local ASR submission files
 
+## Track 2 packages built with the ONNX-only runtime (31 October 2026)
+
+Rebuilt after the Codabench evaluation failed to import optimum (`ModuleNotFoundError: ORTModelForSpeechSeq2Seq`): `model.py` now runs the three ONNX graphs with onnxruntime directly and `setup.sh` installs only onnxruntime, numpy and tokenizers. Transcripts are identical to the previous packages (greedy 63/63, beam 4 100/100 on Dev recordings; Dev-300 WER/CER unchanged). Verified by unzipping and running the challenge's `local_decode.py` with a bare system Python (setup.sh builds the venv, model.py loads from it).
+
+| Model | Final decode | Official full-Dev WER / CER | Size | Local ZIP |
+| --- | --- | ---: | ---: | --- |
+| Moonshine Tiny, SFT + SOAP + RL (27.09M) | beam 4 | 16.68 / 11.52 | 240 MB | `SAPC/runs/submissions/tiny_rl_step4446/submission_beam4.zip` |
+| Moonshine Tiny, SFT + SOAP + RL (27.09M) | greedy | 18.57 / 12.73 | 240 MB | `SAPC/runs/submissions/tiny_rl_step4446/submission_beam1.zip` |
+| m24, 2 epochs + RL (23.77M) | beam 4 | 19.69 / 13.62 | 216 MB | `SAPC/runs/submissions/m24_rl2_track2/submission_beam4.zip` |
+| m15s2, 3 epochs + RL (14.63M) | beam 4 | 28.31 / 17.92 | 80 MB | `SAPC/runs/submissions/m15s2_rl2_track2/submission_beam4.zip` |
+
+The tables below are the older (October 2026, first two weeks) index of legacy packages and are kept for reference.
+
+
 Workspace: `/home/vanshnawander/Documents/speech-accessibility`
 
 This index lists local ZIPs for Moonshine (Track 2, CPU streaming) and Parakeet (Track 1, unconstrained ASR). Metrics in the checkpoint tables are quick Dev500 scores, not official full-Dev or leaderboard scores.

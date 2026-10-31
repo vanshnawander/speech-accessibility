@@ -73,13 +73,29 @@ def main():
     assert all(r['recordings'] == 47929 for r in students.values())
     order = ['tiny_rl_step4446', 'tiny_rl_v2_s400', 'm24', 'm24_rl2', 'm15s2', 'm15s2_rl2', 'm10s', 'm7g', 'm7g_e2',
              'm5g', 'm5g_e2', 'm3g', 'm2s']
-    compact = rows('compact_full')
+    compact = rows('compact_stages')
     assert len(compact) == len(order)
     for row, name in zip(compact, order, strict=True):
         greedy, beam4 = students.get((name, 1)), students.get((name, 4))
         assert row[1] == f"{(greedy or beam4)['parameters']/1e6:.2f}"
         assert row[3:5] == ([pct(greedy['wer']), pct(greedy['cer'])] if greedy else ['--', '--'])
         assert row[5:7] == ([pct(beam4['wer']), pct(beam4['cer'])] if beam4 else ['--', '--'])
+    # The main-paper table keeps one row per model: its last training stage, plus the official score where it was run.
+    best = ['tiny_rl_step4446', 'm24_rl2', 'm15s2_rl2', 'm10s', 'm7g_e2', 'm5g_e2', 'm3g', 'm2s']
+    main_rows = rows('compact_full')
+    assert len(main_rows) == len(best)
+    for row, name in zip(main_rows, best, strict=True):
+        greedy, beam4 = students[(name, 1)], students.get((name, 4))
+        assert row[1] == f"{greedy['parameters']/1e6:.2f}"
+        for cells, record, beam in ((row[3:5], greedy, 1), (row[5:7], beam4, 4)):
+            if record is None:
+                assert cells == ['--', '--']
+                continue
+            official = data['official_tiny_full_dev'].get(str(beam)) if name == 'tiny_rl_step4446' else record.get('official')
+            shown = official or record
+            assert cells == [pct(shown['wer']), pct(shown['cer'])], (name, beam, cells)
+        if name in ('tiny_rl_step4446', 'm24_rl2', 'm15s2_rl2'):  # the body's one number per model is the official one
+            assert (data['official_tiny_full_dev'].get('4') if name == 'tiny_rl_step4446' else beam4.get('official'))
     # The error table lists the same models in the same order, at beam 4 where it was run, else greedy.
     expected = []
     for name in order:
@@ -107,7 +123,7 @@ def main():
 
     # CPU packages: the later rows come from the ledger; the earlier rows are the 20 October official measurements.
     packages = data['packages']
-    labels = {'Tiny, SFT + RL': 'tiny_rl_step4446', 'm24, 2 ep. + RL': 'm24_rl2', 'm15s2, 3 ep. + RL': 'm15s2_rl2'}
+    labels = {'Tiny': 'tiny_rl_step4446', 'm24': 'm24_rl2', 'm15s2': 'm15s2_rl2'}
     later_rows = [row for row in rows('packages') if row[-1] == 'B']
     assert len(later_rows) == len(packages) == 3
     for row in later_rows:
@@ -119,7 +135,7 @@ def main():
         assert row[5:8] == [ms(lat['ttft']['median']), ms(lat['stable_ttft']['median']), ms(lat['ttlt']['median'])]
         assert lat['recordings'] == 100 and lat['ttft']['count'] == 100
     assert [row[:5] for row in rows('packages') if row[-1] != 'B'] == [
-        ['Tiny, SFT epoch 5', '27.09', 'FP32', '20.10', '14.05'], ['FastConformer CTC', '26.46', 'INT8', '27.36', '16.31'],
+        ['FastConformer CTC', '26.46', 'INT8', '27.36', '16.31'],
         ['Pruned FastConformer', '5.87', 'FP32', '53.31', '34.71'], ['Causal conv.\\ CTC', '1.06', 'FP32', '67.74', '36.45']]
     for row in rows('package_detail'):
         name = labels[row[0]]
@@ -133,6 +149,39 @@ def main():
             assert cost['recordings'] == 300
     for p in packages.values():
         assert p['parity']['mismatches'] == 0 or p['label'] == 'Tiny SFT+RL'
+
+    # Data distribution: every row against the ledger, and the parts add up to the totals.
+    dist = data['data_distribution']
+    for split in ('train', 'dev'):
+        d = dist[split]
+        for key in ('by_duration', 'by_etiology'):
+            assert sum(g['recordings'] for g in d[key].values()) == d['total']['recordings']
+            assert abs(sum(g['hours'] for g in d[key].values()) - d['total']['hours']) < 1e-6
+    assert dist['dev']['total']['recordings'] == 47929 and dist['train']['total']['recordings'] == 336075
+    assert dist['train']['total']['speakers'] == 875 and dist['dev']['total']['speakers'] == 124
+    body_rows = [r for r in rows('data') if r[0] not in ('Duration (s)', 'Etiology') and not r[0].startswith('\\cmidrule')]
+    duration_rows = [r for r in body_rows if len(r) == 5]
+    etiology_rows = [r for r in body_rows if len(r) == 7]
+    expected = []
+    for label in dist['train']['by_duration']:
+        if label == '<=1s':
+            continue
+        t, d = dict(dist['train']['by_duration'][label]), dict(dist['dev']['by_duration'][label])
+        if label == '1-2s':  # the renderer folds the sub-second recordings into the first bucket
+            for g, split in ((t, 'train'), (d, 'dev')):
+                for k in ('recordings', 'hours'):
+                    g[k] += dist[split]['by_duration']['<=1s'][k]
+        expected.append([f"{t['recordings']:,}", f"{t['hours']:,.1f}", f"{d['recordings']:,}", f"{d['hours']:,.1f}"])
+    t, d = dist['train']['total'], dist['dev']['total']
+    expected.append([f"{t['recordings']:,}", f"{t['hours']:,.1f}", f"{d['recordings']:,}", f"{d['hours']:,.1f}"])
+    assert [r[1:] for r in duration_rows if r[0] != ''] == expected, 'duration table differs from the ledger'
+    expected = []
+    for e in list(dist['train']['by_etiology']) + ['total']:
+        t = dist['train']['total'] if e == 'total' else dist['train']['by_etiology'][e]
+        d = dist['dev']['total'] if e == 'total' else dist['dev']['by_etiology'][e]
+        expected.append([f"{t['speakers']:,}", f"{t['recordings']:,}", f"{t['hours']:,.1f}",
+                         f"{d['speakers']:,}", f"{d['recordings']:,}", f"{d['hours']:,.1f}"])
+    assert [r[1:] for r in etiology_rows if r[0] != ''] == expected, 'etiology table differs from the ledger'
 
     for row, record in zip(rows('chunking'), data['cohere_chunking'], strict=True):
         assert row == [str(record['window_seconds']), pct(record['wer']), pct(record['cer'])]
@@ -155,6 +204,9 @@ def main():
         t = tiny['by_etiology'][key]
         assert row[1:] == [f"{c['recordings']:,}", pct(c['wer']), pct(t['wer']), pct(c['share_of_all_errors']), pct(t['share_of_all_errors'])]
 
+    body = '\n'.join((PAPER / f).read_text() for f in ('introduction.tex', 'methodology.tex', 'results.tex', 'limitations.tex', 'conclusion.tex'))
+    assert 'Dev-1000' not in body, 'the internal selection subset must stay out of the main text'
+    assert not re.search(r'\bquick\b', body, re.IGNORECASE), 'the body reports one WER per model, without scorer names'
     aux = (PAPER / 'neurips_2026.aux').read_text()
     body_end = int(re.search(r'\\newlabel\{body:end\}\{\{[^}]*\}\{(\d+)\}', aux).group(1))
     refs_end = int(re.search(r'\\newlabel\{main:end\}\{\{[^}]*\}\{(\d+)\}', aux).group(1))

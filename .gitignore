@@ -33,3 +33,6 @@ cohere-transcribe/
 *.wav
 *.json
 
+
+# Full training manifests (over GitHub size limit)
+/SAPC/manifests/full/
