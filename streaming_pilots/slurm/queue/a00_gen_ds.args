@@ -1,0 +1,9 @@
+# synthetic DS speech: per-disorder F5-TTS (p1t_101390) reads Taskmaster conversational text (no SAPC text, no digits); target durations drawn from real DS Train durations; ASR-filtered (WER <= 25); keeps 4 h; deletes the TTS model after
+p1u_synth_gen
+--etiology
+ds
+--model-file
+data/tts/f5tts_ds.pt
+--hours
+4
+--delete-model

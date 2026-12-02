@@ -1,0 +1,11 @@
+#wait_for=104553,104785
+# uniform soup of the 80 ms-chunk runs a48 (103485), a49 (103579), a52 (104553) and a53 (104785): candidate for TTFT < 0.70 s at a smaller WER cost than lambda 0.0125 (c7: 0.634 s but full Dev 14.95); saved uniform
+p8b_greedy_soup
+--candidates
+103485,103579,104553,104785
+--eval-grid
+70:0,1,6
+--select-context
+70,1
+--save
+uniform

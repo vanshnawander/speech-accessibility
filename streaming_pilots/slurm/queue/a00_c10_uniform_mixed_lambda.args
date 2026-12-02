@@ -1,0 +1,10 @@
+# uniform soup of c5's 10 lambda-0.0075/0.01 members and c8's 4 lambda-0.0125 members (all fine-tuned from p8b_96722): does mixing in the high-lambda models cut emit time at a smaller WER cost than c8? saved uniform
+p8b_greedy_soup
+--candidates
+99057,99280,98168,99701,99513,99834,99961,100209,100264,100376,102802,102913,103169,103278
+--eval-grid
+70:1,6
+--select-context
+70,1
+--save
+uniform

@@ -1,0 +1,11 @@
+#wait_for=110478,110616,110684,110685
+# uniform soup of c12's 12 members plus a71 (verbatim 700 : teacher 300, 110478), a72 (λ 0.005, 110616), a73 (heavier CP/DS, 110684), a74 (λ 0.01, 110685): more recipe diversity in the synthetic-data soup; control c12 (Dev-1000 11.63 at 160 ms); saved uniform
+p8b_greedy_soup
+--candidates
+103485,103579,104553,104785,105040,108777,108771,109746,109834,109876,109993,110000,110478,110616,110684,110685
+--eval-grid
+70:0,1,6
+--select-context
+70,1
+--save
+uniform

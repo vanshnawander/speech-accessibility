@@ -1,4 +1,4 @@
-This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.5.3)  31 OCT 2026 14:04
+This is pdfTeX, Version 3.141592653-2.6-1.40.25 (TeX Live 2023/Debian) (preloaded format=pdflatex 2026.5.3)  31 OCT 2026 17:47
 entering extended mode
  restricted \write18 enabled.
  %&-line parsing enabled.
@@ -571,7 +571,7 @@ Underfull \vbox (badness 5681) has occurred while \output is active []
 
  [3])
 (./results.tex (./tables/adapted.tex) [4] (./tables/updates/compact_full.tex)
-<figures/updates_ladder_and_duration.pdf, id=220, 585.38701pt x 166.22101pt>
+<figures/updates_ladder_and_duration.pdf, id=221, 585.38701pt x 166.22101pt>
 File: figures/updates_ladder_and_duration.pdf Graphic file (type pdf)
 <use figures/updates_ladder_and_duration.pdf>
 Package pdftex.def Info: figures/updates_ladder_and_duration.pdf  used on input
@@ -580,9 +580,6 @@ Package pdftex.def Info: figures/updates_ladder_and_duration.pdf  used on input
 
 [5] (./tables/updates/packages.tex) [6 <./figures/updates_ladder_and_duration.p
 df>]) (./limitations.tex) (./conclusion.tex) (./neurips_2026.bbl
-Underfull \vbox (badness 1783) has occurred while \output is active []
-
- [7]
 Underfull \hbox (badness 2582) in paragraph at lines 17--23
 []\T1/ptm/m/n/10 (+20) Cohere Labs.  Co-here Tran-scribe: cohere-transcribe-03-
 2026 model card.  Hug-
@@ -594,7 +591,7 @@ Underfull \hbox (badness 10000) in paragraph at lines 17--23
 s : / / huggingface . co / CohereLabs /
  []
 
-[8]) [9] (./appendix.tex
+[7] [8]) [9] (./appendix.tex
 Underfull \hbox (badness 10000) in paragraph at lines 10--11
  []\T1/ptm/b/n/10 (+20) Evidence.[] \T1/ptm/m/n/10 (+20) Ev-ery gen-er-ated ta-
 ble and macro in this pa-per is ren-dered from
@@ -622,7 +619,7 @@ tm/m/n/10 (+20) )
 [10
 
 ] [11] (./tables/updates/cohere_runs.tex)
-<figures/updates_cohere_runs.pdf, id=357, 375.804pt x 180.675pt>
+<figures/updates_cohere_runs.pdf, id=362, 375.804pt x 180.675pt>
 File: figures/updates_cohere_runs.pdf Graphic file (type pdf)
 <use figures/updates_cohere_runs.pdf>
 Package pdftex.def Info: figures/updates_cohere_runs.pdf  used on input line 69
@@ -636,7 +633,7 @@ Package pdftex.def Info: figures/updates_cohere_runs.pdf  used on input line 69
 (./tables/updates/errors.tex) (./tables/updates/duration.tex)
 (./tables/updates/chunking.tex) [16] (./tables/updates/cpu_tiny.tex)
 (./tables/updates/package_detail.tex) (./tables/streaming_latency.tex)
-<figures/5m_latency_mechanism.pdf, id=430, 528.775pt x 218.01402pt>
+<figures/5m_latency_mechanism.pdf, id=434, 528.775pt x 218.01402pt>
 File: figures/5m_latency_mechanism.pdf Graphic file (type pdf)
 <use figures/5m_latency_mechanism.pdf>
 Package pdftex.def Info: figures/5m_latency_mechanism.pdf  used on input line 1
@@ -645,7 +642,7 @@ Package pdftex.def Info: figures/5m_latency_mechanism.pdf  used on input line 1
  [17]
 (./tables/cohere_decoding.tex) (./tables/baselines.tex [18])
 (./tables/additional_models.tex)
-<figures/full_dev_learning_curves.pdf, id=452, 500.13599pt x 192.60144pt>
+<figures/full_dev_learning_curves.pdf, id=455, 500.13599pt x 192.60144pt>
 File: figures/full_dev_learning_curves.pdf Graphic file (type pdf)
 <use figures/full_dev_learning_curves.pdf>
 Package pdftex.def Info: figures/full_dev_learning_curves.pdf  used on input li
@@ -667,7 +664,7 @@ Here is how much of TeX's memory you used:
  35200 multiletter control sequences out of 15000+600000
  603722 words of font info for 252 fonts, out of 8000000 for 9000
  14 hyphenation exceptions out of 8191
- 75i,12n,79p,1910b,597s stack positions out of 10000i,1000n,20000p,200000b,200000s
+ 75i,12n,79p,1897b,599s stack positions out of 10000i,1000n,20000p,200000b,200000s
  </home/vanshnawander/.texlive2023/texmf-var/fonts/pk/ljfour/jknappen/ec/ectt
 1000.600pk></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmbx10
 .pfb></usr/share/texlive/texmf-dist/fonts/type1/public/amsfonts/cm/cmex10.pfb><
@@ -688,10 +685,10 @@ xmf-dist/fonts/type1/public/amsfonts/cm/cmsy9.pfb></usr/share/texlive/texmf-dis
 t/fonts/type1/urw/times/utmb8a.pfb></usr/share/texlive/texmf-dist/fonts/type1/u
 rw/times/utmr8a.pfb></usr/share/texlive/texmf-dist/fonts/type1/urw/times/utmri8
 a.pfb>
-Output written on neurips_2026.pdf (20 pages, 384720 bytes).
+Output written on neurips_2026.pdf (20 pages, 384551 bytes).
 PDF statistics:
- 658 PDF objects out of 1000 (max. 8388607)
- 499 compressed objects within 5 object streams
+ 662 PDF objects out of 1000 (max. 8388607)
+ 502 compressed objects within 6 object streams
  129 named destinations out of 1000 (max. 500000)
  45749 words of extra memory for PDF output out of 51595 (max. 10000000)
 

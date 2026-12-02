@@ -1,0 +1,10 @@
+# uniform latency soup: average of ALL delay-penalised KD runs from the gen-1 soup (c4 showed uniform 10.55 vs greedy 11.09 on the held-out half at 160 ms); saved with --save uniform
+p8b_greedy_soup
+--candidates
+99057,99280,98168,99701,99513,99834,99961,100209,100264,100376
+--eval-grid
+70:1,6
+--select-context
+70,1
+--save
+uniform

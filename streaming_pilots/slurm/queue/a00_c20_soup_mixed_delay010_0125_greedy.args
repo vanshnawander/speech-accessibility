@@ -1,0 +1,10 @@
+# mixed-λ greedy soup over all λ 0.01 synthetic runs (a74 110685, a82 111605, a85 112110, a86 112111) and c16's λ 0.0125 members (111491, 108781, 111094, 102802, 111492); compare with c18 (Dev-1000 12.11 at 160 ms) and c16 (full Dev 14.64 at 0.642 s)
+p8b_greedy_soup
+--candidates
+110685,111605,112110,112111,111491,108781,111094,102802,111492
+--eval-grid
+70:0,1,6
+--select-context
+70,1
+--save
+greedy

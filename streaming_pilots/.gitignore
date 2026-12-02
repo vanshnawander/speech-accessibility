@@ -1,0 +1,14 @@
+# Data, results, models and generated output never go to git (data stays private; models are tracked on HF).
+results/
+ada_mirror/
+data/
+models/
+site/
+session_*/
+*.nemo
+*.pt
+*.ckpt
+*.tar
+*.flac
+*.jsonl
+__pycache__/

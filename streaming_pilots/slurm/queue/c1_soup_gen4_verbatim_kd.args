@@ -1,0 +1,9 @@
+#wait_for=99126,99162,99191
+# fourth-generation greedy soup: b1's members plus the verbatim + Cohere-KD runs (a12-a17), all started from the gen-1 soup; selected at 160 ms
+p8b_greedy_soup
+--candidates
+99073,99040,99057,99126,99162,99191,98097,98740,97995,98853,98098,98636
+--eval-grid
+70:1,6
+--select-context
+70,1

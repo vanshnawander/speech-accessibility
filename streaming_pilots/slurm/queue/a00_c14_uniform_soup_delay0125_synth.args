@@ -1,0 +1,10 @@
+# uniform soup of λ 0.0125 runs: c7's five members (102802, 102913, 103169, 103278, 103295) + the synthetic-data runs a63 (108781), a77 (111093), a78 (111094): a TTFT < 0.70 s candidate with lower WER than c7 (Dev-1000 12.46 at 160 ms, full Dev 14.95 at 0.634 s); saved uniform
+p8b_greedy_soup
+--candidates
+102802,102913,103169,103278,103295,108781,111093,111094
+--eval-grid
+70:0,1,6
+--select-context
+70,1
+--save
+uniform

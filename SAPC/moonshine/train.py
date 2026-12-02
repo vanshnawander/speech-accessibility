@@ -16,6 +16,7 @@ adds the load-balancing loss and trains the routers at a higher learning rate (S
 Data: "balanced" draws equally from duration buckets; "etiology_oversampling": {etiology: factor}
 adds extra presentations of the hardest etiologies, played at a random speed from
 "oversample_speed_range" (see data.oversample_by_etiology).
+"stem_strides": [64, 3, 1] halves the stem's downsampling (12 ms frames instead of 24 ms; stem.py).
 "stable_losses": true switches CE, KL and RL log-probs to the log-space forms of Barron et
 al. (2026) that keep the target gradient past the FP32 precision cliff (see losses.py); it is
 part of the recipe and defaults to false so earlier runs resume unchanged.

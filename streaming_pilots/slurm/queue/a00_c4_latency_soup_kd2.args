@@ -1,0 +1,9 @@
+#wait_for=100209,100264
+# latency soup v2: delay-penalised KD runs from the gen-1 soup (a13, a22 [best fast: 13.69 / 0.74 s], s7, a23, a25, a26, a27, a29/a30 trained at 160 ms only), selected at 160 ms
+p8b_greedy_soup
+--candidates
+99280,99057,98168,99701,99513,99834,99961,100209,100264
+--eval-grid
+70:1,6
+--select-context
+70,1

@@ -1,0 +1,9 @@
+# synthetic ALS speech: per-disorder F5-TTS (p1t_101676) reads Taskmaster conversational text (no SAPC text, no digits); durations drawn from real ALS Train; ASR-filtered (WER <= 25); keeps 4 h; deletes the TTS model after
+p1u_synth_gen
+--etiology
+als
+--model-file
+data/tts/f5tts_als.pt
+--hours
+4
+--delete-model

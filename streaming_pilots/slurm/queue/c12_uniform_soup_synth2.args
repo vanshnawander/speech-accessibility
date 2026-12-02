@@ -1,0 +1,11 @@
+#wait_for=109876,109993,110000
+# uniform soup of c11's eight members plus a65 (109834), a68 (a61 24k steps, 109876), a69 (second a61 replicate, 109993) and a67 (all five synthetic, 110000): does a bigger synthetic-data soup keep improving over c11 (Dev-1000 11.70 at 160 ms)? saved uniform
+p8b_greedy_soup
+--candidates
+103485,103579,104553,104785,105040,108777,108771,109746,109834,109876,109993,110000
+--eval-grid
+70:0,1,6
+--select-context
+70,1
+--save
+uniform

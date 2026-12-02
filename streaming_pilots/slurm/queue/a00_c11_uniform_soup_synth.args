@@ -1,0 +1,10 @@
+# uniform soup of c9's members (a48 103485, a49 103579, a52 104553, a53 104785) plus the four synthetic-data runs a58 (105040), a62 (108777), a61 (108771), a64 (109746): single synthetic runs gain only ~0.1-0.2 on full Dev (within seed noise), so pool them; control c9 (full Dev 12.99 / 13.54); saved uniform
+p8b_greedy_soup
+--candidates
+103485,103579,104553,104785,105040,108777,108771,109746
+--eval-grid
+70:0,1,6
+--select-context
+70,1
+--save
+uniform

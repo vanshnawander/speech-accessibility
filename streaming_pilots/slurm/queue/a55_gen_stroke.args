@@ -1,0 +1,9 @@
+# synthetic stroke speech: per-disorder F5-TTS (p1t_101628) reads Taskmaster conversational text (no SAPC text, no digits); target durations drawn from real stroke Train durations; ASR-filtered (WER <= 25); keeps 4 h; deletes the TTS model after
+p1u_synth_gen
+--etiology
+stroke
+--model-file
+data/tts/f5tts_stroke.pt
+--hours
+4
+--delete-model

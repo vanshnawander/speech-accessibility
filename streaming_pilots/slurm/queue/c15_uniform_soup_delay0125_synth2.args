@@ -1,0 +1,11 @@
+#wait_for=111491,111492
+# c14's eight λ 0.0125 members plus a79 (a61 at λ 0.0125, 111491) and a80 (a65 at λ 0.0125, 111492); saved uniform
+p8b_greedy_soup
+--candidates
+102802,102913,103169,103278,103295,108781,111093,111094,111491,111492
+--eval-grid
+70:0,1,6
+--select-context
+70,1
+--save
+uniform

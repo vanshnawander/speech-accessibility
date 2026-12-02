@@ -521,3 +521,45 @@ def download(run: str):
                 stream.write(chunk)
         count += 1
     print(f'downloaded {count} files -> {target}')
+
+
+# ---------------------------------------------------------------------------
+# Data-pipeline probe: how fast can this container build training microbatches, without a GPU?
+# ---------------------------------------------------------------------------
+
+@app.function(image=image, cpu=12, memory=65536, timeout=1800, volumes=volumes)
+def probe_data_pipeline(config, audio_readers=48, microbatches=6):
+    """Time make_batch on real microbatches of the run's plan (audio read from the volume, speed
+    perturbation of oversampled rows, feature extraction), with the thread counts the run uses."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+    from moonshine.data import (add_target_tokens, balance_by_duration, keep_training_fields, load_processor,
+                                oversample_by_etiology, plan_epoch, read_audio, read_jsonl, resolve)
+    runs_volume.reload()
+    processor = load_processor(resolve(config['init']))
+    rows = keep_training_fields(add_target_tokens(read_jsonl(resolve(config['train_manifest'])), processor.tokenizer))
+    rows, _ = balance_by_duration(rows, config['seed'], config.get('balance_max_repeats'))
+    rows, _ = oversample_by_etiology(rows, config['seed'], config['etiology_oversampling'], config.get('oversample_speed_range'))
+    plan = plan_epoch(rows, config['seed'], config['policy'])
+    results = []
+    with ThreadPoolExecutor(audio_readers) as readers:
+        for update in plan[:microbatches // 2]:
+            for microbatch in update:
+                group = [rows[i] for i in microbatch]
+                started = time.monotonic()
+                audio = list(readers.map(read_audio, group))
+                read_seconds = time.monotonic() - started
+                started = time.monotonic()
+                processor(audio, sampling_rate=16000, padding=True, return_attention_mask=True, return_tensors='pt')
+                results.append({'recordings': len(group), 'padded_seconds': round(len(group) * max(float(r['duration']) for r in group)),
+                                'speed_perturbed': sum(1 for r in group if r.get('speed', 1.0) != 1.0),
+                                'read_seconds': round(read_seconds, 2), 'processor_seconds': round(time.monotonic() - started, 2)})
+                print(json.dumps(results[-1]), flush=True)
+    return results
+
+
+@app.local_entrypoint()
+def data_probe(config: str, audio_readers: int = 48):
+    settings = json.loads((SAPC_LOCAL / config).read_text())
+    settings.pop('benchmark_policies', None)
+    print(json.dumps(probe_data_pipeline.remote(settings, audio_readers), indent=1))

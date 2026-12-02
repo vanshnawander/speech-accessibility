@@ -37,7 +37,9 @@ COHERE_LABELS = {  # run -> (label, objective, training data)
 }
 # Compact autoregressive models in the main paper: one row per model, its last training stage. evaluation name -> model.
 BEST_ROWS = {'tiny_rl_step4446': 'Tiny', 'm24_rl2': 'm24', 'm15s2_rl2': 'm15s2', 'm10s': 'm10s', 'm7g_e2': 'm7g',
-             'm5g_e2': 'm5g', 'm3g': 'm3g', 'm2s': 'm2s'}
+             'm5g_e2': 'm5g', 'm3g': 'm3g'}  # m2s (first stage above 80% WER) is appendix-only
+# Names printed in the figure: the students without their run-suffix letters, m3g as m4 (it has 4.23M parameters).
+SHORT_NAME = {'m15s2': 'm15', 'm10s': 'm10', 'm7g': 'm7', 'm5g': 'm5', 'm3g': 'm4', 'm2s': 'm2'}
 TINY_DESIGN = {'width': 288, 'heads': 8, 'encoder_layers': 6, 'decoder_layers': 6, 'ffn': 1152}
 # Every training stage of the compact models (appendix). evaluation name -> (model, training description, short tag).
 STUDENT_ROWS = {  # evaluation name -> (model, training description for the score table, short tag for the error table)
@@ -69,11 +71,8 @@ LATER_LABELS = {
 }
 # CPU packages scored and timed in the 20 October revision: official scorer on full Dev, and the
 # official evaluator image (four CPU cores) with onset-adjusted TTFT (evidence/experiment_ledger.json).
-EARLIER_PACKAGES = [  # the superseded first Tiny package (20.10% WER; 614/1,720/171 ms) is in Table tab:timing
-    ('FastConformer CTC', '26.46', 'INT8', '27.36', '16.31', '--', '--', '--', ''),
-    ('Pruned FastConformer', '5.87', 'FP32', '53.31', '34.71', '595', '698', '59', 'A'),
-    ('Causal conv.\\ CTC', '1.06', 'FP32', '67.74', '36.45', '383', '615', '58', 'A'),
-]
+# The superseded first Tiny package and the CTC-5.9M and CTC-1.1M packages were timed under protocol A (Table tab:timing).
+EARLIER_PACKAGES = [('CTC-26M', '26.46', 'INT8', '27.36', '16.31', '--', '--', '--')]
 PACKAGE_SHORT = {'tiny_rl_step4446': 'Tiny', 'm24_rl2': 'm24', 'm15s2_rl2': 'm15s2'}
 
 
@@ -225,14 +224,13 @@ def main():
                                 lat['first_word_revised'], f"{cost['compute_seconds_per_audio_hour']:.0f}" if cost else '--'])
             if beam == '4':
                 package_rows.append([PACKAGE_SHORT[name], f"{p['parameters']/1e6:.2f}", 'FP32', pct(score['wer']), pct(score['cer']),
-                                     ms(lat['ttft']['median']), ms(lat['stable_ttft']['median']), ms(lat['ttlt']['median']), 'B'])
+                                     ms(lat['ttft']['median']), ms(lat['stable_ttft']['median']), ms(lat['ttlt']['median'])])
     package_rows += EARLIER_PACKAGES
     table('packages', 'Exported CPU packages: official full-Dev scores and median streaming latencies in milliseconds. The '
-          'autoregressive packages decode with beam 4. Timing A: official evaluator image, four CPU cores, TTFT from the aligned '
-          'speech onset. Timing B: the challenge\'s local decoder, one thread of a laptop CPU, TTFT from the start of the audio '
-          '(no onset alignment); A and B are not comparable. The 26M model was not timed; p95 values and CPU cost are in '
+          'autoregressive packages decode with beam 4 and were timed with the challenge\'s local decoder on one thread of a laptop '
+          'CPU, with TTFT counted from the start of the audio; CTC-26M was not timed. p95 values and CPU cost are in '
           'Table~\\ref{tab:packagedetail}.',
-          'tab:cpupackages', 'lrlrrrrrc', ['Model', 'Params (M)', 'Prec.', 'WER', 'CER', 'TTFT', 'Stable', 'TTLT', 'Timing'],
+          'tab:cpupackages', 'lrlrrrrr', ['Model', 'Params (M)', 'Prec.', 'WER', 'CER', 'TTFT', 'Stable', 'TTLT'],
           package_rows, size='footnotesize')
     subset = DATA['latency_subset']
     table('package_detail', f"The later ONNX packages under the challenge's local streaming decoder on a {subset['recordings']}-recording Dev "
@@ -346,7 +344,7 @@ def main():
         'CohereSftFinalStepWER': pct(sft[-1]['wer']), 'CohereSftUpdates': f"{runs['cohere_sft_v1']['final_step']:,}",
         'LadderLastWER': pct(ladder[-1]['wer']), 'LadderLastParams': f"{ladder[-1]['parameters']/1e6:.2f}",
         'LadderFirstWER': pct(ladder[0]['wer']),
-        'LadderLastFullWER': pct(s('m2s', 1)['wer']), 'LadderFirstFullWER': pct(s('m24', 1)['wer']),
+        'LadderLastFullWER': pct(s('m3g', 1)['wer']), 'LadderFirstFullWER': pct(s('m24', 1)['wer']),
         'TinyBeamFourFullWER': pct(full[2]['wer']), 'TinyGreedyFullWER': pct(full[0]['wer']),
         'TinyRlTwoGreedyWER': pct(s('tiny_rl_v2_s400', 1)['wer']), 'TinyRlTwoBeamFourWER': pct(s('tiny_rl_v2_s400', 4)['wer']),
         'MtwentyfourOneEpochBeamFour': pct(s('m24', 4)['wer']), 'MtwentyfourOneEpochGreedy': pct(s('m24', 1)['wer']),
@@ -413,7 +411,7 @@ def main():
     # Main figure: the compression ladder (left) and full-Dev WER by recording duration (right).
     fig, axes = plt.subplots(1, 2, figsize=(8.1, 2.3), constrained_layout=True, gridspec_kw={'width_ratios': [1, 1.15]})
     ax = axes[0]
-    first_stage = ['m24', 'm15s2', 'm10s', 'm7g', 'm5g', 'm3g', 'm2s']
+    first_stage = ['m24', 'm15s2', 'm10s', 'm7g', 'm5g', 'm3g']
     x = lambda name: s(name, 1)['parameters'] / 1e6
     ax.plot([x(n) for n in first_stage], [100 * s(n, 1)['wer'] for n in first_stage], 'o-', color=RUST, markersize=4,
             linewidth=1.2, label='first stage, greedy')
@@ -427,13 +425,13 @@ def main():
     ax.plot([27.09], [100 * full[0]['wer']], 'o', color=BLUE, markersize=4)
     ax.plot([27.09], [100 * full[2]['wer']], 's', color=BLUE, markersize=4, label='Tiny (greedy, beam 4)')
     for n in first_stage:
-        ax.annotate(n, (x(n), 100 * s(n, 1)['wer']), xytext=(4, 5), textcoords='offset points', fontsize=7, color='#333333')
+        ax.annotate(SHORT_NAME.get(n, n), (x(n), 100 * s(n, 1)['wer']), xytext=(4, 5), textcoords='offset points', fontsize=7, color='#333333')
     ax.axhline(20, color=GREY, linestyle='--', linewidth=0.8)
-    ax.annotate('20% target', (1.75, 20), xytext=(0, 3), textcoords='offset points', fontsize=6.5, color=GREY)
+    ax.annotate('20% target', (3.75, 20), xytext=(0, 3), textcoords='offset points', fontsize=6.5, color=GREY)
     ax.set_xscale('log')
-    ax.set_xticks([2, 5, 10, 20, 30]); ax.set_xticklabels(['2', '5', '10', '20', '30']); ax.set_xlim(1.7, 42)
+    ax.set_xticks([4, 5, 10, 20, 30]); ax.set_xticklabels(['4', '5', '10', '20', '30']); ax.set_xlim(3.6, 40)
     ax.set(xlabel='Parameters (millions, log scale)', ylabel='Full-Dev WER (%)', title='(a) Structured compression of Tiny',
-           ylim=(5, 100))
+           ylim=(5, 80))
     ax.legend(frameon=False, loc='upper right', fontsize=6.5, handlelength=1.8)
 
     ax = axes[1]

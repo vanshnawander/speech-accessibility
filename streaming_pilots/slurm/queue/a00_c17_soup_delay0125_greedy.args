@@ -1,0 +1,10 @@
+# λ 0.0125 soup over all 11 λ 0.0125 runs (c7's five, a63, a77, a78, a79, a80, a81 111570), saving the greedy soup this time (c15's greedy beat its uniform: 12.29 vs 12.40 at 160 ms); compare with c16 (c15's greedy members)
+p8b_greedy_soup
+--candidates
+102802,102913,103169,103278,103295,108781,111093,111094,111491,111492,111570
+--eval-grid
+70:0,1,6
+--select-context
+70,1
+--save
+greedy

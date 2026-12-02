@@ -1,0 +1,10 @@
+# mixed-λ soup between c5 (0.76 s) and the λ 0.0125 soups (0.63 s): λ 0.01 synthetic runs a74 (110685) and a82 (111605) with c16's λ 0.0125 members (a79 111491, a63 108781, a78 111094, a80 111492, 102802); greedy soup saved; target TTFT ≤ 0.70 s at lower WER than c16
+p8b_greedy_soup
+--candidates
+110685,111605,111491,108781,111094,111492,102802
+--eval-grid
+70:0,1,6
+--select-context
+70,1
+--save
+greedy

@@ -1,0 +1,9 @@
+#wait_for=101323
+# F5-TTS (F5TTS_v1_Base) fine-tuned on cp dysarthric speech: Train + speaker-balanced Dev subset; weights stay on Ada/desktop only (never HF)
+p1t_f5tts
+--etiology
+cp
+--max-hours
+20
+--max-updates
+40000

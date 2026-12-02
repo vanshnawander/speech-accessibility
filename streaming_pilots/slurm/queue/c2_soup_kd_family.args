@@ -1,0 +1,8 @@
+# greedy soup over the verbatim + Cohere-KD family only (a12, a14, a15, a16, a17; all from the gen-1 soup); c1 rejected them one at a time when added after s1, but they may average well with each other; selected at 160 ms
+p8b_greedy_soup
+--candidates
+99073,99040,99126,99162,99191
+--eval-grid
+70:1,6
+--select-context
+70,1

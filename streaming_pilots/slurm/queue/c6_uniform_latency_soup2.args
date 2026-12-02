@@ -1,0 +1,11 @@
+#wait_for=100513,100691
+# uniform latency soup v2: c5's 10 delay-penalised KD runs + repeats a32 (a22), a33 (a13), a35 (a22); saved uniform
+p8b_greedy_soup
+--candidates
+99057,99280,98168,99701,99513,99834,99961,100209,100264,100376,100503,100513,100691
+--eval-grid
+70:1,6
+--select-context
+70,1
+--save
+uniform

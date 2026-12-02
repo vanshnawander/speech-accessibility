@@ -1,0 +1,7 @@
+#wait_for=98097,98098,97995
+# second-generation greedy soup: gen-1 members + runs started from the gen-1 soup (s1-s3) + v8 augmentation runs
+p8b_greedy_soup
+--candidates
+98097,98098,97995,95901,94298,90502,96316,92973,95900,96477,96568,92970,97031
+--eval-grid
+70:1,6

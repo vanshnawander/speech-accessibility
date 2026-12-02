@@ -1,0 +1,11 @@
+#wait_for=103169,103278,103295
+# uniform soup of the lambda-0.0125 runs (a42, a43, a44, a45, a46), all from the gen-1 soup: candidate to bring the first word under 0.70 s; saved uniform
+p8b_greedy_soup
+--candidates
+102802,102913,103169,103278,103295
+--eval-grid
+70:1,6
+--select-context
+70,1
+--save
+uniform

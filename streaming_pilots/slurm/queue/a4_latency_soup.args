@@ -1,0 +1,9 @@
+#wait_for=98455
+# latency soup: greedy soup of delay-penalised models from the soup lineage (s4 0.005, s10 0.0075, s7 0.01) + 97016/97040; latency re-measured after
+p8b_greedy_soup
+--candidates
+98137,98455,98168,97016,97040
+--eval-grid
+70:1,6
+--select-context
+70,1

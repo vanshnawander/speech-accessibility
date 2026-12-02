@@ -1,0 +1,9 @@
+#wait_for=98740,98853,99000,99040
+# third-generation greedy soup over the fluent / Cohere-KD runs (a6-a9) and the soup-lineage ingredients, selected at 160 ms (the deployed setting); all start from the gen-1 soup
+p8b_greedy_soup
+--candidates
+98636,98740,98853,99000,99040,97995,98097,98098,98398,98282,98153,98164
+--eval-grid
+70:1,6
+--select-context
+70,1

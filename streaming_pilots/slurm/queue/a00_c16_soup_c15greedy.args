@@ -1,0 +1,10 @@
+# uniform average of c15's greedy members (a79 111491, a63 108781, a78 111094, c7 member 102802, a80 111492) = c15's greedy soup (Dev-1000 12.29 at 160 ms vs c7 12.46), saved so it gets full Dev and TTFT (target < 0.70 s with better WER than c7's 14.95)
+p8b_greedy_soup
+--candidates
+111491,108781,111094,102802,111492
+--eval-grid
+70:0,1,6
+--select-context
+70,1
+--save
+uniform

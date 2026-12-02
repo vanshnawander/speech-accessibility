@@ -81,7 +81,7 @@ def main():
         assert row[3:5] == ([pct(greedy['wer']), pct(greedy['cer'])] if greedy else ['--', '--'])
         assert row[5:7] == ([pct(beam4['wer']), pct(beam4['cer'])] if beam4 else ['--', '--'])
     # The main-paper table keeps one row per model: its last training stage, plus the official score where it was run.
-    best = ['tiny_rl_step4446', 'm24_rl2', 'm15s2_rl2', 'm10s', 'm7g_e2', 'm5g_e2', 'm3g', 'm2s']
+    best = ['tiny_rl_step4446', 'm24_rl2', 'm15s2_rl2', 'm10s', 'm7g_e2', 'm5g_e2', 'm3g']
     main_rows = rows('compact_full')
     assert len(main_rows) == len(best)
     for row, name in zip(main_rows, best, strict=True):
@@ -124,7 +124,7 @@ def main():
     # CPU packages: the later rows come from the ledger; the earlier rows are the 20 October official measurements.
     packages = data['packages']
     labels = {'Tiny': 'tiny_rl_step4446', 'm24': 'm24_rl2', 'm15s2': 'm15s2_rl2'}
-    later_rows = [row for row in rows('packages') if row[-1] == 'B']
+    later_rows = [row for row in rows('packages') if row[0] in labels]
     assert len(later_rows) == len(packages) == 3
     for row in later_rows:
         name = labels[row[0]]
@@ -134,9 +134,8 @@ def main():
         assert row[3:5] == [pct(official['wer']), pct(official['cer'])]
         assert row[5:8] == [ms(lat['ttft']['median']), ms(lat['stable_ttft']['median']), ms(lat['ttlt']['median'])]
         assert lat['recordings'] == 100 and lat['ttft']['count'] == 100
-    assert [row[:5] for row in rows('packages') if row[-1] != 'B'] == [
-        ['FastConformer CTC', '26.46', 'INT8', '27.36', '16.31'],
-        ['Pruned FastConformer', '5.87', 'FP32', '53.31', '34.71'], ['Causal conv.\\ CTC', '1.06', 'FP32', '67.74', '36.45']]
+    assert [row for row in rows('packages') if row[0] not in labels] == [
+        ['CTC-26M', '26.46', 'INT8', '27.36', '16.31', '--', '--', '--']]
     for row in rows('package_detail'):
         name = labels[row[0]]
         lat = packages[name]['latency'][row[1]]

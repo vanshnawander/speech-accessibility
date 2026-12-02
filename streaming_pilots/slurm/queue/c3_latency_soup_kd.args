@@ -1,0 +1,9 @@
+#wait_for=99701,99702
+# latency soup: greedy soup of delay-penalised runs that share the gen-1 soup init (a13 0.74 s / 13.75 at 160 ms, a22, a23, a24, a9, s4, s10, s7), selected at 160 ms
+p8b_greedy_soup
+--candidates
+99057,99280,99701,99702,99000,98137,98455,98168
+--eval-grid
+70:1,6
+--select-context
+70,1

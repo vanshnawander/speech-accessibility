@@ -1,18 +1,16 @@
 % Generated from evidence/updates.json; do not hand-edit.
 \begin{table}[!htbp]
 \centering\footnotesize
-\caption{Exported CPU packages: official full-Dev scores and median streaming latencies in milliseconds. The autoregressive packages decode with beam 4. Timing A: official evaluator image, four CPU cores, TTFT from the aligned speech onset. Timing B: the challenge's local decoder, one thread of a laptop CPU, TTFT from the start of the audio (no onset alignment); A and B are not comparable. The 26M model was not timed; p95 values and CPU cost are in Table~\ref{tab:packagedetail}.}
+\caption{Exported CPU packages: official full-Dev scores and median streaming latencies in milliseconds. The autoregressive packages decode with beam 4 and were timed with the challenge's local decoder on one thread of a laptop CPU, with TTFT counted from the start of the audio; CTC-26M was not timed. p95 values and CPU cost are in Table~\ref{tab:packagedetail}.}
 \label{tab:cpupackages}
-\begin{tabular}{lrlrrrrrc}
+\begin{tabular}{lrlrrrrr}
 \toprule
-Model & Params (M) & Prec. & WER & CER & TTFT & Stable & TTLT & Timing \\
+Model & Params (M) & Prec. & WER & CER & TTFT & Stable & TTLT \\
 \midrule
-Tiny & 27.09 & FP32 & 16.68 & 11.52 & 421 & 2,441 & 201 & B \\
-m24 & 23.77 & FP32 & 19.69 & 13.62 & 419 & 2,434 & 171 & B \\
-m15s2 & 14.63 & FP32 & 28.31 & 17.92 & 416 & 2,432 & 152 & B \\
-FastConformer CTC & 26.46 & INT8 & 27.36 & 16.31 & -- & -- & -- &  \\
-Pruned FastConformer & 5.87 & FP32 & 53.31 & 34.71 & 595 & 698 & 59 & A \\
-Causal conv.\ CTC & 1.06 & FP32 & 67.74 & 36.45 & 383 & 615 & 58 & A \\
+Tiny & 27.09 & FP32 & 16.68 & 11.52 & 421 & 2,441 & 201 \\
+m24 & 23.77 & FP32 & 19.69 & 13.62 & 419 & 2,434 & 171 \\
+m15s2 & 14.63 & FP32 & 28.31 & 17.92 & 416 & 2,432 & 152 \\
+CTC-26M & 26.46 & INT8 & 27.36 & 16.31 & -- & -- & -- \\
 \bottomrule
 \end{tabular}
 \end{table}

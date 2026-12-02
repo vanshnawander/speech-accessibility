@@ -117,8 +117,14 @@ def save_student(model, design, processor, folder):
 
 
 def load_model(folder, dtype=torch.float32):
-    """Load a student (design.json present) or any plain Hugging Face Moonshine checkpoint."""
-    folder = Path(folder)
+    """Load a student (design.json present) or any plain Hugging Face Moonshine checkpoint.
+
+    A checkpoint whose config records `stem_strides` (see stem.py) gets them re-applied."""
+    from .stem import restore_strides
+    return restore_strides(_load_weights(Path(folder), dtype))
+
+
+def _load_weights(folder, dtype):
     if (folder / 'moe.json').exists():
         from .moe import load_moe
         return load_moe(folder, dtype)

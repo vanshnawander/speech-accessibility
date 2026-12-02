@@ -1,0 +1,10 @@
+# uniform soup of the lambda-0.0125 runs a42-a45, leaving out a46 (SpecAugment 1/5 + lambda 0.0125: Dev-1000 15.2 at 160 ms, an outlier that would drag c7's uniform average down); saved uniform
+p8b_greedy_soup
+--candidates
+102802,102913,103169,103278
+--eval-grid
+70:1,6
+--select-context
+70,1
+--save
+uniform
