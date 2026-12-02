@@ -1,0 +1,1085 @@
+\chapter{Synthetic Dysarthric Speech: Per-Disorder TTS and What It Bought Us}\label{ch:synthetic}
+\chaptermark{Synthetic Dysarthric Speech}
+
+This chapter tells the story of one sustained line of work: teaching a text-to-speech (TTS) model to
+\emph{sound} dysarthric, one model per disorder, then using those five models to manufacture new training
+audio for the streaming recogniser. It is a story with a modest ending. The pipeline works: it produces
+clean, duration-matched, ASR-checked synthetic speech for all five etiologies. The pay-off, however, is
+about one tenth of a WER point on the full Dev set, visible only when several synthetic-data runs are
+averaged into a soup, and it stopped growing well before we stopped trying. Getting to that conclusion
+honestly needed replicates, a seed-noise estimate, a correction of a wrongly attributed control number, and
+full-Dev evaluation, and the chapter spends as much space on that as on the generator itself.
+
+The chapter is laid out in the order the work happened. Section~\ref{sec:syn-why} gives the motivation;
+Section~\ref{sec:syn-f5} explains F5-TTS and the Vocos vocoder from first principles;
+Section~\ref{sec:syn-finetune} covers the five per-disorder fine-tunes; Sections~\ref{sec:syn-first}
+to~\ref{sec:syn-output} cover the two generators (the first, which read SAPC transcripts, and the second,
+which reads conversational text with duration matching and an ASR filter) and what they produced;
+Section~\ref{sec:syn-bugs} collects the bugs and the policy constraints. Sections~\ref{sec:syn-mixing}
+to~\ref{sec:syn-lambda} are the experiments: how synthetic audio enters the training mix, single runs and
+replicates, full-Dev results, soups, and the low-latency ($\lambda=0.0125$) branch.
+Section~\ref{sec:syn-why-plateau} interprets the plateau.
+
+\begin{notebox}[Labelling conventions in this chapter]
+All WER and CER figures are greedy decoding (RNN-T head unless stated) at the cache-aware chunk sizes
+\ms{80}, \ms{160} and \ms{560} (attention context $[70,0]$, $[70,1]$, $[70,6]$; see
+Chapter~\ref{ch:latency}). ``\devk{}'' is the fixed 1,000-utterance subset of Dev used for quick checks
+during training; ``\fulldev{}'' is all 47,929 Dev utterances (106.6\,h). Soups are additionally scored on
+the two halves of \devk{} (``select'' and ``report''). Every ASR model trained on synthetic speech has seen
+Dev voices indirectly (Section~\ref{sec:syn-policy}), so its Dev numbers are labelled \textbf{Dev seen}.
+\TTFT{}-stable is the median time from speech onset to the first \emph{stable} partial word on the
+114-utterance Track~2 latency set, measured on the desktop CPU (Chapter~\ref{ch:latency}).
+\end{notebox}
+
+%=====================================================================
+\section{Why synthesise dysarthric speech?}\label{sec:syn-why}
+
+\subsection{The imbalance we were fighting}
+
+The project's goal (Chapter~\ref{ch:task}) is not only a low average WER but a WER that is \emph{similar
+across the five disorders}: cerebral palsy (CP), Down syndrome (DS), stroke, amyotrophic lateral sclerosis
+(ALS) and Parkinson's disease (PD). By the time this work started, the streaming models were far from
+balanced. A typical strong single run of the period, a48 (job 103485, the 80\,ms-chunk recipe described in
+Chapter~\ref{ch:latency}), scores on \fulldev{} at \ms{160}:
+
+\begin{center}
+\begin{tabular}{lrrrrr|rr}
+\toprule
+ & CP & DS & Stroke & ALS & PD & macro & overall \\
+\midrule
+a48, \fulldev{}, 160\,ms & 22.77 & 18.81 & 14.45 & 12.58 & 8.48 & 15.42 & 13.63 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+CP is almost three times harder than PD, and DS more than twice as hard. Earlier chapters had already
+attacked this with sampling shares (CP and DS oversampled through \code{--group-shares}; Chapter~\ref{ch:scaling})
+and with waveform augmentation restricted to the dysarthric groups. Those levers re-use the same recordings
+more often; they cannot add new \emph{speakers}, new \emph{sentences} or new \emph{acoustic realisations}.
+
+How much real audio each disorder has is visible in the TTS training sets built below
+(Table~\ref{tab:syn-tts-runs}): after adding a small Dev subset, CP had 99.2\,h, DS 83.0\,h, stroke 54.5\,h,
+ALS 103.2\,h and PD 162.2\,h. So ``scarcity'' is relative: stroke actually has the least audio, while CP and
+DS are the hardest. Our working assumption was that each CP or DS hour covers less of the variation the model
+must learn, so more varied CP and DS audio, rather than simply more hours, was what they lacked.
+
+\subsection{What synthetic speech could plausibly add}
+
+The hope behind the TTS line had three parts, each a hypothesis rather than a known fact:
+\begin{enumerate}
+  \item \textbf{New text in dysarthric voices.} A TTS model conditioned on a dysarthric reference clip can
+  read sentences that no participant recorded, so the recogniser sees dysarthric acoustics paired with
+  vocabulary and phrasing it otherwise only meets in typical speech.
+  \item \textbf{Targeted volume.} Synthetic hours can be produced for exactly the disorders that need them,
+  at any share of the training mix.
+  \item \textbf{Cheap diversity.} Each clip re-voices a different reference recording and is generated
+  from different noise, so even a fixed set of voices gives many acoustic variants.
+\end{enumerate}
+Against these hopes stand three well-known risks of TTS-augmented ASR training: a \emph{domain gap}
+(synthetic audio is smoother and more regular than real speech, and the recogniser can learn to tell the two
+apart rather than learn from both); \emph{label noise} (the TTS may not say exactly what the text says); and
+\emph{selection bias} from any quality filter. All three show up later in this chapter.
+
+%=====================================================================
+\section{F5-TTS and Vocos, explained}\label{sec:syn-f5}
+
+F5-TTS is a non-autoregressive, zero-shot TTS model: given a short reference recording with its
+transcript and a new text, it produces speech in the reference speaker's voice. ``Zero-shot'' means the
+voice is taken from the reference at inference time, not learned per speaker. We used the public
+\code{F5TTS_v1_Base} checkpoint (\code{model_1250000.safetensors}, 337.1M parameters as loaded by our code)
+as the starting point for every per-disorder model. This section explains the three ideas the model rests on:
+mel spectrograms as the target, flow matching as the generative objective, and text infilling as the
+conditioning scheme. Then it explains the Vocos vocoder that turns mel frames back into audio.
+
+\subsection{The target representation: a log-mel spectrogram}
+
+F5-TTS never generates waveforms directly. It generates a sequence of 100-dimensional log-mel frames
+computed from 24\,kHz audio with a 1,024-point FFT, 1,024-sample window and a hop of $H=256$ samples (the
+constants \code{SR = 24000}, \code{HOP = 256} in \code{pilots/p1t_f5tts.py}). One frame therefore covers
+$256/24000 \approx \ms{10.7}$ and one second of speech is $24000/256 = 93.75$ frames. The number of
+frames is the model's notion of duration: to make a clip of $d$ seconds, we ask for
+$\lfloor d \cdot 24000/256 \rfloor$ frames. This is the lever behind the duration matching of
+Section~\ref{sec:syn-duration}.
+
+\subsection{Flow matching in one page}
+
+Let $x_1 \in \mathbb{R}^{T\times 100}$ be a real mel spectrogram and $x_0 \sim \mathcal{N}(0, I)$ Gaussian
+noise of the same shape. Flow matching defines a straight path between them,
+\begin{equation}
+  x_t = (1-t)\,x_0 + t\,x_1, \qquad t\in[0,1],
+\end{equation}
+whose velocity is the constant $\frac{d x_t}{dt} = x_1 - x_0$. A neural network $v_\theta(x_t, t, c)$
+with conditioning $c$ is trained to predict that velocity:
+\begin{equation}
+  \mathcal{L}(\theta) = \mathbb{E}_{t,\,x_0,\,x_1}\;
+     \big\lVert\, m \odot \big(v_\theta(x_t, t, c) - (x_1 - x_0)\big) \big\rVert^2 ,
+\end{equation}
+where $m$ is a mask selecting the frames the model must generate (next subsection). At inference we start
+from noise at $t=0$ and integrate the learned ordinary differential equation
+$\frac{dx}{dt} = v_\theta(x,t,c)$ to $t=1$ with a fixed number of solver steps (the number of function
+evaluations, NFE). More steps follow the learned flow more precisely at proportionally more compute.
+Our generators used 32 steps (\code{--steps 32}); the abandoned first generator used 16.
+
+Compared with diffusion models, flow matching trains on a simpler regression target (a straight-line
+velocity), and it samples well with few steps. The training loss is a plain mean-squared error, which is
+also what our validation curve tracks (Section~\ref{sec:syn-finetune}). That number says how well the
+model predicts velocities on held-out speakers. It does not directly measure intelligibility or similarity
+to the speaker, so we also listened to samples and ran an ASR check on them.
+
+\paragraph{Sway sampling.} The solver need not space its steps evenly in $t$. F5-TTS warps a uniform grid
+$u\in[0,1]$ with
+\begin{equation}
+  t(u) = u + s\left(\cos\!\left(\tfrac{\pi}{2}u\right) - 1 + u\right),
+\end{equation}
+and a negative coefficient $s$ concentrates steps near $t=0$, where the coarse structure of the utterance
+is decided. All our sampling used $s=-1$ (\code{sway_sampling_coef=-1.0}).
+
+\paragraph{Classifier-free guidance (CFG).} During training the conditioning is randomly dropped, so the
+same network also learns an unconditional velocity $v_\theta(x,t,\varnothing)$. At inference the two are
+extrapolated,
+\begin{equation}
+  \hat v = v_\theta(x,t,c) + w\,\big(v_\theta(x,t,c) - v_\theta(x,t,\varnothing)\big),
+\end{equation}
+which pushes the sample towards outputs that agree more strongly with the text and the reference. We used
+$w=2$ (\code{cfg_strength=2.0}) throughout. CFG doubles the network evaluations per step.
+
+\subsection{Conditioning by infilling: no aligner, no duration model}
+
+Classical TTS systems need a phoneme-level alignment between text and audio (or a separate duration
+predictor). F5-TTS avoids both. The conditioning $c$ has two parts:
+\begin{itemize}
+  \item \textbf{The audio context.} The mel spectrogram with the masked region blanked out. During
+  training a random span is masked and the model must infill it from the rest. At inference the reference
+  clip is the unmasked prefix and everything after it is the region to generate.
+  \item \textbf{The text.} The \emph{full} character sequence (reference transcript followed by the new
+  text), embedded, refined by a few ConvNeXt blocks (\code{conv_layers=4}), and simply padded with filler
+  tokens to the same length as the mel sequence.
+\end{itemize}
+The backbone is a Diffusion Transformer (DiT): in our configuration 22 layers, model width 1,024, 16 heads,
+feed-forward multiplier 2 and text embedding width 512 (\code{ARCH} in \code{p1t_f5tts.py}). Because text
+and frames are only aligned \emph{implicitly} by self-attention, the total number of frames must be chosen
+by the caller. That has two practical consequences that shaped our generators:
+\begin{enumerate}
+  \item \textbf{Duration is a free input.} If we ask for too few frames, words get rushed or dropped; too
+  many, and the model drawls or adds material. The common recipe estimates the duration from the reference
+  speaker's rate (frames per character) and the length of the new text.
+  \item \textbf{The boundary between reference text and new text matters.} The model knows only the
+  concatenated string and the total length, so it can mis-place the boundary. In our first samples the
+  last word of the reference transcript sometimes leaked into the generated part. Ending the reference
+  text with a full stop and a space fixed this (Section~\ref{sec:syn-refs}).
+\end{enumerate}
+
+\subsection{Vocos: from mel frames back to a waveform}
+
+The mel spectrogram discards phase, so a vocoder must reconstruct it. F5-TTS pairs with Vocos
+(\code{charactr/vocos-mel-24khz}), a GAN-trained vocoder that, unlike HiFi-GAN-style upsampling networks,
+predicts the complex short-time Fourier coefficients (magnitude and phase) of each frame. It then applies a
+single inverse STFT. Everything runs at the frame rate, so Vocos is fast and adds little to generation cost.
+Our pipeline decodes at 24\,kHz and then resamples to 16\,kHz, the recogniser's input rate, before
+writing FLAC.
+
+\begin{lessonbox}[What to remember about F5-TTS]
+It is (i) a flow-matching regressor over mel frames, (ii) conditioned by infilling after a reference clip,
+(iii) with text padded to the frame length and no explicit alignment, so (iv) \emph{the caller chooses the
+duration}. Points (iii) and (iv) explain both bugs we hit (reference-word leakage, 30\,s outputs from a
+one-word reference) and the duration-matching design we ended with.
+\end{lessonbox}
+
+%=====================================================================
+\section{Five per-disorder fine-tunes (p1t)}\label{sec:syn-finetune}
+
+\subsection{Why one model per disorder}
+
+A single TTS model fine-tuned on all dysarthric speech would learn an average ``dysarthric voice''. One
+model per etiology keeps the characteristic patterns of each disorder apart. The user asked for exactly this on 2026-11-25:
+one \code{F5TTS_v1_Base} fine-tune for each of CP, DS, stroke, ALS and PD.
+
+\subsection{Training data}
+
+Each model trained on that etiology's SAPC Train recordings plus a speaker-balanced \emph{Dev subset}
+(\code{data/tts_dev_subset.jsonl}): all 124 Dev speakers, at most 60 utterances each, 13.4\,h in total, packed
+as its own shard \code{tts_dev_000.tar}. Utterances of 1--20\,s were used. For a held-out check,
+1\% of the \emph{Train} speakers of the etiology (whole speakers, at least one) were removed from training
+and used only for validation. Table~\ref{tab:syn-tts-runs} gives the resulting sizes.
+
+\subsection{The training loop}
+
+We wrote our own loop in \code{pilots/p1t_f5tts.py} rather than using the F5 package's trainer. The package
+trainer pulls in wandb and accelerate and writes about 5\,GB of optimizer checkpoints, which would not fit the
+Ada home quota. The design points:
+\begin{itemize}
+  \item \textbf{Precision and memory.} fp32 (the GTX 1080 Ti has no bf16), activation checkpointing in the
+  DiT, and \emph{frame-budget batches}: utterances are sorted by duration (with 10\% jitter), packed until
+  $\max(\text{frames}) \times \text{batch size}$ would exceed 3,200 frames (about 34\,s of audio) or 32
+  samples, and the batches are shuffled. Two micro-batches are accumulated per update.
+  \item \textbf{Optimisation.} AdamW, learning rate $10^{-5}$, weight decay 0.01, linear warm-up over
+  1,000 updates and linear decay with a floor of 5\%, gradient clipping at 1.0, EMA of the weights with
+  decay 0.999. Limits: 40,000 updates or 20 hours, whichever comes first. In practice the 20-hour limit
+  always ended training.
+  \item \textbf{Robustness.} A batch that runs out of GPU memory is skipped (the same \code{is_oom} rule as
+  the ASR trainer, which also catches cuFFT and cuBLAS allocation failures). If more than half of at least
+  50 batches fail, the job aborts with advice to lower the frame budget. In the event no batch was ever
+  skipped (\code{oom_skipped = 0} for all five).
+  \item \textbf{Validation.} Every 1,000 updates the flow-matching loss is computed on a fixed set of
+  20 held-out batches with a fixed random seed. The RNG state is saved and restored around it, so
+  validation does not perturb training.
+  \item \textbf{Export.} The EMA weights are saved in fp16 in F5's own checkpoint layout, about
+  0.63\,GB per model; F5's \code{load_checkpoint} loads them with \code{use_ema=True}. Six samples are
+  written: two Train-speaker references times three fixed new sentences, decoded with Vocos.
+\end{itemize}
+
+F5 was installed into the existing NeMo environment with \code{--no-deps} (\code{x_transformers} pinned to
+1.44.4), and both packages imported cleanly. A local CPU check gave a sensible initial validation loss
+(0.947). A GPU smoke test (stroke, 20 updates, job 101323) then showed that the base checkpoint loads with no
+missing keys, training and validation fit on an 11\,GB card, and export and sampling work.
+
+\subsection{Results of the five fine-tunes}
+
+\begin{table}[ht]
+\centering
+\caption{The five per-disorder F5-TTS fine-tunes (from \code{results/p1t_<job>/summary.json} and
+\code{curve.jsonl}). ``Fit'' is the training set (Train minus validation speakers, plus the Dev subset).
+Validation loss is the flow-matching loss on held-out Train speakers; ``final'' is the EMA model at the
+end.}
+\label{tab:syn-tts-runs}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llrrrrrrr}
+\toprule
+Etiology & Job & Train rows & Dev rows & Fit rows & Fit h & Updates & Val loss start & Val loss final \\
+\midrule
+CP     & 101389 & 60,007 & 1,680 & 61,259 &  99.2 & 27,470 & 0.896 & 0.688 \\
+DS     & 101390 & 48,503 & 1,200 & 49,283 &  83.0 & 27,101 & 0.831 & 0.675 \\
+Stroke & 101628 & 27,485 &   707 & 27,742 &  54.5 & 26,481 & 0.834 & 0.693 \\
+ALS    & 101676 & 49,797 & 1,740 & 51,088 & 103.2 & 26,057 & 0.987 & 0.775 \\
+PD     & 102565 & 95,317 & 2,091 & 96,715 & 162.2 & 27,541 & 0.893 & 0.740 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Figure~\ref{fig:syn-valloss} shows the validation curves. The striking feature is that almost all of the
+adaptation happens in the first 1,000 updates (about 0.77\,h of training). CP, for example, goes from 0.896
+to 0.709 by update 1,000 and ends at 0.688. The remaining 26,000 updates move the loss by about 0.02, which
+is comparable to the update-to-update scatter. The base model is already a capable voice cloner;
+fine-tuning mainly teaches it the acoustic statistics of the disorder. ALS has the highest loss throughout
+(about 0.77--0.83 after the first point). We did not investigate why. A higher flow-matching loss means the
+held-out speakers' frames are harder to predict, which fits a more variable voice, but the loss is not a
+perceptual measure.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.92\textwidth,height=6.2cm,xlabel={update},ylabel={held-out val.\ loss},
+  xmin=0,xmax=28000,ymin=0.64,ymax=1.0,legend pos=north east,legend columns=5,
+  legend style={font=\small},tick label style={font=\small},
+  scaled x ticks=false,xticklabel style={/pgf/number format/1000 sep={,}}]
+\addplot[thick,color=red!70!black] coordinates {(0,0.896) (1000,0.7085) (2000,0.6959) (3000,0.7) (4000,0.7033) (5000,0.6889) (6000,0.697) (7000,0.6952) (8000,0.6985) (9000,0.6993) (10000,0.6898) (11000,0.6884) (12000,0.6927) (13000,0.6942) (14000,0.6835) (15000,0.6982) (16000,0.6906) (17000,0.6838) (18000,0.6872) (19000,0.6959) (20000,0.6947) (21000,0.6903) (22000,0.6811) (23000,0.6882) (24000,0.6928) (25000,0.6827) (26000,0.6864) (27000,0.6848) (27470,0.6879)};
+\addplot[thick,color=blue!70!black] coordinates {(0,0.831) (1000,0.7075) (2000,0.6786) (3000,0.677) (4000,0.6922) (5000,0.6714) (6000,0.6803) (7000,0.667) (8000,0.6686) (9000,0.6787) (10000,0.6813) (11000,0.6769) (12000,0.6873) (13000,0.6721) (14000,0.6654) (15000,0.6786) (16000,0.6758) (17000,0.6905) (18000,0.6658) (19000,0.6769) (20000,0.6755) (21000,0.6749) (22000,0.6623) (23000,0.6661) (24000,0.6769) (25000,0.6634) (26000,0.6593) (27000,0.6696) (27101,0.6745)};
+\addplot[thick,color=green!50!black] coordinates {(0,0.8338) (1000,0.7336) (2000,0.6997) (3000,0.6819) (4000,0.7318) (5000,0.6777) (6000,0.7018) (7000,0.6843) (8000,0.69) (9000,0.699) (10000,0.6919) (11000,0.6803) (12000,0.7052) (13000,0.6922) (14000,0.6836) (15000,0.6962) (16000,0.6888) (17000,0.7165) (18000,0.6957) (19000,0.6916) (20000,0.7042) (21000,0.6899) (22000,0.7032) (23000,0.7053) (24000,0.6963) (25000,0.6805) (26000,0.684) (26481,0.6927)};
+\addplot[thick,color=orange!80!black] coordinates {(0,0.9872) (1000,0.8063) (2000,0.7919) (3000,0.8069) (4000,0.8174) (5000,0.8235) (6000,0.8135) (7000,0.788) (8000,0.8301) (9000,0.7903) (10000,0.8015) (11000,0.7829) (12000,0.7819) (13000,0.8033) (14000,0.8034) (15000,0.7791) (16000,0.7994) (17000,0.8084) (18000,0.8116) (19000,0.7922) (20000,0.8188) (21000,0.8001) (22000,0.7727) (23000,0.7911) (24000,0.7877) (25000,0.7969) (26000,0.7924) (26057,0.7749)};
+\addplot[thick,color=violet] coordinates {(0,0.893) (1000,0.7422) (2000,0.741) (3000,0.7416) (4000,0.7593) (5000,0.7363) (6000,0.7331) (7000,0.7273) (8000,0.732) (9000,0.7503) (10000,0.7354) (11000,0.7198) (12000,0.743) (13000,0.7338) (14000,0.7238) (15000,0.7318) (16000,0.7248) (17000,0.7393) (18000,0.7196) (19000,0.737) (20000,0.7453) (21000,0.7219) (22000,0.7339) (23000,0.7265) (24000,0.7278) (25000,0.7163) (26000,0.7091) (27000,0.7416) (27541,0.7403)};
+\legend{CP,DS,Stroke,ALS,PD}
+\end{axis}
+\end{tikzpicture}
+\caption{Held-out-speaker flow-matching loss of the five F5-TTS fine-tunes, every 1,000 updates (last point:
+EMA weights at the end). Most of the drop happens in the first 1,000 updates.}
+\label{fig:syn-valloss}
+\end{figure}
+
+\subsection{Samples and the first intelligibility check}
+
+The CP and DS models finished first (2026-11-26, 20\,h each). Their 12 sample clips (new sentences in
+Train-speaker reference voices) were transcribed by our best streaming ASR. Eight of the 12 were
+word-perfect apart from ``10'' for ``ten''; the rest had one or two dropped words. In two CP clips, a word
+from the \emph{reference} transcript leaked into the generated part. Clip lengths were 7--17\,s, but only
+after a sampling fix: the smoke test had picked a one-word reference, and because the duration estimate
+scales with the ratio of text lengths, that produced 30\,s outputs. Sample references now need at least six
+words.
+
+\subsection{Logistics: models are big, quota is small}
+
+Each exported model is about 0.63\,GB (674\,MB as staged for generation). The Ada home file system
+(\code{/home2}) repeatedly had only 1--3\,GB free during this period. Every finished model was therefore
+copied to the desktop's data drive (\code{tts_models/p1t_*}, archive verified) and \emph{deleted from Ada}.
+It was pushed back to \code{data/tts/} only when its generation job was about to run, and that job deleted it
+again on completion (\code{--delete-model}). For the same reason, the five generation jobs ran one at a time.
+
+%=====================================================================
+\section{The first generator: re-reading SAPC transcripts}\label{sec:syn-first}
+
+The first synthesis script, \code{pilots/p1u_tts_synth.py}, followed the most obvious design:
+\begin{enumerate}
+  \item \textbf{References.} Real recordings of the etiology (Train plus the Dev subset), 3--8\,s, at least
+  six words, at most 12 per speaker (\code{--per-speaker 12}).
+  \item \textbf{Sentences.} Transcripts of the same etiology taken from \emph{other} recordings (4--20
+  words), never the reference's own text.
+  \item \textbf{Duration.} The reference speaker's own rate in frames per byte of text, multiplied by the
+  length of the new sentence.
+  \item \textbf{Generation} in batches of eight, 16 flow-matching steps, CFG 2.
+  \item \textbf{ASR filter.} Greedy RNN-T at \ms{560}, keep a clip if its WER against the intended sentence
+  is at most 25.
+  \item \textbf{Packaging} as a tar shard of 16\,kHz FLAC plus a JSONL manifest, with a few kept and rejected
+  examples copied out for listening.
+\end{enumerate}
+
+This design was replaced before it produced any training data: all five shards used in the experiments
+below come from the second generator. Three things were wrong with it.
+\begin{itemize}
+  \item \textbf{The text gives no new information.} Re-reading SAPC prompts in another dysarthric voice adds
+  acoustic variation, but no vocabulary or phrasing the recogniser has not already seen paired with real
+  dysarthric audio. On 2026-11-27 the user decided that synthetic speech must \emph{not} read SAPC
+  transcripts at all.
+  \item \textbf{Durations follow the text, not the data.} A rate-based estimate reproduces whatever lengths
+  the sentence pool happens to have. It does not make the synthetic set look like the real duration
+  distribution of the etiology, which matters for a streaming model whose chunk and context behaviour
+  depends on utterance length.
+  \item \textbf{The reference-word leak.} The reference text was joined to the new sentence with
+  \code{". "} after a \code{strip()} but without removing an existing full stop, and the leak seen in the
+  samples showed that the boundary handling needed care.
+\end{itemize}
+
+%=====================================================================
+\section{The conversational generator (p1u\_synth\_gen)}\label{sec:syn-gen}
+
+The production generator, \code{pilots/p1u_synth_gen.py}, keeps the skeleton (reference voice, new text,
+ASR filter, shard) but changes what is read, how long each clip is, and how outputs are written.
+Figure~\ref{fig:syn-pipeline} summarises it.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[every node/.style={font=\small,align=center},
+  box/.style={draw,rounded corners,fill=accent!6,minimum height=1.0cm,text width=2.6cm},
+  >=stealth]
+\node[box] (ref) at (0,0) {Reference clip\\(etiology, 3--10\,s,\\$\geq$6 words)};
+\node[box] (dur) at (0,-1.9) {Target duration\\drawn from real\\Train durations};
+\node[box] (txt) at (3.6,-0.95) {Taskmaster passage\\matching length at\\speaker's rate $\pm15\%$};
+\node[box] (tts) at (7.2,-0.95) {Per-disorder\\F5-TTS + Vocos\\(32 steps, CFG 2)};
+\node[box] (asr) at (10.6,-0.95) {Streaming ASR\\filter: keep if\\WER $\leq 25$};
+\node[box] (out) at (10.6,-3.1) {FLAC shard +\\manifest (atomic\\rename), 4\,h kept};
+\draw[->] (ref) -- (txt); \draw[->] (dur) -- (txt);
+\draw[->] (txt) -- (tts); \draw[->] (asr) -- (out); \draw[->] (tts) -- (asr);
+\draw[->] (ref.north) -- ++(0,0.35) -| node[pos=0.25,above,font=\scriptsize]{reference mel + text} (tts.north);
+\end{tikzpicture}
+\caption{The conversational synthetic-speech generator, per etiology.}
+\label{fig:syn-pipeline}
+\end{figure}
+
+\subsection{The text pool: Taskmaster-1 and -2}\label{sec:syn-textpool}
+
+The new text comes from Google's Taskmaster-1 (self-dialogs and Wizard-of-Oz dialogs) and Taskmaster-2
+(seven domains), released under CC~BY~4.0. These are spoken-style English task conversations (ordering
+food, booking, weather and so on): text only, no audio. The register is conversational, closer to everyday
+speech than written prose. \code{tools/build_text_pool.py} turns the raw
+dialogs into a pool of \emph{passages}:
+\begin{itemize}
+  \item \textbf{Cleaning each turn:} remove URLs and bracketed or parenthesised annotations, normalise
+  curly quotes, collapse whitespace, and reject the turn if it is empty, non-ASCII, has fewer than two words,
+  or contains markup-like characters (angle or curly brackets, the vertical bar, backslash, @, \#, *,
+  underscore, =, tilde, caret).
+  \item \textbf{Building passages:} 1--4 \emph{consecutive} clean turns of one conversation, each turn
+  ending with a sentence-final punctuation mark (one is added if missing, ``for prosody''). A passage
+  stops growing at the first unclean turn or past 600 characters. Exact duplicates are dropped. Multi-turn
+  passages exist so that long target durations can be matched.
+  \item \textbf{Sampling:} the full pool has about 1.69M passages (376\,MB); a seeded random sample of
+  200,000 is written to \code{data/text_pool_taskmaster.jsonl}.
+\end{itemize}
+
+\paragraph{The digit filter.} The generator further skips every passage containing a digit. The CPU smoke
+test (three CP clips, 2026-11-27) showed why: of three clips, the one that was rejected had been asked to read
+a clock time written with digits and a colon. The TTS read it in a way that did not match the normalised label
+(ASR WER 28.6). Digits, currency and times are read unpredictably by TTS, so the transcript would no longer
+describe the audio. The filter removed 38\% of the pool, leaving 123,991 passages. Each surviving passage is
+normalised with the project's own hypothesis normaliser (\code{normalize_hypothesis}). The raw text is what the
+TTS reads; the normalised text is the training label, and its length is used for duration matching.
+
+\subsection{Duration matching}\label{sec:syn-duration}
+
+The aim is a synthetic set whose clip-length distribution looks like the real one for the same etiology.
+For each clip:
+\begin{enumerate}
+  \item Draw a reference speaker uniformly at random, then one of that speaker's clips (speaker-balanced,
+  so prolific speakers do not dominate).
+  \item Draw a target duration $d^\star$ uniformly from the list of \emph{real} durations of that etiology's
+  Train recordings (1--25\,s). This samples the empirical distribution exactly.
+  \item Measure the reference speaker's speaking rate in normalised characters per second, pauses included:
+  $r = |\text{norm}(\text{ref text})| / \max(\text{ref duration}, 0.5)$.
+  \item Choose a passage whose normalised length is within $\pm15\%$ of $r\,d^\star$ characters. The pool is
+  sorted by length, so this is two binary searches. If no passage qualifies, the draw is discarded and the
+  loop tries again.
+  \item Generate \emph{exactly} $\lfloor d^\star\cdot 24000/256\rfloor$ frames after the reference (capped at
+  25\,s).
+\end{enumerate}
+The listing below is the heart of the loop.
+
+\begin{lstlisting}[language=Python]
+spk = speakers[rng.randrange(len(speakers))]
+r = by_spk[spk][rng.randrange(len(by_spk[spk]))]
+target_d = real_durs[rng.randrange(len(real_durs))]
+rate = len(normalize_hypothesis(r['text'])) / max(r['duration'], 0.5)
+want = target_d * rate
+lo, hi = np.searchsorted(lens, 0.85 * want), np.searchsorted(lens, 1.15 * want)
+if hi <= lo:
+    continue
+_, text, norm_text = pool[rng.randrange(lo, hi)]
+...
+gen_len = min(int(target_d * SR / HOP), int(a.max_seconds * SR / HOP))
+\end{lstlisting}
+
+Choosing the passage by the \emph{reference speaker's} rate, rather than a global rate, is what makes this
+work for dysarthric speech. A slow CP speaker at 6\,s gets a short passage; a fast PD speaker at 6\,s gets a
+long one. Each clip therefore asks the TTS to speak at about the rate it just heard in the reference, which is
+the regime where flow-matching TTS is most natural. Because the frame count is fixed, generated durations
+match their targets almost exactly: within 0.02\,s in the smoke test, and within 0.03\,s over all 17,357
+generated clips (from the per-clip logs).
+
+\subsection{Reference handling}\label{sec:syn-refs}
+
+Reference clips are 3--10\,s with at least six words, from Train \emph{and} the Dev subset (the policy
+reasons are in Section~\ref{sec:syn-policy}). For CP this gave 19,090 reference clips from 188 speakers, and
+for DS 17,381 clips from 157 speakers. The reference transcript is passed as \code{r['text'].rstrip('.') + '. '}:
+an existing trailing full stop is removed, then exactly one full stop and a space are appended. This marks a
+clear sentence boundary, so the model ends the reference sentence before the new one begins. With this
+change the reference-word leak seen in the first samples did not recur (no leak in the smoke test).
+
+\subsection{The ASR filter and the over-generation factor}\label{sec:syn-filter}
+
+Not every generated clip says what it should. After generation the TTS model is freed, and our best
+streaming model at the time (\code{p8b_99147}, greedy RNN-T, \ms{560} context $[70,6]$, dither off)
+transcribes every clip. A clip is kept if its WER against the intended normalised passage is at most
+\code{--max-wer 25}. The threshold is lenient on purpose. The filter removes garbled or truncated clips, but
+every clip it rejects is one the recogniser already finds hard, so a strict filter would select exactly the
+easy cases. The code comment says so plainly: the filter ``favours clips the ASR already finds easy''.
+Section~\ref{sec:syn-output} quantifies that bias.
+
+The generator stops when it has produced $1.6\times$ the requested hours (\code{target_s = hours * 3600 * 1.6},
+``generate about 60\% extra: the filter removes some''). It then walks the clips in generation order, keeping
+those that pass until 4\,h are kept. All five jobs requested \code{--hours 4} and therefore generated 6.4\,h each.
+
+\subsection{Outputs: FLAC shards, manifests and atomic writes}
+
+Kept clips are 16\,kHz FLAC. Each etiology gets one tar shard (CP: 200\,MB) and one manifest:
+\begin{center}
+\code{data/shards/synth_<e>_000.tar} \qquad \code{data/synth_<e>.jsonl}
+\end{center}
+Each manifest
+row carries the label, the duration, the etiology, \code{source = f5tts_synthetic}, a synthetic speaker id
+\code{synth_<e>_<reference speaker>}, and the reference clip's id and split. The training jobs' staging step
+unpacks every \code{data/shards/*.tar} onto node-local disk, so the synthetic shard travels with the real
+data without any special handling. The per-clip ASR WER, target duration, reference split and TTS text go to
+\code{results/p1u_<job>/clips.jsonl} for later analysis.
+
+Shard and manifest are first written as \code{.part} files, names that the staging globs do not match, and
+then renamed with \code{os.replace}. A rename within one file system is atomic, so a training job that starts
+staging at the same moment sees either no shard or the complete shard, never half a tar.
+
+%=====================================================================
+\section{What the generator produced}\label{sec:syn-output}
+
+The five generation jobs ran between 2026-11-27 and 2026-12-01, one at a time, each on one GPU for about
+eight hours (464--485 minutes) (about 0.8\,h of audio per GPU-hour, including the ASR pass).
+Table~\ref{tab:syn-gen} summarises them; Table~\ref{tab:syn-durmatch} shows the duration matching.
+
+\begin{table}[ht]
+\centering
+\caption{Synthetic-speech generation per etiology (\code{results/p1u_<job>/summary.json};
+pass rates and medians computed from \code{clips.jsonl}). ``Pass'' is the share of generated clips with
+ASR WER $\leq 25$. ``Kept'' is the clips kept until the 4\,h budget was reached. ``Dev ref.'' is the share of
+kept clips whose reference voice came from the Dev subset.}
+\label{tab:syn-gen}
+\small
+\begin{tabular}{llrrrrrrr}
+\toprule
+Etiology & Job & Generated & Gen.\ h & Pass & Pass h & Kept & Kept h & Dev ref. \\
+\midrule
+CP     & 103955 & 3,742 & 6.40 & 73.7\% & 5.00 & 2,217 (59\%) & 4.00 & 15.2\% \\
+DS     & 104389 & 3,706 & 6.40 & 79.1\% & 5.26 & 2,225 (60\%) & 4.00 & 12.4\% \\
+Stroke & 104928 & 3,151 & 6.40 & 81.7\% & 5.40 & 1,905 (60\%) & 4.00 & 13.0\% \\
+ALS    & 108770 & 3,069 & 6.40 & 87.1\% & 5.74 & 1,851 (60\%) & 4.00 & 16.8\% \\
+PD     & 109745 & 3,689 & 6.40 & 91.3\% & 5.96 & 2,281 (62\%) & 4.00 & 11.9\% \\
+\midrule
+\multicolumn{9}{l}{Run time 464--485 min per job; ASR filter \code{p8b_99147}, max WER 25, 32 steps, seed 0.}\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three observations follow from Table~\ref{tab:syn-gen}.
+\begin{enumerate}
+  \item \textbf{The filter was never the binding constraint.} Even for CP, the 73.7\% of clips that passed
+  amounted to 5.0\,h, more than the 4\,h budget. The 1.6$\times$ over-generation was more than enough. For
+  PD, where 91\% passed, a third of the generated audio was discarded by the budget, not by the filter.
+  \item \textbf{The pass rate follows real-speech difficulty.} The order CP $<$ DS $<$ stroke $<$ ALS $<$ PD
+  is exactly the recogniser's per-etiology WER order on real \fulldev{} speech (CP worst, PD best; e.g.\ a48
+  in Section~\ref{sec:syn-why}). The TTS reproduces the disorder well enough that
+  the synthetic speech is hard in the same places as the real speech.
+  \item \textbf{Most kept clips are trivially easy for the filter model.} The median ASR WER of the
+  \emph{kept} clips is 0.0 for all five etiologies. The share of all generated clips with WER exactly 0 rises
+  from 47\% (CP) to 64\% (PD). The clips that are hard for the model, where new information might lie, are
+  the ones the filter removes or the budget cuts.
+\end{enumerate}
+
+\begin{pitfallbox}[Which median is ``the median ASR WER''?]
+The progress log of the generator prints \code{asr_wer_median}, computed by \code{np.median(wers)} over
+\emph{all generated} clips. The running log for CP quoted it as ``median ASR WER of kept clips 6.4'', and
+for DS 0.0. Recomputed from \code{clips.jsonl}, the median over all CP clips is about 6.3 (from rounded
+per-clip values), while the median over \emph{kept} clips is 0.0 for every etiology. Name the population
+when you quote a median.
+\end{pitfallbox}
+
+\begin{table}[ht]
+\centering
+\caption{Duration matching: real Train durations of each etiology vs.\ the kept synthetic clips, p10 / p50 / p90
+in seconds (from the generation summaries). ``All generated'' is computed from \code{clips.jsonl}. The last
+two columns give the ASR-filter pass rate for short ($<4$\,s) and long ($>8$\,s) generated clips.}
+\label{tab:syn-durmatch}
+\small
+\begin{tabular}{lccccc}
+\toprule
+Etiology & Real Train & All generated & Kept & Pass $<4$\,s & Pass $>8$\,s \\
+\midrule
+CP     & 2.35 / 4.97 / 11.20 & 2.42 / 4.98 / 11.29 & 2.65 / 5.32 / 11.69 & 63\% & 83\% \\
+DS     & 2.73 / 5.25 / 10.96 & 2.71 / 5.25 / 11.06 & 2.87 / 5.44 / 11.48 & 71\% & 86\% \\
+Stroke & 3.18 / 6.20 / 13.16 & 3.14 / 6.25 / 13.06 & 3.41 / 6.47 / 13.45 & 69\% & 87\% \\
+ALS    & 3.57 / 6.36 / 13.43 & 3.50 / 6.32 / 13.01 & 3.63 / 6.51 / 13.73 & 77\% & 93\% \\
+PD     & 2.92 / 5.12 / 11.23 & 2.90 / 5.06 / 10.91 & 2.99 / 5.11 / 11.00 & 87\% & 96\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The duration matching works: the generated clips reproduce the real p10/p50/p90 to within a few hundredths of
+a second at the median. The kept clips are slightly \emph{longer} (median $+0.15$ to $+0.35$\,s for CP, DS,
+stroke and ALS; unchanged for PD), and the last two columns show why. Short clips fail the filter more often
+(CP: 63\% of clips under 4\,s pass, against 83\% over 8\,s). A single wrong word costs a short clip a large
+WER, so it is more likely to cross the 25\% threshold. The shift is a side effect of the filter, not of the
+generator, and it is small.
+
+%=====================================================================
+\section{Bugs fixed and policy constraints}\label{sec:syn-bugs}
+
+\subsection{Bugs}
+
+\begin{pitfallbox}[Scratch cleanup deleted \texttt{\$TMPDIR} itself]
+\code{p1t_f5tts.py}, \code{p1u_synth_gen.py}, \code{p1u_tts_synth.py} and \code{p8b_greedy_soup.py} used
+\code{$TMPDIR} directly as their scratch folder when no \code{/ssd_scratch} or \code{/scratch} was writable,
+and \code{rmtree}'d it at the end. On the desktop this wiped the local F5 environment and a smoke test's
+log and outputs. Ada jobs used \code{/ssd_scratch/<user>/<job>} and were not affected. The fix: scratch is
+always a private \code{<job>_<pid>} subfolder of the base directory, so the final \code{rmtree} can never hit
+the base directory. The F5 CPU environment was rebuilt outside the scratch area. \emph{Lesson:} never
+\code{rmtree} a directory your program did not create.
+\end{pitfallbox}
+
+\begin{pitfallbox}[Digits are read unpredictably by TTS]
+A passage containing a clock time was read in a way the normalised label did not describe (smoke-test WER
+28.6). Any passage with a digit is now skipped (38\% of the pool). A related mismatch appeared in the first
+samples, where the ASR wrote a spoken number word as a numeral (``10'' for ``ten''): numbers are a weak spot
+for label--audio agreement in both directions.
+\emph{Lesson:} the label must describe the audio. When the generator cannot guarantee a reading, drop the
+text rather than trust the ASR filter to catch it.
+\end{pitfallbox}
+
+\begin{pitfallbox}[Half-written shards]
+Training jobs stage every \code{data/shards/*.tar} when they start, and generation jobs write into the same
+directory. Without care, a training job starting during the last minutes of a generation job would unpack a
+truncated tar and train on a manifest that lists missing files. The fix is the \code{.part}-then-rename
+pattern above. \emph{Lesson:} any file that another process globs must appear atomically.
+\end{pitfallbox}
+
+\begin{pitfallbox}[Reference text leaking into the output; one-word references]
+F5 sees the concatenated text and a total length, nothing else. A reference transcript without a clear
+sentence end let its last word spill into the generated region; a one-word reference made the length estimate
+explode (30\,s outputs). Fixes: end the reference text with exactly \code{". "}, and require references of at
+least six words (3--10\,s).
+\end{pitfallbox}
+
+\subsection{Policy constraints}\label{sec:syn-policy}
+
+\begin{notebox}[Rules for the TTS models and the synthetic data]
+\begin{itemize}
+  \item \textbf{The TTS models never go to Hugging Face.} A per-disorder F5 model can imitate the voices of
+  SAP participants. Its weights live only on Ada (\code{results/p1t_*}, during training and generation) and
+  on the desktop data drive. Generation jobs delete their working copy when they finish.
+  \item \textbf{The synthetic data is never published.} The shards and manifests stay in the training data
+  directories. Only trained ASR models are ever uploaded (to a private repository, or as an explicit
+  release).
+  \item \textbf{No SAPC text.} Synthetic speech reads public conversational text (Taskmaster, CC~BY~4.0),
+  never SAPC transcripts (user decision 2026-11-27).
+  \item \textbf{Dev voices allowed, results labelled ``Dev seen''.} The TTS models were trained with a Dev
+  subset, and 12--17\% of kept clips use a Dev reference voice. The user accepted this on 2026-11-25:
+  separate test sets judge generalisation. Any ASR model trained on this data has its Dev WER labelled
+  ``Dev seen''.
+\end{itemize}
+\end{notebox}
+
+The Dev rule changed during the project. The docstring of \code{p1t_f5tts.py} still states the original rule,
+that synthetic speech for ASR training should use only Train speakers as references so that Dev WER stays
+clean. \code{p1u_synth_gen.py} records the later decision to allow Dev voices. Even a Train-only reference set
+would not have made the ASR models Dev-clean, because the TTS weights themselves were fitted to Dev
+recordings. The ``Dev seen'' label is the honest description either way. In practice the effect on Dev numbers
+is bounded by the size of the gains measured below, which are a tenth of a point.
+
+%=====================================================================
+\section{Feeding synthetic speech to the recogniser}\label{sec:syn-mixing}
+
+\subsection{The synth group and \texttt{--group-shares}}
+
+The ASR trainer \code{pilots/p1_adapt.py} builds a training mix from several manifests and assigns every
+row to a \emph{group}: one per etiology, \code{typical} for non-dysarthric speech, and (new for this work)
+\code{synth} for any row with \code{source = f5tts_synthetic}. Synthetic speech is therefore \emph{not}
+counted as CP or DS. It is a separate group whose weight is set explicitly. A synthetic manifest is added to
+\code{--mix} with hours 0 (``use everything''), for example \code{synth_cp.jsonl:0}.
+
+With \code{--group-shares} the trainer splits the mix into one manifest per group and gives Lhotse a weighted
+multiplexer over them. Lhotse draws the next utterance from group $g$ with probability $w_g$, so the expected
+share of audio \emph{hours} from $g$ is proportional to $w_g\,\bar d_g$, where $\bar d_g$ is the group's mean
+utterance duration. To make the hours share equal the target $s_g/\sum_h s_h$, the trainer sets
+\begin{equation}
+  w_g \;\propto\; \frac{s_g / \sum_h s_h}{\bar d_g}
+\end{equation}
+and normalises the weights. The shares need not sum to 100. In every synthetic run the real-data shares were
+those of the a48 recipe, \code{cp:24,ds:20,als:15,stroke:11,pd:20,typical:10} (sum 100), and \code{synth:N}
+was added on top. The effective synthetic share is therefore $N/(100+N)$: 3.8\% for the nominal ``4\%'', 5.7\%
+for ``6\%'', 7.4\% for ``8\%'' and 9.1\% for ``10\%''. Adding the group also rescales the other shares slightly
+(for a54: CP 23.1\%, DS 19.2\%).
+
+The \emph{oversampling} factor compares the target share with the natural share. In a54 the 4\,h of
+synthetic CP made up 0.43\% of the 926\,h mix (500\,h verbatim human transcripts, 322\,h teacher transcripts,
+100\,h LibriSpeech, 4\,h synthetic). The 3.8\% target is therefore an 8.9$\times$ oversampling, as the trainer
+logged. Each optimizer step sees at most $60\,\text{s}\times 6 = 360$\,s of audio (60\,s Lhotse batches, 6
+accumulation steps), so 16,000 steps see at most about 1,600\,h, of which 3.8\% is at most about 61\,h of
+synthetic audio. Each of the 4\,h of clips is thus revisited up to about 15 times, each time with fresh
+augmentation.
+
+\subsection{Augmentation of synthetic clips}
+
+Synthetic clips receive the same on-the-fly waveform augmentation as the real dysarthric groups. The
+\code{--group-augment} flag lists the groups (all five etiologies and \code{synth}) and the settings:
+speed factors 0.8, 0.85, 0.9, 1.1, 1.15 and 1.2, volume between 0.5 and 1.6, and 30\% of draws left
+unaugmented (\code{orig=0.3}). Augmentation is especially sensible for synthetic audio, which is cleaner than
+real recordings.
+
+\subsection{The base recipe}
+
+Unless stated otherwise, every synthetic run is the a48 recipe plus synthetic groups: initialised from the
+soup \code{p8b_96722}, 16,000 steps, learning rate $5\times10^{-5}$ with 500 warm-up steps, 60\,s batches
+with 6-step accumulation, clips up to 54\,s, digit tokens appended to the vocabulary, training at all three
+chunk sizes (contexts $[70,0]$, $[70,1]$, $[70,6]$), delay penalty $\lambda=0.0075$, EMA 0.9995, and a mix of
+verbatim human transcripts and teacher transcripts at 500\,:\,500 hours plus 100\,h of LibriSpeech
+(Chapters~\ref{ch:scaling} and~\ref{ch:latency}). The controls are a48 itself and its replicate a52.
+
+%=====================================================================
+\section{Single runs: dose, disorders and seed noise}\label{sec:syn-single}
+
+\subsection{The first test: synthetic CP only (a54)}
+
+a54 (job 104803) added the 4\,h of synthetic CP at a 3.8\% share. On \devk{} (Dev seen) it scored
+12.25 / 11.91 / 11.38 at 80 / 160 / \ms{560}, against a48's 12.28 / 11.92 / 11.04. That is no gain at 80 and
+160\,ms and 0.3 worse at \ms{560}. On CP, the disorder it was meant to help, \devk{} WER at \ms{160} was
+19.62 vs.\ 19.27. The conclusion at the time: 4\,h of synthetic CP at this share neither helps nor hurts beyond
+noise.
+
+\subsection{Dose and coverage}
+
+The next runs varied how much synthetic speech was used and for which disorders. They added each etiology as
+its data became available: CP+DS at 4\% and 8\% (a58, a57); CP+DS+stroke at 6\% (a61); plus ALS at 8\% (a65);
+all five at 10\% (a67). The shares were always about 2\% per synthetic disorder. Table~\ref{tab:syn-dev1000}
+lists them with their replicates.
+
+\begin{table}[ht]
+\centering
+\caption{Single synthetic-data runs, \devk{} (Dev seen), greedy RNN-T, final (non-EMA) weights; WER at
+80 / 160 / \ms{560}, CER and CP/DS WER at \ms{160}. All at $\lambda=0.0075$ and 16,000 steps unless noted.
+Nominal synthetic shares; the effective share is $N/(100+N)$.}
+\label{tab:syn-dev1000}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lllccccc}
+\toprule
+Run & Job & Synthetic data / change & 80 & 160 & 560 & CER$_{160}$ & CP / DS$_{160}$ \\
+\midrule
+a48 & 103485 & none (control) & 12.28 & 11.92 & 11.04 & 7.81 & 19.27 / 17.10 \\
+a52 & 104553 & none (replicate of a48) & 12.18 & 11.84 & 11.17 & 7.74 & 19.30 / 16.76 \\
+\midrule
+a54 & 104803 & CP, 4\% & 12.25 & 11.91 & 11.38 & 7.84 & 19.62 / 16.30 \\
+a58 & 105040 & CP+DS, 4\% & 12.19 & 11.87 & 11.29 & 7.79 & 19.30 / 17.07 \\
+a62 & 108777 & \quad replicate of a58 & 12.12 & 12.07 & 11.07 & 7.96 & 20.17 / 17.26 \\
+a57 & 105010 & CP+DS, 8\% & 12.15 & 12.05 & 11.56 & 7.90 & 18.34 / 17.68 \\
+a61 & 108771 & CP+DS+stroke, 6\% & \textbf{11.94} & \textbf{11.67} & 11.46 & \textbf{7.69} & 18.42 / 16.85 \\
+a64 & 109746 & \quad replicate of a61 & 12.24 & 12.10 & 11.40 & 7.89 & 19.96 / 16.94 \\
+a69 & 109993 & \quad second replicate of a61 & 12.36 & 11.90 & 11.38 & 7.91 & 19.47 / 17.33 \\
+a65 & 109834 & CP+DS+stroke+ALS, 8\% & 12.26 & 12.14 & 11.28 & 7.88 & 20.08 / 16.92 \\
+a70 & 110006 & \quad replicate of a65 & 12.54 & 12.11 & 11.55 & 8.04 & 19.28 / 17.82 \\
+a67 & 110000 & all five, 10\% & 12.33 & 12.00 & 11.38 & 7.81 & 20.13 / 16.71 \\
+\midrule
+a68 & 109876 & a61, 24,000 steps & 12.49 & 12.06 & 11.50 & 7.93 & 19.81 / 17.58 \\
+a73 & 110684 & a61, heavier CP/DS real shares & 12.27 & 11.99 & 11.46 & 7.95 & 19.63 / 17.50 \\
+a71 & 110478 & a61, verbatim 700\,:\,teacher 300 & 12.13 & 11.91 & 11.40 & 7.91 & 18.59 / 16.75 \\
+a75 & 110987 & \quad replicate of a71 & 12.12 & 12.05 & 11.89 & 8.03 & 19.92 / 16.99 \\
+a72 & 110616 & a61 at $\lambda=0.005$ & 12.04 & \textbf{11.67} & 11.10 & 7.74 & 18.38 / 17.38 \\
+a76 & 111044 & \quad replicate of a72 & 12.53 & 12.28 & 11.32 & 8.05 & 20.59 / 17.52 \\
+a74 & 110685 & a61 at $\lambda=0.01$ & 12.23 & 12.43 & 11.72 & 8.35 & 19.99 / 17.75 \\
+a82 & 111605 & \quad replicate of a74 & 12.58 & 12.27 & 11.48 & 8.00 & 19.95 / 17.68 \\
+\midrule
+a66 & 109781 & c5 + 4,000-step fine-tune, a61 data & -- & 11.86 & 11.40 & 7.84 & 19.51 / 16.32 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Reading the table: seed noise is the size of the effect}
+
+At first sight a61 looked like a breakthrough: 11.67 at \ms{160}, the best single run so far, 0.25 better
+than a48, with CP down to 18.42. The replicate pair a58/a62 had already differed by 0.20 at \ms{160} (11.87 vs.\
+12.07), which put seed noise at about $\pm0.2$. Two replicates of a61 settled it: a64 scored 12.10 and a69
+11.90. The three a61-recipe runs average 11.89 at \ms{160}, against 11.88 for the two no-synthetic runs a48
+and a52. The same holds for the second data ratio: a71/a75 (synthetic, verbatim 700\,:\,teacher 300) score
+11.91/12.05 at \ms{160}, while the matching no-synthetic pair a49/a53 (same ratio, 80\,ms chunks) scored
+11.96/12.08. Replicate spreads elsewhere in the table are as large or larger: a72 vs.\ a76 differ by 0.61 at
+\ms{160}, a71 vs.\ a75 by 0.49 at \ms{560}.
+
+\begin{lessonbox}[Never read a single \devk{} run]
+On \devk{}, two runs of an identical recipe differ by 0.2 routinely and by 0.5 or more occasionally. A single
+run that beats the control by 0.25 is a candidate, not a result. Every synthetic-data claim in this chapter was
+checked with at least one replicate, and every claim that survived was then checked on \fulldev{}.
+\end{lessonbox}
+
+The per-disorder columns tell the same story at higher noise. Synthetic CP never reliably lowered CP WER
+(18.34 to 20.17 across synthetic runs vs.\ 19.27/19.30 for the controls), and synthetic DS never reliably
+lowered DS WER (16.30 to 17.82 vs.\ 17.10/16.76). The \devk{} per-etiology subsets are small, so these columns
+swing by a point between replicates.
+
+\subsection{The other levers, briefly}
+
+\begin{itemize}
+  \item \textbf{More synthetic data does not help.} 8\% CP+DS (a57) was worse than 4\% (a58) at 160 and
+  \ms{560}. Adding ALS (a65/a70) or all five disorders (a67) left \devk{} unchanged.
+  \item \textbf{Longer training does not help.} a68 (24,000 steps) scored 12.06 at \ms{160}, the same as the
+  16,000-step replicates.
+  \item \textbf{Heavier real CP/DS shares do not help.} a73 shifted the real shares to CP 30, DS 24, ALS 13,
+  stroke 10, PD 15, typical 8 (synthetic 6) and gave CP 19.63 and DS 17.50, no better than a61's replicates.
+  \item \textbf{Synthetic data cannot be added after souping.} a66 fine-tuned the c5 soup for 4,000 steps on
+  the a61 mix (LR $2\times10^{-5}$) and scored 11.86 / 11.40 (160 / \ms{560}), worse than c5 itself on \devk{}
+  (11.33 / 11.15). Like a59 (the same fine-tune at $\lambda=0.0125$ without synthetic data), any further
+  training of a soup loses the soup's gain. Synthetic data has to go in \emph{before} averaging.
+  \item \textbf{The delay penalty behaves as without synthetic data.} $\lambda=0.005$ (a72/a76) is about as
+  accurate as 0.0075; $\lambda=0.01$ (a74/a82) costs about 0.4--0.5 on \devk{}; $\lambda=0.0125$ costs more
+  (Section~\ref{sec:syn-lambda}).
+\end{itemize}
+
+%=====================================================================
+\section{Full Dev: single runs}\label{sec:syn-fulldev}
+
+\devk{} can rank candidates; only \fulldev{} can decide. Table~\ref{tab:syn-fulldev-single} gives the
+synthetic single runs that reached the full-Dev runner, with their controls and latency.
+
+\begin{table}[ht]
+\centering
+\caption{Single runs on \fulldev{} (47,929 utterances; synthetic runs Dev seen), greedy RNN-T. WER and CER at
+560 / \ms{160}; per-etiology WER, macro average and \TTFT{}-stable at \ms{160}.}
+\label{tab:syn-fulldev-single}
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llcccccccccc}
+\toprule
+Run & Synthetic & WER 560 / 160 & CER 560 / 160 & CP & DS & Str & ALS & PD & macro & TTFT-s \\
+\midrule
+a48 & none & 13.09 / 13.63 & 8.99 / 9.31 & 22.77 & 18.81 & 14.45 & 12.58 & 8.48 & 15.42 & 0.752 \\
+a52 & none (rep.) & 13.24 / 13.70 & 9.09 / 9.38 & 22.89 & 18.86 & 14.22 & 12.69 & 8.53 & 15.44 & 0.764 \\
+\midrule
+a54 & CP 4\% & 13.14 / 13.62 & 9.05 / 9.32 & 22.62 & 18.81 & 14.27 & 12.61 & 8.51 & 15.36 & 0.765 \\
+a58 & CP+DS 4\% & 13.07 / 13.56 & 9.00 / 9.30 & 22.60 & 18.68 & 14.20 & 12.73 & 8.37 & 15.32 & 0.772 \\
+a61 & CP+DS+St 6\% & 13.11 / 13.63 & 9.02 / 9.38 & 22.66 & 18.79 & 14.19 & 12.65 & 8.53 & 15.36 & 0.781 \\
+a72 & a61, $\lambda$ 0.005 & 12.99 / 13.53 & 8.95 / 9.30 & 22.65 & 18.76 & 14.25 & 12.44 & 8.41 & 15.30 & 0.875 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{pitfallbox}[The wrong control: a52's numbers quoted as a48's]
+For a day, the running log compared the synthetic runs against ``a48 13.24 / 13.70'' on \fulldev{}. On that
+basis a58 looked 0.17 / 0.14 better and a61 0.13 better at \ms{560}. Those numbers belong to a52 (job
+104553), a48's \emph{replicate}. a48 itself (job 103485) scored 13.09 / 13.63. Against the correct control,
+a58 (13.07 / 13.56) and a61 (13.11 / 13.63) are within seed noise of a48. The two no-synthetic replicates
+a48 and a52 differ from each other by 0.15 / 0.07, which is about the gap we had been crediting to synthetic
+speech. The report carries an explicit correction row. \emph{Lesson:} key every number by job id, not by
+run nickname, and quote the \emph{pair} of control replicates rather than one control.
+\end{pitfallbox}
+
+With the correct control the single-run picture on \fulldev{} is:
+\begin{itemize}
+  \item The three $\lambda=0.0075$ synthetic runs (a54, a58, a61) average 13.11 / 13.60 at 560 / \ms{160}; the
+  two no-synthetic replicates average 13.17 / 13.67. The difference is about 0.06, below the spread between
+  the two controls.
+  \item Macro WER and worst-etiology WER move together with the overall WER: macro 15.32--15.36 for the
+  synthetic runs vs.\ 15.42--15.44 for the controls; CP 22.60--22.66 vs.\ 22.77--22.89. Synthetic speech did
+  not change the \emph{balance} between disorders: CP remains about 2.7$\times$ PD.
+  \item a72 ($\lambda=0.005$) is the most accurate single run of this family on \fulldev{} (12.99 / 13.53),
+  but its \TTFT{}-stable at \ms{160} is 0.875\,s. That is what a weaker delay penalty buys: the model commits
+  to its first word later.
+  \item Synthetic data does not change latency: a58 and a61 reach \TTFT{}-stable 0.772 and 0.781\,s at
+  \ms{160} against 0.752 and 0.764\,s for the controls, all within the scatter of the latency set.
+\end{itemize}
+
+%=====================================================================
+\section{Soups with synthetic members}\label{sec:syn-soups}
+
+Weight averaging (``souping'', Chapter~\ref{ch:scaling}) was the project's most reliable source of gains. It
+averages away exactly the seed noise that hides a small, consistent effect. If synthetic speech shifts every
+run by a little, a soup of synthetic runs should show it more cleanly than any single run. The test design:
+
+\begin{itemize}
+  \item \textbf{c9} (\code{p8b_105034}), the control: uniform soup of the four 80\,ms-chunk runs without
+  synthetic data, a48, a49, a52, a53.
+  \item \textbf{c11} (\code{p8b_109986}): c9's four members \emph{plus} the four synthetic runs a58, a62,
+  a61, a64; saved uniform.
+  \item \textbf{c12} (\code{p8b_110590}): c11's eight plus a65, a67, a68, a69 (12 members).
+  \item \textbf{c13} (\code{p8b_111454}): c12's twelve plus a71, a72, a73, a74 (16 members).
+\end{itemize}
+
+\begin{table}[ht]
+\centering
+\caption{Soups at $\lambda\approx0.0075$. \devk{} (uniform soup, and the greedy soup chosen on the select
+half) at 80 / 160 / \ms{560}; \fulldev{} WER at 560 / \ms{160}; \TTFT{}-stable at \ms{160}. c5 is the published
+fast model (no synthetic data), for reference. Soups with synthetic members are Dev seen.}
+\label{tab:syn-soups}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrcccc}
+\toprule
+Soup & $n$ & \devk{} uniform & \devk{} greedy & \fulldev{} 560 / 160 & TTFT-s \\
+\midrule
+c9 (no synth.)  &  4 & 11.93 / 11.88 / 11.39 & 11.97 / 11.81 / 11.08 & 12.99 / 13.54 & 0.752 \\
+c11             &  8 & 11.93 / 11.70 / 11.00 & 11.83 / 11.60 / 11.01 & 12.93 / \textbf{13.45} & 0.751 \\
+c12             & 12 & 11.88 / 11.63 / 11.21 & 12.01 / 11.76 / 11.11 & 12.93 / \textbf{13.43} & 0.755 \\
+c13             & 16 & 11.92 / 11.65 / 11.31 & 11.96 / 11.58 / 11.23 & 12.93 / \textbf{13.45} & 0.764 \\
+\midrule
+c5 (reference)  &    & -- / 11.33 / 11.15 & & 12.90 / 13.45 & 0.762 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering
+\caption{Per-etiology \fulldev{} WER at \ms{160} for the soups, with macro average and CER.}
+\label{tab:syn-soup-etio}
+\small
+\begin{tabular}{lccccccc}
+\toprule
+Soup & CP & DS & Stroke & ALS & PD & macro & CER \\
+\midrule
+c9 (no synth.) & 22.58 & 18.68 & 14.40 & 12.53 & 8.41 & 15.32 & 9.25 \\
+c11 & 22.43 & 18.55 & 14.13 & 12.48 & 8.36 & 15.19 & 9.17 \\
+c12 & 22.42 & 18.54 & 14.09 & 12.41 & 8.37 & 15.17 & 9.18 \\
+c13 & 22.46 & 18.53 & 14.12 & 12.43 & 8.38 & 15.18 & 9.19 \\
+c5  & 22.53 & 18.64 & 14.27 & 12.37 & 8.34 & 15.23 & 9.18 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What the soups show}
+
+\paragraph{c11 vs.\ c9 is the clearest synthetic effect we measured.} On \fulldev{} at \ms{160}, c11 is
+0.09 better than c9 (13.45 vs.\ 13.54), and 0.06 better at \ms{560} (12.93 vs.\ 12.99), with CER 9.17 vs.\ 9.25.
+Every etiology improves slightly: stroke by 0.27, CP by 0.15, DS by 0.13, ALS and PD by 0.05. Latency is
+unchanged (0.751 vs.\ 0.752\,s). c11 ties the published c5 on WER (13.45, CER 9.17 vs.\ 9.18) and is 11\,ms
+faster to the first stable word. Hence the summary figure of this chapter: \emph{synthetic speech is worth
+about 0.1 WER on \fulldev{}}.
+
+\paragraph{A caveat on that 0.1.} c11 also has twice as many members as c9. Some of the gap could come
+simply from averaging eight runs instead of four, so 0.1 is best read as an upper bound on the synthetic
+contribution. A clean test would compare an 8-member soup without synthetic data, or replace c9's members
+with synthetic runs one for one. That test was not run.
+
+\paragraph{The gain stops at c11.} Adding four more synthetic members (c12) gives 13.43; adding four more
+(c13) gives 13.45. On \devk{} c12's uniform soup was 11.63 at \ms{160} and c13's 11.65, both within noise of
+c11's 11.70. The greedy soups that select members on one half of \devk{} kept rearranging which runs they
+picked (c11: a61, a49, a52, a62, a48; c12: a69, a58, a53; c13: a69, a58, a53, a74) without improving \fulldev{}.
+Three soups of 8, 12 and 16 members built from five synthetic-data recipes all land at 13.43--13.45, the same as
+c5, which contains no synthetic data. The synthetic-data line has \emph{plateaued}.
+
+\paragraph{\devk{} and \fulldev{} disagree on rankings.} c5 scores 11.33 on \devk{} at \ms{160}, far better than
+any synthetic soup (11.63--11.70), yet ties them on \fulldev{} at 13.45. Gaps of a few tenths on \devk{} must not
+be taken as \fulldev{} predictions, especially across model families.
+
+%=====================================================================
+\section{The low-latency branch: synthetic data at \texorpdfstring{$\lambda = 0.0125$}{lambda = 0.0125}}\label{sec:syn-lambda}
+
+\subsection{The question}
+
+The other project target is latency: \TTFT{}-stable below 0.70\,s (Chapter~\ref{ch:latency}). The only lever
+that had crossed it was a stronger delay penalty: the uniform soup c7 of five $\lambda=0.0125$ runs reached
+0.634\,s at \ms{160}, but its \fulldev{} WER was 14.95, about 1.5 worse than c5. The natural question was
+whether synthetic data could pay back some of that WER cost. a63 (job 108781) is a58 (synthetic CP+DS, 4\%)
+at $\lambda=0.0125$. Its replicates a77/a78, and the a61/a65 variants at $\lambda=0.0125$ (a79, with replicates
+a81 and a83; a80) supplied soup members.
+
+\begin{table}[ht]
+\centering
+\caption{$\lambda=0.0125$ runs and soups with synthetic data (Dev seen), greedy RNN-T. \devk{} at 80 / 160 /
+\ms{560}; \fulldev{} WER at 560 / \ms{160}; \TTFT{}-stable at \ms{160}. c7 and c8 (no synthetic data) for
+reference. ``--'' means not yet measured at the time of writing.}
+\label{tab:syn-lambda}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lp{4.3cm}ccc}
+\toprule
+Model & Description & \devk{} 80 / 160 / 560 & \fulldev{} 560 / 160 & TTFT-s \\
+\midrule
+c7 & uniform soup, 5 runs, no synth. & -- / 12.46 / 12.08 & 14.45 / 14.95 & 0.634 \\
+c8 & c7 without the outlier a46 & -- / 12.65 / 12.15 & 14.21 / 14.80 & 0.638 \\
+\midrule
+a63 & a58 at $\lambda$ 0.0125 & 13.06 / 12.44 / 12.26 & 14.39 / 14.90 & 0.641 \\
+a77 & replicate of a63 & 13.25 / 12.73 / 12.37 & -- & -- \\
+a78 & replicate of a63 & 12.98 / 12.53 / 12.28 & -- & -- \\
+a79 & a61 at $\lambda$ 0.0125 & 13.00 / 12.66 / 12.16 & -- & -- \\
+a81 & replicate of a79 & 13.02 / 12.66 / 12.21 & -- & -- \\
+a83 & second replicate of a79 & 13.05 / 12.95 / 11.91 & -- & -- \\
+a80 & a65 at $\lambda$ 0.0125 & 13.09 / 12.76 / 11.82 & -- & -- \\
+\midrule
+c14 & uniform: c7's five + a63, a77, a78 & 12.96 / 12.51 / 12.08 & -- & -- \\
+c15 & uniform: c14 + a79, a80 (10) & 12.74 / 12.40 / 11.79 & 14.20 / 14.72 & 0.645 \\
+c16 & c15's greedy five, saved & 12.58 / 12.29 / 11.76 & 14.13 / -- & -- \\
+c17 & greedy over all 11 runs & \multicolumn{3}{l}{picked exactly c16's five members (same model)} \\
+c18 & mixed $\lambda$: a82, a74 (0.01), a78, 102802 & 12.60 / 12.11 / 11.52 & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{What happened}
+
+\begin{itemize}
+  \item \textbf{Synthetic data does not offset the $\lambda$ cost in a single run.} a63 is 14.39 / 14.90 on
+  \fulldev{} against a58's 13.07 / 13.56: $\lambda=0.0125$ costs 1.3 WER with or without synthetic speech.
+  a63 is, however, under the latency target as a \emph{single run} (0.641\,s, CER 10.62 at \ms{160}), slightly
+  more accurate than the c7 soup at similar speed (14.90 vs.\ 14.95).
+  \item \textbf{The first $\lambda=0.0125$ soup with synthetic members did not help.} c14 averaged c7's five
+  with a63, a77 and a78 and scored 12.51 on \devk{} at \ms{160}. That is no better than c7 (12.46) or a63
+  alone (12.44). Its greedy selection kept only the three synthetic runs (12.58).
+  \item \textbf{With more members it did.} c15 adds a79 and a80 (10 members). It is the first $\lambda=0.0125$
+  soup clearly better than c7 on \devk{} (12.40 uniform, 12.29 greedy, vs.\ 12.46). On \fulldev{} it scores
+  14.20 / 14.72 with CER 10.19 / 10.50 and \TTFT{}-stable 0.645\,s at \ms{160}. That made it \textbf{the most
+  accurate model under 0.70\,s} at the time of writing, 0.23 better than c7 (14.95 at 0.634\,s) and 0.18 better
+  than a63 alone. The greedy subset c16 (a79, a63, a78, c7's member 102802, a80) scores 14.13 at \ms{560} on
+  \fulldev{} vs.\ c15's 14.20; its \ms{160} \fulldev{} and latency were still queued. c17, a greedy search over
+  all 11 $\lambda=0.0125$ runs, picked exactly c16's five members.
+  \item \textbf{Mixed-$\lambda$ soups.} c18 combines two $\lambda=0.01$ synthetic runs (a74, a82) with two
+  $\lambda=0.0125$ members and reaches 12.11 on \devk{} at \ms{160}. Its latency decides whether it is useful.
+  More members (a84, a replicate of a80 at $\lambda=0.0125$; a85--a87 at $\lambda=0.01$) were queued but had
+  no results when this chapter was written.
+\end{itemize}
+
+Figure~\ref{fig:syn-frontier} places the full-Dev results of this chapter on the accuracy--latency plane.
+The synthetic soups at $\lambda\approx0.0075$ sit on top of c5 and c9; the synthetic $\lambda=0.0125$ models
+(a63, c15) sit slightly below the c7/c8 soups at the same latency. Synthetic data moves points by about a tenth of
+a WER point. It does not move the frontier.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.9\textwidth,height=7cm,xlabel={median \TTFT{}-stable at 160\,ms (s)},
+  ylabel={\fulldev{} WER at 160\,ms},xmin=0.62,xmax=0.89,ymin=13.3,ymax=15.1,
+  tick label style={font=\small},legend pos=north east,legend style={font=\small},
+  nodes near coords,point meta=explicit symbolic,
+  every node near coord/.style={font=\scriptsize,anchor=south west,inner sep=1pt}]
+\addplot[only marks,mark=o,thick,color=gray!70!black] coordinates {
+ (0.752,13.63)[a48] (0.764,13.70)[a52] (0.752,13.54)[c9] (0.762,13.45)[c5] (0.634,14.95)[c7] (0.638,14.80)[c8]};
+\addplot[only marks,mark=*,color=accent] coordinates {
+ (0.765,13.62)[a54] (0.772,13.56)[a58] (0.781,13.63)[a61] (0.875,13.53)[a72]
+ (0.751,13.45)[c11] (0.755,13.43)[c12] (0.764,13.45)[c13] (0.641,14.90)[a63] (0.645,14.72)[c15]};
+\draw[dashed,color=bad] (axis cs:0.70,13.3) -- (axis cs:0.70,15.1);
+\legend{no synthetic data,with synthetic data (Dev seen)}
+\end{axis}
+\end{tikzpicture}
+\caption{WER on \fulldev{} vs.\ \TTFT{}-stable, both at \ms{160}. The dashed line is the 0.70\,s target. Labels overlap for
+the tightly clustered soups c11--c13 and c5; exact values are in Tables~\ref{tab:syn-fulldev-single},
+\ref{tab:syn-soups} and~\ref{tab:syn-lambda}.}
+\label{fig:syn-frontier}
+\end{figure}
+
+%=====================================================================
+\section{Why so little, and why the plateau?}\label{sec:syn-why-plateau}
+
+We did not run ablations designed to explain the small effect, so this section offers hypotheses, each tied to
+an observation above.
+
+\begin{enumerate}
+  \item \textbf{Scale.} 4\,h per disorder (20\,h in all) sits next to about 922\,h of real, teacher-labelled and
+  LibriSpeech audio. Even oversampled to 4--10\% of the hours, each synthetic clip is revisited about 15 times. Raising the
+  share (a57 vs.\ a58) made things slightly worse, which suggests that repetition of a small set, not a lack of
+  exposure, is the limit.
+  \item \textbf{The filter keeps what the model already knows.} The median kept clip has ASR WER 0 under a model
+  close to the ones being trained. Clips that would challenge the recogniser are removed (or, for PD, simply not
+  needed for the budget). Synthetic data selected this way mainly adds \emph{text} variety in voices the model
+  already handles, which matches the observation that CP and DS did not improve specifically.
+  \item \textbf{The TTS cannot exceed its training data.} Each F5 model learned from the same SAPC recordings
+  that the recogniser trains on. It can recombine voices and texts, but it cannot invent articulation patterns
+  absent from those recordings. Its validation loss plateaued after about 1,000 updates.
+  \item \textbf{Domain gap.} Vocos-decoded flow-matching speech is cleaner than real recordings. Strong
+  waveform augmentation narrows the gap but does not close it.
+  \item \textbf{Soup saturation.} By the time of c11 the soups were already strong. c5 without synthetic data
+  reaches the same 13.45, so whatever the synthetic runs add may overlap with what averaging diverse members
+  already provides.
+\end{enumerate}
+
+Things that might change the picture, none of them tried: a stricter selection that keeps clips which are
+\emph{hard but correct} (for example, verified by a stronger offline model rather than the streaming model itself);
+far larger synthetic sets with many more reference voices per disorder; text drawn from domains under-represented
+in SAPC; and TTS sampling with more diversity (different CFG or step counts) to widen the synthetic distribution.
+
+%=====================================================================
+\section{Lessons}\label{sec:syn-lessons}
+
+\begin{lessonbox}[Engineering lessons]
+\begin{itemize}
+  \item \textbf{Write the training loop you can afford.} Our own F5 loop (fp32, activation checkpointing,
+  frame-budget batches, OOM-skip with an abort guard, small fp16 EMA exports) fit an 11\,GB GPU and a tight quota;
+  the stock trainer would not have.
+  \item \textbf{Duration is a parameter in F5-TTS; use it.} Sampling the target length from the real distribution
+  and choosing text to fit the reference speaker's rate gave a synthetic set whose p10/p50/p90 match the real data
+  to within hundredths of a second before filtering.
+  \item \textbf{Filter for label correctness, not for quality.} The ASR filter's job is to catch clips whose label
+  is wrong. Every bit of strictness beyond that selects for easiness, and we measured the bias: short clips and
+  hard disorders are under-kept.
+  \item \textbf{Atomic outputs, private scratch.} \code{.part}-then-rename for anything other jobs glob;
+  \code{rmtree} only directories you created.
+  \item \textbf{Keep the policy in the code.} The rules (no HF upload of TTS models, delete the model after
+  generation, no SAPC text, Dev seen) live in the scripts' docstrings, flags and queue comments, so every job
+  states the constraints it runs under.
+\end{itemize}
+\end{lessonbox}
+
+\begin{lessonbox}[Experimental lessons]
+\begin{itemize}
+  \item \textbf{Replicates before conclusions.} Seed noise on \devk{} is about $\pm0.2$ and can reach 0.5;
+  a61's apparent 0.25 gain disappeared when its two replicates came in.
+  \item \textbf{Controls by job id, and in pairs.} Quoting a52's numbers as a48's turned a null result into an
+  apparent 0.15 gain for a day.
+  \item \textbf{Soups reveal small consistent effects.} The only clean synthetic signal (c11 vs.\ c9, $-0.09$ at
+  \ms{160} on \fulldev{}) appeared after averaging; it still needs a size-matched control to be fully attributed.
+  \item \textbf{Stop when three successive steps return the same number.} c11, c12 and c13 all scored
+  13.43--13.45 on \fulldev{}. That was the signal to move the GPUs to the latency target, where synthetic
+  members did help a little (c15).
+\end{itemize}
+\end{lessonbox}
+
+\begin{keybox}
+\begin{itemize}
+  \item Five per-disorder F5-TTS models (\code{F5TTS_v1_Base}, 337M parameters) were fine-tuned for 20\,h each
+  (26,057--27,541 updates) on SAPC Train plus a 13.4\,h speaker-balanced Dev subset. Held-out validation loss
+  fell mostly in the first 1,000 updates (e.g.\ CP 0.896 $\to$ 0.709, final 0.688). The models stay on Ada and
+  the desktop and are never uploaded.
+  \item The production generator reads digit-free Taskmaster conversational text (123,991 passages), never SAPC
+  transcripts. It draws each clip's length from the etiology's real Train durations, picks a passage that fits the
+  reference speaker's rate within $\pm15\%$, generates exactly that many frames, filters with the streaming ASR
+  (WER $\leq 25$), over-generates 1.6$\times$ and keeps 4\,h per disorder in atomically written FLAC shards.
+  \item Duration matching works: kept p50 vs.\ real p50 is 5.32 vs.\ 4.97\,s (CP), 5.44 vs.\ 5.25 (DS), 6.47
+  vs.\ 6.20 (stroke), 6.51 vs.\ 6.36 (ALS), 5.11 vs.\ 5.12 (PD). The small lengthening comes from the filter
+  rejecting short clips more often.
+  \item Single runs with synthetic data are within seed noise ($\pm0.2$ on \devk{}) of the controls. On
+  \fulldev{}, a58 13.07 / 13.56 and a61 13.11 / 13.63 vs.\ a48 13.09 / 13.63 (a52 13.24 / 13.70). More synthetic
+  data, more disorders, longer training or heavier CP/DS shares did not help.
+  \item The clearest effect is in soups: c11 13.45 at \ms{160} (\TTFT{}-stable 0.751\,s) vs.\ c9 13.54 (0.752\,s),
+  about 0.1 WER on \fulldev{} (Dev seen), an upper bound since c11 has twice as many members. c12 (13.43) and c13
+  (13.45) show a plateau at the level of c5.
+  \item At $\lambda=0.0125$ synthetic data does not offset the delay penalty's 1.3-WER cost in single runs (a63
+  14.90 at 0.641\,s), but the 10-member soup c15 (14.72 at 0.645\,s) became the most accurate model under 0.70\,s.
+  \item Bottom line: synthetic dysarthric speech is a working tool worth about a tenth of a WER point. It does not
+  change the balance between disorders (CP stays about 2.7$\times$ PD) and has plateaued in its current form.
+\end{itemize}
+\end{keybox}

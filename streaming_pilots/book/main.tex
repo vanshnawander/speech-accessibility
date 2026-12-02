@@ -1,0 +1,50 @@
+\documentclass[11pt,openany]{book}
+\input{preamble.tex}
+
+\hypersetup{pdftitle={Streaming Speech Recognition for Dysarthric Speech: A Project Textbook},
+            pdfsubject={SAPC streaming ASR project record}}
+
+\begin{document}
+
+\frontmatter
+\begin{titlepage}
+\centering
+\vspace*{3cm}
+{\color{accent}\rule{\textwidth}{1.2pt}}\\[1.2em]
+{\Huge\bfseries Streaming Speech Recognition\\[0.3em] for Dysarthric Speech\par}
+\vspace{1em}
+{\Large From Large Offline Models to a Small CPU Streaming Model\par}
+{\color{accent}\rule{\textwidth}{1.2pt}}\\[2.5em]
+{\large A textbook-style record of the Speech Accessibility Project Challenge work\par}
+\vspace{1.5em}
+{\normalsize Everything done so far: data, models, infrastructure, experiments,\\ results, failures and lessons\par}
+\vfill
+{\large Status as of 2 December 2026\par}
+\vspace{1em}
+{\small Compiled from the project's findings log, code and result files.\\
+All word error rates are on the SAPC Dev set with greedy decoding.\par}
+\end{titlepage}
+
+\tableofcontents
+\listoftables
+
+\input{chapters/ch00_preface.tex}
+
+\mainmatter
+\input{chapters/ch01_task.tex}
+\input{chapters/ch02_large_models.tex}
+\input{chapters/ch03_infrastructure.tex}
+\input{chapters/ch04_early_pilots.tex}
+\input{chapters/ch05_scaling.tex}
+\input{chapters/ch06_latency.tex}
+\input{chapters/ch07_synthetic.tex}
+\input{chapters/ch08_standing.tex}
+
+\appendix
+\input{appendix/appA_leaderboard.tex}
+\input{appendix/appB_etiology.tex}
+\input{appendix/appC_runs.tex}
+\input{appendix/appD_soups.tex}
+\input{appendix/appE_synthetic.tex}
+
+\end{document}

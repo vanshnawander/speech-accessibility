@@ -1,0 +1,175 @@
+\chapter{Where We Stand and What Comes Next}\label{ch:standing}
+\chaptermark{Where We Stand}
+
+This chapter closes the book with a scorecard against the project's targets, a ranked account of which ideas moved the
+numbers and which did not, an honest description of the remaining gap, and a set of recommended next steps. All numbers
+are full Dev (47{,}929 utterances), greedy RNN-T decoding in true cache-aware streaming, and median \TTFT-stable from the
+Track~2 harness, unless marked otherwise. The complete tables are in Appendices~\ref{app:leaderboard} and
+\ref{app:etiology}.
+
+\section{The scorecard}
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}Xlll@{}}
+\toprule
+Target & Best so far & Model & Gap \\
+\midrule
+Full-Dev \WER{} $<$ \pct{10} (any setting) & \pct{12.69} at \ms{560} & b1 & 2.7 points \\
+Full-Dev \WER{} $<$ \pct{10} at \ms{160} & \pct{13.23} & b1 & 3.2 points \\
+Median \TTFT-stable $<$ \secs{0.70} & \secs{0.634} at \pct{14.95} \WER{} & c7 & met, at a high \WER{} cost \\
+Both together at \ms{160} & \pct{14.72} at \secs{0.645} & c15 & 4.7 points of \WER{} \\
+Best trade-off near the target & \pct{13.45} / \pct{9.18} \CER{} at \secs{0.762} & c5 (released) & 3.45 points, \secs{0.06} \\
+Balanced across etiologies & CP \pct{22.5} vs PD \pct{8.3} & c5 / c11--c13 & worst--best gap $\approx$ 14 points \\
+\bottomrule
+\end{tabularx}
+\caption{The project targets (Chapter~\ref{ch:task}) against the best results on 2 December 2026.}
+\end{table}
+
+\subsection{The models that matter}
+
+\begin{table}[h]
+\centering\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+& & \multicolumn{2}{c}{\WER{} \%} & \multicolumn{2}{c}{\CER{} \%} & \multicolumn{2}{c}{\TTFT-stable (s)}\\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-8}
+Model & Kind & 560 & 160 & 560 & 160 & 560 & 160 \\
+\midrule
+b1 (p8b\_99147)   & accuracy soup, no delay penalty        & 12.69 & 13.23 & 9.06 & 9.42 & 1.351 & 1.192 \\
+c5 (p8b\_100646)  & latency soup, $\lambda$ 0.005--0.01     & 12.90 & 13.45 & 8.85 & 9.18 & 0.989 & 0.762 \\
+c11 (p8b\_109986) & c9 members + synthetic-data runs        & 12.93 & 13.45 & 8.85 & 9.17 & 0.960 & 0.751 \\
+c12 (p8b\_110590) & 12-run synthetic-data soup             & 12.93 & 13.43 & 8.86 & 9.18 & 0.961 & 0.755 \\
+c13 (p8b\_111454) & 16-run synthetic-data soup             & 12.93 & 13.45 & 8.86 & 9.19 & 0.971 & 0.764 \\
+c9 (p8b\_105034)  & \ms{80}-trained soup, no synthetic      & 12.99 & 13.54 & 8.90 & 9.25 & 0.961 & 0.752 \\
+a48 (103485)      & single run, \ms{80}-trained             & 13.09 & 13.63 & 8.99 & 9.31 & 0.948 & 0.752 \\
+a72 (110616)      & single run, synthetic, $\lambda$ 0.005  & 12.99 & 13.53 & 8.95 & 9.30 & 1.062 & 0.875 \\
+c15 (p8b\_111753) & $\lambda$ 0.0125 soup of 10            & 14.20 & 14.72 & 10.19 & 10.50 & 0.893 & 0.645 \\
+a63 (108781)      & single run, $\lambda$ 0.0125, synthetic & 14.39 & 14.90 & 10.33 & 10.62 & 0.909 & 0.641 \\
+c7 (p8b\_103500)  & $\lambda$ 0.0125 soup                   & 14.45 & 14.95 & 10.44 & 10.72 & 0.887 & 0.634 \\
+\bottomrule
+\end{tabular}
+\caption{The reference points of the accuracy--latency frontier. a48 is the control for the synthetic-data runs; its
+replicate a52 (104553) scored 13.24 / 13.70, which shows the size of seed noise on full Dev (about $\pm0.1$).}
+\end{table}
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[width=0.85\textwidth,height=7cm,xlabel={Median \TTFT-stable at \ms{160} (s)},ylabel={Full-Dev \WER{} at \ms{160} (\%)},
+  grid=major,grid style={gray!20},xmin=0.6,xmax=1.25,ymin=13,ymax=15.2,
+  nodes near coords,point meta=explicit symbolic,every node near coord/.append style={font=\scriptsize,anchor=south west}]
+\addplot[only marks,mark=*,color=accent] coordinates {
+ (1.192,13.23)[b1] (0.762,13.45)[c5] (0.751,13.45)[c11] (0.755,13.43)[c12] (0.752,13.54)[c9]
+ (0.645,14.72)[c15] (0.634,14.95)[c7] (0.641,14.90)[a63] (0.875,13.53)[a72] (0.752,13.63)[a48] };
+\addplot[dashed,color=bad,thick] coordinates {(0.70,13) (0.70,15.2)};
+\end{axis}
+\end{tikzpicture}
+\end{center}
+\noindent\small The dashed line is the \secs{0.70} latency target. Every model left of it costs at least 1.2 points of
+\WER{} relative to the c5 / c11 / c12 cluster just right of it.\normalsize
+
+\section{What moved the numbers, ranked}
+
+The project tried many ideas; the table below ranks them by the size of the full-Dev effect they produced, with the
+chapter where each is told in detail.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\textwidth}{@{}p{4.2cm}Xl@{}}
+\toprule
+Idea & Effect (full Dev unless noted) & Chapter \\
+\midrule
+Fine-tuning the 114M streaming model on all SAPC Train data & From a large all-data model at \pct{17.8} (\ms{160}) and early v2 models to \pct{13.57} (v4, \ms{560}) & \ref{ch:pilots}, \ref{ch:scaling} \\
+Recipe refinements (augmentation, per-etiology shares, guards) & v4 \pct{13.57} $\rightarrow$ v5 \pct{13.40} $\rightarrow$ best single \pct{13.29} at \ms{560} & \ref{ch:scaling} \\
+Model soups (weight averaging) & \pct{13.29} $\rightarrow$ \pct{12.92} (first soup) $\rightarrow$ \pct{12.69} (b1) at \ms{560} & \ref{ch:scaling} \\
+RNN-T delay penalty $\lambda=0.0075$ & \TTFT-stable \secs{1.19} $\rightarrow$ about \secs{0.74}--\secs{0.76} at \ms{160}, for roughly 0.2--0.5 \WER{} & \ref{ch:latency} \\
+Uniform soups of delay-penalised runs & Recovered most of that cost: c5 \pct{13.45} at \secs{0.762} & \ref{ch:latency} \\
+Distillation from the 2B Cohere teacher & 0.35--0.45 better on Dev-1000 with fluent targets; small with verbatim targets & \ref{ch:scaling} \\
+Synthetic per-disorder speech & About 0.1 \WER{} in soups (c11 \pct{13.45} vs c9 \pct{13.54}); single runs within seed noise & \ref{ch:synthetic} \\
+$\lambda=0.0125$ & Under \secs{0.70}, but about 1.3--1.5 points of \WER{} & \ref{ch:latency} \\
+\bottomrule
+\end{tabularx}
+\caption{Ideas that moved the numbers, largest first.}
+\end{table}
+
+\subsection{What did not help}
+\begin{itemize}
+  \item \textbf{\ms{80} chunks}: they save \ms{30} of chunk wait but the model holds back its first stable word longer;
+        median \TTFT-stable got \emph{worse} (a48: \secs{0.809} at \ms{80} vs \secs{0.752} at \ms{160}).
+  \item \textbf{Fine-tuning a soup further}: every short fine-tune of c5 lost the soup's gain (a59 at $\lambda=0.0125$:
+        \pct{14.37} at \secs{0.704}; a66 with synthetic data: worse than c5 on Dev-1000; a60 at $\lambda=0.02$ collapsed to
+        about \pct{27} on Dev-1000).
+  \item \textbf{Souping soups / continuing from a soup}: second-generation soups saturated (gen-2 \pct{13.53} vs gen-1
+        \pct{13.52} at \ms{160}).
+  \item \textbf{Longer training}: 24{,}000 instead of 16{,}000 steps (a68) and 40k-step runs (d1) gave no gain.
+  \item \textbf{Heavier cerebral-palsy and Down-syndrome sampling shares} (a73): no reduction of their error on Dev-1000.
+  \item \textbf{Bigger single synthetic shares}: 8\% of training hours for two disorders (a57) was worse than 4\% (a58).
+\end{itemize}
+
+\section{The remaining gap}
+
+\subsection{Etiology balance}
+The per-etiology picture has barely changed in shape since the first full-Dev analysis, even as every number improved.
+For the best fast models at \ms{160}:
+
+\begin{center}
+\begin{tikzpicture}
+\begin{axis}[ybar,width=0.9\textwidth,height=6cm,bar width=7pt,ylabel={\WER{} \% (full Dev, \ms{160})},
+  symbolic x coords={PD,ALS,Stroke,DS,CP},xtick=data,ymin=0,ymax=27,legend style={font=\small,at={(0.02,0.98)},anchor=north west},
+  nodes near coords,every node near coord/.append style={font=\tiny,rotate=90,anchor=west}]
+\addplot coordinates {(PD,8.08) (ALS,12.22) (Stroke,13.94) (DS,18.30) (CP,22.47)};
+\addplot coordinates {(PD,8.34) (ALS,12.37) (Stroke,14.27) (DS,18.64) (CP,22.53)};
+\addplot coordinates {(PD,9.37) (ALS,13.69) (Stroke,15.64) (DS,19.86) (CP,24.25)};
+\legend{b1,c5,c15}
+\end{axis}
+\end{tikzpicture}
+\end{center}
+
+Cerebral palsy has 2.6--2.8 times the \WER{} of Parkinson's disease for each of these models. Nothing tried so far --- shares,
+augmentation, distillation, synthetic CP and DS voices --- has narrowed this ratio. Because CP and DS together account for
+19{,}191 of the 47{,}929 Dev utterances, they also hold most of the absolute error: the overall target of \pct{10} cannot
+be met while CP stays above about \pct{20}.
+
+\subsection{The latency gap}
+The anatomy of \TTFT-stable (Chapter~\ref{ch:latency}) explains why \secs{0.70} is hard: about \secs{0.395} is the
+speaker's own time to say the first word, which no model can remove; at \ms{160} chunks the chunk wait adds about
+\secs{0.08} and compute about \secs{0.05}; what remains is the model's \emph{emission delay}. The delay penalty shrinks that last part, but every
+step of $\lambda$ that buys about \secs{0.06}--\secs{0.12} has cost about one point of \WER{} on this data.
+
+\section{Recommended next steps}
+
+Based on the evidence above, the most promising directions are, in order:
+\begin{enumerate}
+  \item \textbf{A stronger teacher signal for the hard etiologies.} Distillation already helped with fluent targets.
+        Distilling from the 2B teacher's \emph{per-frame} outputs (or from a large streaming teacher) rather than only its
+        transcripts, and focusing that signal on CP and DS, attacks the part of the error that nothing else has moved.
+  \item \textbf{Capacity in the right place.} The 114M model runs one \ms{160} step in about \ms{49} on 4 CPU threads, so
+        there is compute headroom (about $0.3\times$ real time). A modestly larger or deeper encoder, trained with the
+        current recipe and then souped, is a direct test of whether the plateau at about \pct{13.4} is a capacity limit.
+  \item \textbf{Latency without $\lambda$.} Since the delay penalty trades accuracy for earlier emission one-for-one,
+        decoding-side changes (emitting stable partial words earlier, a smaller left context at inference, INT8 compute
+        savings spent on a larger chunk budget) should be measured with the latency anatomy tool before more $\lambda$
+        sweeps.
+  \item \textbf{More real data for CP and DS}, if any can be obtained, rather than more synthetic voices: synthetic
+        speech gave about 0.1 \WER{} and has plateaued.
+\end{enumerate}
+
+\section{Artefacts}
+\begin{itemize}
+  \item The c5 model is published as a public model repository with a model card listing its full-Dev \WER{} and
+        \CER{} per etiology and its latency (no data of any kind is published; Chapter~\ref{ch:infra}).
+  \item All trained checkpoints are tracked on the project's model repository; all text-to-speech voices and all data
+        stay private on the cluster and the local machines.
+  \item The findings log, the code, and the generated appendices of this book are in \code{streaming_pilots/}.
+\end{itemize}
+
+\begin{keybox}
+\begin{itemize}
+  \item Best accuracy: b1, \pct{12.69} / \pct{13.23} full-Dev \WER{} (\ms{560} / \ms{160}) at about \secs{1.19}.
+  \item Best trade-off: c5 (released) and c11--c13, about \pct{13.45} \WER{} / \pct{9.18} \CER{} at \secs{0.75}--\secs{0.76}.
+  \item Under \secs{0.70}: c15, \pct{14.72} at \secs{0.645}.
+  \item The dominant remaining error is cerebral palsy and Down syndrome; their ratio to Parkinson's disease has not moved.
+  \item Soups were the most reliable improvement; synthetic speech, longer training and \ms{80} chunks were not.
+\end{itemize}
+\end{keybox}

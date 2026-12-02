@@ -1,0 +1,15 @@
+\chapter{Synthetic Speech Generation Summaries}\label{app:synthetic}
+One row per synthetic-speech generation job (\code{p1u_synth_gen}); durations are the 10th / 50th / 90th percentiles in seconds of the real Train clips of that etiology and of the kept synthetic clips.
+
+{\small\begin{longtable}{@{}lllrrrll@{}}
+\toprule
+Job & Etiology & TTS model & Generated & Kept & Hours & Real p10/50/90 & Kept p10/50/90\\
+\midrule
+\endhead
+p1u\_\allowbreak\{\}103955 & cp & f5tts\_\allowbreak\{\}cp.pt & 3742 & 2217 & 4.0 & 2.35 / 4.97 / 11.2 & 2.65 / 5.32 / 11.69\\
+p1u\_\allowbreak\{\}104389 & ds & f5tts\_\allowbreak\{\}ds.pt & 3706 & 2225 & 4.0 & 2.73 / 5.25 / 10.96 & 2.87 / 5.44 / 11.48\\
+p1u\_\allowbreak\{\}104928 & stroke & f5tts\_\allowbreak\{\}stroke.pt & 3151 & 1905 & 4.0 & 3.18 / 6.2 / 13.16 & 3.41 / 6.47 / 13.45\\
+p1u\_\allowbreak\{\}108770 & als & f5tts\_\allowbreak\{\}als.pt & 3069 & 1851 & 4.0 & 3.57 / 6.36 / 13.43 & 3.63 / 6.51 / 13.73\\
+p1u\_\allowbreak\{\}109745 & pd & f5tts\_\allowbreak\{\}pd.pt & 3689 & 2281 & 4.0 & 2.92 / 5.12 / 11.23 & 2.99 / 5.11 / 11\\
+\bottomrule
+\end{longtable}}

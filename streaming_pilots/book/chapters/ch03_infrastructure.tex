@@ -1,0 +1,1286 @@
+\chapter{The Model and the Machinery}\label{ch:infra}
+\chaptermark{The Model and the Machinery}
+
+Every result in this book comes from one model family and one set of tools. The model is NVIDIA's
+cache-aware streaming FastConformer with a hybrid RNN-T/CTC output, 114 million parameters, fine-tuned
+on SAPC training audio. The tools are a training script, a file-based job queue on the Ada Slurm
+cluster, a model store on Hugging Face, a CPU evaluation runner on a desktop machine, a watchdog and a
+results website. This chapter has two parts.
+
+\textbf{Part A (the model)} explains the parts of the network one by one: how the waveform becomes
+80\,ms encoder frames, what a Conformer layer computes, how chunked attention with caches makes
+streaming output identical to offline output, what the two output heads do, why a transducer is
+late and how a delay penalty makes it earlier, and how exponential moving averages and model soups
+combine weights. It ends with two kinds of check that every model goes through: streaming parity and
+the vocabulary guards.
+
+\textbf{Part B (the machinery)} describes what was built around the model to train and judge it
+without supervision: \code{pilots/p1_adapt.py} and its options, data staging, the cluster queue, the
+policy broker, Hugging Face model tracking, the evaluation stack, the watchdog, the website, and the
+incidents that shaped all of them.
+
+\begin{notebox}[How to read the numbers in this chapter]
+All word error rates are greedy RNN-T decoding unless a head is named. ``Dev-1000'' is the
+1,000-utterance subset of SAPC Dev used on the cluster for checkpoint selection; ``full Dev'' is all
+47,929 Dev utterances, scored on the desktop CPU. Numbers in this chapter illustrate a mechanism;
+the experimental chapters (Chapters~\ref{ch:pilots}--\ref{ch:synthetic}) give the full comparisons.
+\end{notebox}
+
+% =====================================================================================================
+\section*{Part A: The model}
+\addcontentsline{toc}{section}{Part A: The model}
+
+\section{From waveform to encoder frames}\label{sec:infra-frontend}
+
+\subsection{Log-mel features}
+
+The input is 16\,kHz mono audio. The preprocessor turns it into a log-mel spectrogram: one vector of
+80 mel-band energies every 10\,ms (hop of 160 samples), computed from a 25\,ms window centred on a
+512-sample FFT. One practical consequence matters for streaming: a feature frame $t$ needs audio
+samples up to $160\,t + 256$, so the newest frame is only \emph{complete} once a further half-window
+of audio has arrived. The Track~2 wrapper (\code{submission/nemo_track2/model.py}) counts complete
+frames exactly this way and never runs a step on a frame whose window is not yet filled.
+
+During evaluation dither is set to zero and the featurizer's \code{pad_to} to zero, in every script
+(\code{p0_context_sweep}, \code{p1_adapt}, \code{p2_eval_sets}, the soups). This makes repeated runs
+deterministic and removes padding that a streaming run would not have.
+
+\subsection{Subsampling: ten milliseconds to eighty}
+
+One hundred frames per second is far more than speech needs; a speech sound lasts tens to hundreds
+of milliseconds. The FastConformer front end (\code{pre_encode}) reduces the time resolution eight
+times with three stride-2 convolutions, so every later layer runs 12.5 times per second instead of
+100. Table~\ref{tab:infra-subsampling} lists its modules as stored in the model file.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+Stage & Module (from the model file) & Time step after it \\
+\midrule
+Input & log-mel, 80 bands, 1 channel & 10\,ms \\
+1 & causal Conv2D $1 \to 256$ channels, $3\times3$, stride 2; ReLU & 20\,ms \\
+2 & causal depthwise Conv2D $3\times3$, stride 2 (groups 256) + pointwise $1\times1$ & 40\,ms \\
+3 & causal depthwise Conv2D $3\times3$, stride 2 (groups 256) + pointwise $1\times1$ & 80\,ms \\
+4 & flatten $256 \times 11$ frequency bins $= 2{,}816$; Linear $2{,}816 \to 512$ & 80\,ms \\
+\bottomrule
+\end{tabularx}
+\caption{The 8$\times$ ``dw-striding'' subsampling front end. It has 1,581,568 parameters, most of
+them in the final Linear layer.}
+\label{tab:infra-subsampling}
+\end{table}
+
+Three ideas are worth keeping in mind:
+\begin{itemize}
+  \item \textbf{Depthwise + pointwise} convolution first filters every channel on its own and then mixes
+        channels at each position. It needs far fewer multiplications than a full $3\times3$
+        convolution. That, together with 8$\times$ rather than 4$\times$ reduction, is the ``Fast'' in
+        FastConformer.
+  \item \textbf{Causal} padding means every output depends only on the present and the past. No future
+        frames are needed, which streaming requires.
+  \item \textbf{The 80\,ms frame is the unit of everything that follows.} Chunk sizes, the attention
+        history of 70 frames (5.6\,s) and the convolution kernel of 9 frames (0.72\,s) are all counted
+        in these encoder frames. The smallest possible chunk is one frame, 80\,ms.
+\end{itemize}
+
+\section{The Conformer layer}\label{sec:infra-conformer}
+
+After subsampling, 17 identical Conformer layers refine the 512-dimensional frame vectors. Each layer
+combines the two classic ways of using context: \emph{attention}, which can look far back and chooses
+where to look from the content, and \emph{convolution}, which looks at a small fixed neighbourhood. Two
+feed-forward blocks sit around them (the ``macaron'' arrangement). With $x$ the input of a layer:
+\begin{align*}
+  x_1 &= x + \tfrac12\,\mathrm{FF}_1(\mathrm{LN}(x)) \\
+  x_2 &= x_1 + \mathrm{MHSA}(\mathrm{LN}(x_1)) \\
+  x_3 &= x_2 + \mathrm{Conv}(\mathrm{LN}(x_2)) \\
+  x_4 &= x_3 + \tfrac12\,\mathrm{FF}_2(\mathrm{LN}(x_3)) \\
+  y   &= \mathrm{LN}(x_4)
+\end{align*}
+
+\paragraph{Feed-forward blocks.} Each frame passes on its own through Linear($512\to2048$), Swish and
+Linear($2048\to512$). The two blocks hold 4.2 of the 6.3 million parameters of a layer. Their output is
+added at half weight: one feed-forward step split into two half steps.
+
+\paragraph{Self-attention with relative positions.} Each frame forms a query, a key and a value
+(Linear $512\to512$ each). The score between frames $i$ and $j$ uses the content and the
+\emph{distance} between them:
+\[
+  s(i,j) = (q_i + u)^{\top} k_j + (q_i + v)^{\top} p_{i-j},
+\]
+where $u, v$ are learned vectors and $p_{i-j}$ is a projection of the relative distance
+(\code{linear_pos}). A softmax over the \emph{allowed} $j$ turns scores into weights, and the output is
+the weighted sum of the values. This happens in 8 heads of 64 dimensions. Because only distances enter
+the score, the layer behaves the same at second 2 and at second 200, which an endless stream needs.
+
+\paragraph{Convolution block.} Pointwise expansion to 1,024 channels, a gated linear unit back to 512, a
+\emph{causal} depthwise convolution over 9 frames (the current frame and the 8 before it), a layer
+norm, Swish and a pointwise projection.
+
+\paragraph{Residuals.} Every block normalises its input and \emph{adds} its result. A layer only learns a
+correction. This is also why two fine-tuned copies of the same network can be averaged and still work
+(Section~\ref{sec:infra-soups}).
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Component & Parameters & Share \\
+\midrule
+Subsampling (\code{pre_encode}) & 1,581,568 & 1.4\% \\
+17 Conformer layers ($17 \times 6{,}312{,}448$) & 107,311,616 & 93.5\% \\
+\quad of which per layer: feed-forward 1 / 2 & 2,099,712 each & \\
+\quad \phantom{of which per layer:} self-attention & 1,313,792 & \\
+\quad \phantom{of which per layer:} convolution & 794,112 & \\
+RNN-T prediction network & 3,948,800 & 3.4\% \\
+RNN-T joint network & 1,406,482 & 1.2\% \\
+CTC head & 534,546 & 0.5\% \\
+\midrule
+\textbf{Total} & \textbf{114,783,012} & 100\% \\
+\bottomrule
+\end{tabular}
+\caption{Where the 114.8M parameters are (vocabulary of 1,041 tokens plus blank). Counted from the
+model file by the site's \texttt{model\_facts.json}.}
+\label{tab:infra-params}
+\end{table}
+
+Parameters decide file size (about 460\,MB in 32-bit floats) and capacity, not speed. Speed depends on
+how many frames each parameter is applied to. The CPU profiler (Section~\ref{sec:infra-cpu-tools})
+measured a whole 560\,ms streaming step at 55.9\,ms on 4 threads, with attention the largest single
+part (21.8\,ms, 39\%); Figure~\ref{fig:infra-cpu} shows the measured components.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar, width=0.78\textwidth, height=5.6cm,
+  xlabel={CPU time per 560\,ms step (ms, 4 threads)},
+  symbolic y coords={subsampling,prediction net,joint + greedy,convolution,feed-forward,attention},
+  ytick=data, y tick label style={font=\small},
+  nodes near coords, nodes near coords style={font=\small},
+  xmin=0, xmax=26, bar width=9pt, enlarge y limits=0.12,
+]
+\addplot[fill=accent!60, draw=accent] coordinates {
+  (2.1,subsampling) (3.0,prediction net) (3.2,joint + greedy) (8.4,convolution) (14.6,feed-forward) (21.8,attention)};
+\end{axis}
+\end{tikzpicture}
+\caption{Measured CPU cost of the components of one 560\,ms step of the 17-layer model
+(\texttt{tools/profile\_cpu.py}); the whole step took 55.9\,ms, about 10\% of real time. A 160\,ms step
+took 47.5\,ms (30\% of real time).}
+\label{fig:infra-cpu}
+\end{figure}
+
+\section{Cache-aware streaming}\label{sec:infra-streaming}
+
+\subsection{The problem with attention}
+
+In a standard Transformer every frame attends to every other frame, including later ones. Streaming
+breaks this twice: later frames do not exist yet, and attending to the whole past makes each step
+slower as the recording grows. The cache-aware FastConformer solves both with a
+\emph{chunked, limited-context} attention mask and with caches.
+
+\subsection{Chunked limited attention: the $[L, R]$ notation}
+
+Frames are grouped into chunks. A frame may attend to every frame of its own chunk and to the $L$
+frames before the chunk; nothing later and nothing older. NeMo describes the setting as an
+\emph{attention context} $[L, R]$, both in 80\,ms frames:
+\begin{itemize}
+  \item $L$ is the left context (history). All models in this book use $L = 70$ frames $= 5.6$\,s.
+  \item $R$ is the right context. A chunk holds $R+1$ frames, so the chunk length is $(R+1) \times 80$\,ms.
+\end{itemize}
+The pilot scripts compute \code{chunk_ms = (right + 1) * FRAME_MS} with \code{FRAME_MS = 80}, and the
+grid parser in \code{p0_context_sweep.py} rounds $L$ down to a whole number of chunks
+(at least one chunk), because the mask counts history in whole chunks.
+Table~\ref{tab:infra-contexts} lists the settings that recur in this book.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}llllX@{}}
+\toprule
+Context & Chunk & Mel frames per step (first / later) & Max.\ lookahead & Use \\
+\midrule
+$[70,0]$  & 1 frame $=$ 80\,ms     & 1 / 8     & none   & 80\,ms mode, trained only in the a48 family \\
+$[70,1]$  & 2 frames $=$ 160\,ms   & 9 / 16    & 80\,ms  & the low-latency setting \\
+$[70,6]$  & 7 frames $=$ 560\,ms   & 49 / 56   & 480\,ms & the accurate setting \\
+$[70,13]$ & 14 frames $=$ 1,120\,ms & 105 / 112 & 1,040\,ms & reference only \\
+\bottomrule
+\end{tabularx}
+\caption{Attention contexts. ``Mel frames per step'' is the chunk schedule used by the Track 2 wrapper
+and \texttt{tools/latency\_anatomy.py}: the first step has no history, later steps add $8(R+1)$ new
+10\,ms frames.}
+\label{tab:infra-contexts}
+\end{table}
+
+Figure~\ref{fig:infra-mask} draws the mask for a toy setting of 12 frames, chunks of 3 and a left
+context of 6 (the real model: chunks of 2 or 7, left context 70).
+
+\begin{figure}[ht]
+\centering
+\begingroup
+\newcommand{\maskY}{\textcolor{accent}{\rule{7pt}{7pt}}}
+\newcommand{\maskH}{\textcolor{accent!35}{\rule{7pt}{7pt}}}
+\newcommand{\maskN}{\textcolor{gray!12}{\rule{7pt}{7pt}}}
+\setlength{\tabcolsep}{1.2pt}\renewcommand{\arraystretch}{0.8}
+\footnotesize
+\begin{tabular}{r*{12}{c}}
+ & 1 & 2 & 3 & 4 & 5 & 6 & 7 & 8 & 9 & 10 & 11 & 12 \\
+1 & \maskY & \maskY & \maskY & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN \\
+2 & \maskY & \maskY & \maskY & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN \\
+3 & \maskY & \maskY & \maskY & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN \\
+4 & \maskH & \maskH & \maskH & \maskY & \maskY & \maskY & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN \\
+5 & \maskH & \maskH & \maskH & \maskY & \maskY & \maskY & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN \\
+6 & \maskH & \maskH & \maskH & \maskY & \maskY & \maskY & \maskN & \maskN & \maskN & \maskN & \maskN & \maskN \\
+7 & \maskH & \maskH & \maskH & \maskH & \maskH & \maskH & \maskY & \maskY & \maskY & \maskN & \maskN & \maskN \\
+8 & \maskH & \maskH & \maskH & \maskH & \maskH & \maskH & \maskY & \maskY & \maskY & \maskN & \maskN & \maskN \\
+9 & \maskH & \maskH & \maskH & \maskH & \maskH & \maskH & \maskY & \maskY & \maskY & \maskN & \maskN & \maskN \\
+10 & \maskN & \maskN & \maskN & \maskH & \maskH & \maskH & \maskH & \maskH & \maskH & \maskY & \maskY & \maskY \\
+11 & \maskN & \maskN & \maskN & \maskH & \maskH & \maskH & \maskH & \maskH & \maskH & \maskY & \maskY & \maskY \\
+12 & \maskN & \maskN & \maskN & \maskH & \maskH & \maskH & \maskH & \maskH & \maskH & \maskY & \maskY & \maskY \\
+\end{tabular}
+\endgroup
+\caption{Chunked limited attention mask. Rows: the frame that attends; columns: the frame it may look
+at. Dark: same chunk (including its later frames, the ``lookahead''); light: left context; grey:
+hidden.}
+\label{fig:infra-mask}
+\end{figure}
+
+\paragraph{The chunk size is the lookahead.} Inside a chunk the first frame sees the later frames of
+the same chunk; the last frame sees no future at all. A bigger chunk gives every frame more future on
+average and accuracy rises, but nothing can be emitted before the chunk is complete, so latency rises
+too. At 160\,ms a frame sees at most 80\,ms of future; at 560\,ms up to 480\,ms.
+
+\subsection{Train with the mask, run with caches}
+
+Two things together make chunk-by-chunk streaming give exactly the output of a single masked pass over
+the whole recording:
+\begin{enumerate}
+  \item \textbf{Same view in training.} During fine-tuning the whole utterance is in memory, but the
+        mask hides everything a streaming run would not have, and the convolutions and subsampling are
+        causal. The model never learns to rely on audio it will not get.
+  \item \textbf{Caches at run time.} Each layer keeps the part of the past it needs: for attention its
+        last 70 input frames (17 layers $\times$ 70 $\times$ 512 values, about 2.4\,MB), for the
+        convolution the last 8 frames (about 0.3\,MB). The subsampling front end gets the previous
+        9 mel frames again as a pre-encode cache, so its convolutions see their left neighbours at the
+        chunk edge; the first encoder frames this produces belong to already-processed audio and are
+        dropped (\code{drop_extra_pre_encoded}). The RNN-T decoder keeps its LSTM state and last token.
+\end{enumerate}
+Because every step processes only the new frames against fixed-size caches, the cost of a step does not
+grow with the length of the recording. In the evaluation scripts this masked offline pass is called
+``offline-mask'' or ``streaming-equivalent masked inference''; real chunk-by-chunk processing through
+\code{conformer_stream_step} is ``true streaming''. Section~\ref{sec:infra-parity} describes how the
+two are compared, and the one time they disagreed.
+
+\subsection{How much history is needed?}
+
+An early pilot on the medium model (P1-C) trained with a 0.64\,s attention history instead of 5.6\,s:
+RNN-T WER at 80\,ms rose from 30.3 to 37.4 on Dev-1000, about 7 points. Long context matters for
+dysarthric speech, and $L = 70$ was kept. The CPU probe later measured what shrinking $L$ at run time
+(without retraining) would save on the c5 model at 160\,ms: steps of 39.4 / 28.6 / 24.3\,ms at
+$L = 40 / 20 / 10$, against WER 13.6 / 17.0 / 20.3 on 114 latency utterances (baseline 12.8). Since
+the model was trained with 70 only, those settings are out of distribution.
+
+\section{Multi-lookahead training}\label{sec:infra-multilookahead}
+
+The base checkpoint, \code{nvidia/stt_en_fastconformer_hybrid_large_streaming_multi}, is a
+\emph{multi-lookahead} model: during its training each step drew one attention context from a list. The
+same weights therefore work at several chunk sizes, and chunk size becomes a run-time switch
+(\code{set_default_att_context_size}).
+
+\code{p1_adapt.py} keeps this property during fine-tuning. \code{--train-contexts "L,R;L,R"} is parsed
+into a list; the script writes it into \code{model.cfg.encoder.att_context_size} and into the encoder's
+\code{att_context_size_all}, with uniform sampling probabilities $1/n$, and sets the first context as
+the default:
+\begin{lstlisting}[language=Python]
+model.encoder.att_context_size_all = contexts
+model.encoder.att_context_probs = [1.0 / len(contexts)] * len(contexts)
+model.encoder.set_default_att_context_size(contexts[0])
+\end{lstlisting}
+The script's default is \code{70,0;70,1}; the production recipes use \code{70,1;70,6} (160 and 560\,ms).
+Two variations were tested: a run trained at 160\,ms only did not help at 160\,ms, and the a48 family
+added the 80\,ms context ($[70,0]$, $[70,1]$, $[70,6]$). a48 scored 12.28 / 11.92 / 11.04 on Dev-1000
+at 80 / 160 / 560\,ms against 11.82 / 11.19 at 160 / 560\,ms for its recipe without 80\,ms training:
+the extra context costs nothing at the old settings and the new 80\,ms mode is only about 0.4 worse
+than 160\,ms. The evaluation grid (\code{--eval-grid}, e.g.\ \code{70:1,6,13}) is independent of the
+training contexts, so a model can also be scored at contexts it did not train for.
+
+\section{Two output heads: RNN-T and CTC}\label{sec:infra-heads}
+
+\subsection{Tokens}
+
+The model writes sub-word tokens from a SentencePiece vocabulary: originally 1,024 pieces, extended in
+this project to 1,041 (Section~\ref{sec:infra-vocab}), plus one extra output, \emph{blank}, meaning
+``write nothing now''. A piece that starts a word carries SentencePiece's word-boundary marker;
+common words are one piece, rare words several.
+
+\subsection{The transducer (RNN-T) head}
+
+A transducer has three parts:
+\begin{itemize}
+  \item the \textbf{encoder} above, one vector $f_t$ per 80\,ms frame;
+  \item a \textbf{prediction network}: an embedding of the last written token ($1{,}042 \times 640$) and
+        one LSTM layer of 640 units. It summarises what has been written so far, $g_u$;
+  \item a \textbf{joint network}: Linear($512\to640$) on $f_t$, Linear($640\to640$) on $g_u$, their sum,
+        ReLU, and Linear($640\to1{,}042$), giving a distribution $P(k \mid t,u)$ over the tokens and blank.
+\end{itemize}
+For an utterance with $T$ frames and a transcript of $U$ tokens, the RNN-T loss sums the probability of
+\emph{every} monotonic path through the $T \times U$ lattice that emits the transcript (a blank moves
+one frame right, a token moves one step up):
+\[
+  \mathcal{L}_{\text{RNNT}} = -\log \sum_{\pi \in \mathcal{A}(x,y)} \prod_{(t,u,k) \in \pi} P(k \mid t,u),
+\]
+computed by dynamic programming. \code{p1_adapt} uses torchaudio's CUDA implementation
+(\code{TorchaudioRNNTLoss}) because NeMo's numba kernel could not be compiled on the cluster
+(Section~\ref{sec:infra-incidents}). Its reduction reproduces NeMo's \code{mean_batch}: per-utterance
+summed loss, averaged over the batch.
+
+\subsection{The CTC head and the CTC weight}
+
+The CTC head is a single linear layer on the encoder that predicts a token or blank for each frame
+independently. The hybrid model trains both heads on a weighted sum,
+\[
+  \mathcal{L} = (1 - w)\,\mathcal{L}_{\text{RNNT}} + w\,\mathcal{L}_{\text{CTC}},
+\]
+with $w$ set by \code{--ctc-weight} (default 0.3; $w = 1$ trains a CTC-only model). The CTC term keeps
+the encoder output itself aligned with the words, which stabilises training. Three findings settled its
+role:
+\begin{itemize}
+  \item \textbf{CTC-only training was no better} than the hybrid model's CTC head (34.7 vs 33.9 at 80\,ms,
+        medium model, P1-B vs P1-A).
+  \item \textbf{RNN-T decodes better.} On full Dev, the v2 model scored RNN-T 15.6 vs CTC 17.7 at 560\,ms
+        and 16.5 vs 19.3 at 160\,ms; the CTC head cannot use the history of written tokens.
+  \item \textbf{CTC as a fallback.} When the RNN-T output is empty, using the CTC output of the same
+        encoder filled 527 of the empty transcripts and moved full-Dev WER from 15.59 to 15.53 (CER 10.93
+        to 10.81) at no extra encoder cost.
+\end{itemize}
+\code{pilots/decoding.py} hides the difference between hybrid models and pure RNN-T models (such as the
+0.6B Nemotron streaming model): \code{is_hybrid} checks for a CTC decoder and an \code{aux_ctc} config,
+\code{heads_of} keeps only the heads a model actually has, and \code{set_decoding} calls
+\code{change_decoding_strategy} with or without \code{decoder_type}. Every script goes through it.
+
+\section{Greedy decoding}\label{sec:infra-greedy}
+
+All numbers in this project are greedy. The project rule, recorded on 2026-11-10, is that beam search
+is out of scope; earlier beam and rescoring results are kept only as a record. Greedy RNN-T decoding is
+short enough to write out:
+\begin{lstlisting}
+for each new encoder frame f_t:
+    repeat (at most 10 symbols per frame):
+        scores = joint(f_t, prediction_state)
+        best   = argmax(scores)
+        if best is blank: break          # move to the next frame
+        write best
+        prediction_state = prediction_network(best)
+\end{lstlisting}
+It never revises a token, so the text only grows; the prediction network runs only when a token is
+written. A \emph{word} can still change on screen when later pieces attach to it, which is why the
+latency metric distinguishes the first appearance of the first word (\TTFT{}) from the moment it stops
+changing (\TTFT{}-stable).
+
+Two decoding details have their own history:
+\begin{itemize}
+  \item \textbf{CUDA-graph decoder disabled.} NeMo's greedy-batch RNN-T decoder can run through CUDA
+        graphs. On the cluster's GTX 1080 Ti nodes it intermittently raised ``illegal memory access''
+        (jobs 97993/97994, 25 steps after a periodic evaluation). \code{safe_decoding()} in
+        \code{p1_adapt} writes \code{use_cuda_graph_decoder = False} into \code{model.cfg.decoding}, so
+        every later strategy change, evaluation and saved model uses the plain loop decoder. Greedy
+        output is identical. \code{p2_eval_sets} disables graphs for its RNN-T evaluations for the same
+        reason.
+  \item \textbf{Blank penalty.} \code{p2_eval_sets --blank-penalty} subtracts a constant from the blank
+        score inside the joint before the argmax. It is still greedy; it only makes the decoder emit a
+        token when it is unsure. A penalty of 1.0 moved Dev-1000 from 11.84 to 11.62 at 560\,ms and
+        from 12.59 to 12.29 at 160\,ms; 1.5 and 2.5 were worse.
+\end{itemize}
+
+\section{Emission delay, FastEmit and the delay penalty}\label{sec:infra-delay}
+
+\subsection{Why a transducer is late}
+
+The RNN-T loss counts every alignment that produces the right text, early or late. Nothing rewards being
+early, and waiting gives the model more evidence, so a streaming transducer learns to wait. The latency
+anatomy tool (Section~\ref{sec:infra-latency-tools}) measured this \emph{emission delay}: for model
+90503 the median first-stable-word latency at 560\,ms was 1.35\,s, made of speaking the first word
+(0.40\,s), waiting for the chunk to fill (0.25\,s), the transducer's emission delay (0.60\,s) and
+compute (0.05\,s). At 160\,ms the chunk wait fell to 0.08\,s but the emission delay grew to 0.65\,s.
+
+\subsection{FastEmit, and how it was lost}
+
+The NVIDIA base configuration uses FastEmit with $\lambda = 0.005$: during training the gradient through
+token-emitting moves is scaled up relative to blank moves. FastEmit is part of NeMo's numba RNN-T loss.
+Swapping in torchaudio's loss (needed to train at all) silently dropped it. The training-code audit of
+2026-11-22 found this; for the first weeks of the project nothing encouraged early output.
+
+\subsection{The delay-penalised transducer}
+
+The replacement is the delay penalty of Kang et al.\ (2022), ported exactly as k2 applies it. Before
+the loss, the log-probability of every \emph{non-blank} symbol at frame $t$ receives a bonus
+\[
+  \tilde z_{t,u,k} = \log P(k \mid t,u) + \lambda \left( \frac{T_b - 1}{2} - t \right), \qquad k \ne \varnothing,
+\]
+centred on the utterance's own length $T_b$; blank scores are unchanged. Paths that emit early collect
+positive bonuses, late paths negative ones, so maximising the total shifts probability towards early
+emission. In code (\code{TorchaudioRNNTLoss.forward}), with \code{--delay-penalty} $\lambda > 0$:
+\begin{lstlisting}[language=Python]
+logp   = torch.log_softmax(logits, dim=-1)
+centre = ((input_lengths - 1) / 2).view(-1, 1)
+pen    = (delay_penalty * (centre - t)).view(-1, max_t, 1, 1)
+logits = logp + pen * nonblank          # blank column multiplied by 0
+\end{lstlisting}
+With $\lambda = 0$ the fused torchaudio path is used and the loss is unchanged (unit-tested). The bonus
+exists only in training; run-time computation is identical. The measured effect at 160\,ms, all from
+the same starting model (95901):
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+$\lambda$ & \TTFT{}-stable median & Dev-1000 WER (560 / 160\,ms) & full-Dev WER at 160\,ms \\
+\midrule
+0 (95901) & 1.21\,s & 11.44 / 11.77 & --- \\
+0.005 (97016) & 0.928\,s & 11.55 / 12.02 & 14.01 \\
+0.01 (97040) & 0.732\,s & 11.92 / 12.53 & 14.52 \\
+\bottomrule
+\end{tabular}
+\caption{Delay penalty strength against first-word latency and accuracy (Track 2 harness, 114
+utterances). For 97016 the anatomy gave speaking 0.40 + chunk 0.08 + emission 0.30 (was 0.65) +
+compute 0.05\,s.}
+\label{tab:infra-delay}
+\end{table}
+
+This is the central trade-off of the latency work (Chapter~\ref{ch:latency}): a stronger penalty
+removes most of the wait and costs accuracy, because the model commits with less evidence.
+
+\section{EMA weights}\label{sec:infra-ema}
+
+An exponential moving average (EMA) keeps a second, smoothed copy $\bar\theta$ of the trainable weights.
+In \code{p1_adapt} it is a Lightning callback updated once per optimizer step (in
+\code{on_before_zero_grad}, after the step):
+\[
+  \bar\theta \leftarrow d\,\bar\theta + (1-d)\,\theta, \qquad
+  d = \min\!\left(\delta, \frac{1+n}{10+n}\right),
+\]
+where $\delta$ is \code{--ema-decay} (0.9995 in the recipes) and $n$ counts updates, so the average warms
+up instead of being dominated by the starting weights. The shadow weights are part of the Lightning
+checkpoint (\code{state_dict}/\code{load_state_dict}), so a run split over several chained jobs keeps
+one continuous average. A \code{swap()} method exchanges live and averaged weights in place; calling it
+twice restores them.
+
+At the end of a finished run the script evaluates both the raw and the EMA weights on the whole
+evaluation grid and keeps EMA if its RNN-T WER at the first trained context is at least as good; the
+choice is recorded as \code{saved_weights} in \code{summary.json}. Periodic learning-curve evaluations
+(\code{--eval-every-steps}) also score both. The verdict on the v3 arms was mixed: after a full cosine
+decay EMA was better in 2 of 4 arms, by at most 0.1. Because both are scored, the better one is kept
+automatically.
+
+\section{Model soups}\label{sec:infra-soups}
+
+\subsection{The idea}
+
+Fine-tuned runs that start from the same weights tend to stay in one loss basin, so their weights can be
+averaged. A \emph{uniform soup} of a set $S$ is
+\[
+  \theta_{\text{soup}} = \frac{1}{|S|} \sum_{i \in S} \theta_i ,
+\]
+over all floating-point tensors; integer buffers are taken from the first model. A \emph{greedy soup}
+(Wortsman et al., 2022) adds candidates one by one in order of their own accuracy and keeps each only if
+the soup does not get worse. A soup costs nothing at inference: it is one model of the same size.
+
+\subsection{Three implementations}
+
+\begin{description}
+  \item[\code{pilots/avg_models.py}] CPU tool: average any list of \code{.nemo} files with optional
+        weights (normalised to sum 1), in double precision, after checking identical keys and shapes.
+  \item[\code{pilots/p8_soup.py}] P8: named uniform soups of given runs (\code{--soups "all=a+b+c;..."}),
+        scored at the evaluation grid; uploaded only if the soup beats \code{--baseline-wer}.
+  \item[\code{pilots/p8b_greedy_soup.py}] P8b, the one in production use.
+\end{description}
+
+\code{p8b_greedy_soup} works as follows:
+\begin{enumerate}
+  \item Fetch every candidate's \code{model.nemo} (local file if present, otherwise the Hugging Face
+        model store) and load only its \code{model_weights.ckpt} from the archive. Candidates whose key
+        set differs from the first are skipped as incompatible.
+  \item Split Dev-1000 into two halves by speaker: a speaker goes to the \emph{selection} half if the
+        SHA-256 of its id is even, otherwise to the \emph{report} half. The selection never sees the
+        utterances on which the soup is later judged.
+  \item Score each candidate alone on the selection half (RNN-T, greedy, \code{--select-context},
+        e.g.\ \code{70,1}).
+  \item Sort by WER; start with the best; for each next candidate, average it in and keep it if the
+        selection-half WER does not increase.
+  \item Score the greedy soup, the uniform soup of all candidates and the best single model on both halves
+        and on all of Dev-1000 at every \code{--eval-grid} context.
+  \item Save the soup chosen by \code{--save greedy|uniform} as \code{model.nemo} and upload it.
+\end{enumerate}
+
+\subsection{What the soups did}
+
+\begin{itemize}
+  \item \textbf{P8, four v3 arms (uniform):} no gain. The soups landed between the arms (best single arm
+        11.85 at 560\,ms; soups 12.07--12.29). With only four models the averaged point was not better.
+  \item \textbf{P8b 96722, greedy over 14 runs of one basin:} kept 6; Dev-1000 10.84 at 560\,ms, and on the
+        held-out report half 10.25 vs 11.13 for the best single model. On full Dev it scored 12.92 at
+        560\,ms, then the best model (best single run 13.29).
+  \item \textbf{Re-souping saturates:} a second-generation soup of runs continued from the first scored
+        10.99 on Dev-1000 and 12.86 on full Dev, within noise of the first.
+  \item \textbf{Uniform can beat greedy.} For delay-penalised runs (c4), greedy selection on about 500
+        utterances picked 3 models, but the uniform soup of all 9 candidates was clearly better on the
+        held-out half (10.55 vs 11.09 at 160\,ms). This motivated the \code{--save uniform} option; the
+        c5 uniform latency soup of 10 delay-penalised runs reached 12.90 full-Dev WER at 560\,ms.
+\end{itemize}
+
+\begin{lessonbox}[Lesson: select on one half and report on the other]
+Greedy selection is a search over subsets on a small set; it overfits that set. Splitting Dev-1000 by
+speaker hash and reporting only on the other half is what exposed the c4 case, where the ``greedy''
+choice looked good on its own selection data and was worse on unseen speakers than the plain average.
+\end{lessonbox}
+
+\section{Streaming parity: offline-mask versus true streaming}\label{sec:infra-parity}
+
+\subsection{Why it is checked}
+
+Section~\ref{sec:infra-streaming} argued that true streaming must reproduce the masked offline output.
+Track~2 also requires it: a submission is rejected if its streaming and batch final transcripts differ.
+Evaluating thousands of utterances is much faster as one masked batch pass than as chunk-by-chunk
+streaming, so the project relies on the masked pass for WER and checks the equivalence separately.
+
+\code{p1_adapt} does this for every finished run: for each head and each trained context, the first
+\code{--parity-n} (default 40) Dev utterances are transcribed both ways and the summary records
+\code{identical} (how many transcripts match exactly), \code{wer_offline_mask}, \code{wer_streaming} and
+the median GPU time per chunk. The streaming side is \code{streaming_pass} in
+\code{p0_context_sweep.py}: a \code{CacheAwareStreamingAudioBuffer}, an initial cache from
+\code{get_initial_cache_state}, then one \code{conformer_stream_step} per chunk with the caches and the
+previous hypothesis carried forward.
+
+\subsection{The gap that was an artifact}
+
+The first pilots found streaming 3.5--7.6 WER points \emph{worse} than offline-mask, even at trained
+contexts (for example 31.1 vs 34.6 with 18 of 40 identical, RNN-T 80\,ms, P1 arm A). The P6 series took
+it apart:
+\begin{itemize}
+  \item P6: batching and padding in offline inference were not the cause (identical outputs).
+  \item P6c: decoding the cache-aware encoder chunks directly with partial hypotheses matched offline
+        exactly (33.81, 80/80 identical).
+  \item P6d (\code{p6d_stream_harness.py}) ran the direct path and NeMo's wrapper on the same model,
+        fresh and after a \code{transcribe()} call. Only ``after \code{transcribe()}'' was worse.
+\end{itemize}
+Root cause: NeMo's \code{model.transcribe()} leaves encoder and decoder submodules in training mode
+(dropout on). Offline calls are unaffected, but a streaming pass run afterwards on the same model is
+degraded by about 4 points. The fix is one line, \code{model.eval()} before streaming, now in
+\code{streaming_pass} and in the P6 scripts; the P6d rerun restored 33.81 with 74/80 identical. After
+the fix the large model streamed identically to offline on 40/40 utterances at 560\,ms.
+
+\begin{pitfallbox}[Pitfall: a measurement harness that changes the thing it measures]
+Every streaming number in P0/P1 had been computed \emph{after} an offline evaluation on the same model
+object, so all of them were pessimistic by the same few points. A deployment that only streams was
+never affected. Whenever two code paths disagree, test each one fresh before blaming the model.
+\end{pitfallbox}
+
+One genuine difference remained: NeMo's streaming buffer drops a final tail shorter than one subsampling
+window, so 6 of 123 recordings lost the end of their last word at 160\,ms (``unyield'' for
+``unyielding''). The Track 2 wrapper's tail-flush option encodes that tail (WER 15.07 to 14.71 at 160\,ms;
+then identical to offline on 123/123).
+
+\section{Digit tokens and vocabulary guards}\label{sec:infra-vocab}
+
+\subsection{The problem}
+
+The FastConformer SentencePiece vocabulary (1,024 unigram pieces) has no digits, so the base model writes
+``six thirty pm''. SAPC references keep digits (``6 30 pm''), and the official normalizer merges spelled
+numbers, so every multi-word number costs errors. Worse, because targets had to be representable, an early
+manifest filter that allowed only letters silently removed all Train utterances with digits: together
+with a 20\,s cap, 144\,h of number utterances and 94\,h of long clips, 37\% of Train, disappeared before
+2026-11-10.
+
+\subsection{Vocabulary surgery that keeps every weight}
+
+\code{pilots/vocab_digits.py} (\code{p1_adapt --add-digit-tokens}) appends 17 \code{USER_DEFINED} pieces:
+the digits 0--9 and the symbols \texttt{.}~\texttt{\%}~\texttt{\$}~\pounds~\texteuro~\textcent~\texttt{+}.
+User-defined pieces do not change how any other text is segmented. The procedure:
+\begin{enumerate}
+  \item Copy the state of the prediction network, the joint and the CTC head.
+  \item Rebuild the vocabulary with \code{model.change_vocabulary} (which re-creates those modules from
+        scratch).
+  \item Restore the saved weights; only tensors with a vocabulary dimension grow. Old rows keep their
+        index, blank moves to the end (from 1,024 to 1,041), and each new row is \emph{warm-started}
+        from the piece of its spoken word (``6'' from the word-initial piece for \emph{six}, ``\%'' from
+        the one for \emph{percent}).
+\end{enumerate}
+At first the model therefore treats ``6'' like ``six'', and fine-tuning teaches it the written form. The
+check: with the new pieces suppressed (a large negative bias on their logits), 200/200 transcripts were
+identical to the original model on both heads.
+
+\subsection{Guards that make silent data loss fail loudly}
+
+Recipe v2 added checks at every stage that could quietly lose data:
+\begin{itemize}
+  \item \textbf{Manifest audit.} \code{make_train_manifest.py} counts every excluded row by reason (empty,
+        UNK marker, annotation timestamps, too short, too long, unsupported characters), in rows and hours,
+        writes \code{<name>.audit.json}, and \emph{refuses to write} if more than \code{--max-drop-pct}
+        (default 5\%) of the audio is excluded. The old recipe was refused; the new one kept 635.3 of
+        653.6\,h.
+  \item \textbf{Tokenizer coverage.} Before training, \code{p1_adapt} tokenizes every target and stops if
+        more than \code{--max-unk-pct} (default 0) contain \code{<unk>}. With digit tokens, 0 of 296,825
+        targets did.
+  \item \textbf{Duration skips.} \code{build_mix} reports the hours outside 0.5\,s to \code{--max-duration}
+        and refuses to run if they exceed \code{--max-skip-pct} (default 1\%) of a source. This guard was
+        added after an independent hard-coded 20\,s cap in \code{build_mix} was found to have removed
+        113\,h of long clips from two runs.
+\end{itemize}
+The guard worked as intended later: run a3 refused to start because a 30\,s cap would have dropped 86.9\,h
+(14.4\%) of the training data, above its 12\% allowance.
+
+\begin{pitfallbox}[Pitfall: a fix can open a door]
+Making digits valid let 743 references (2.3\,h, CP and DS) into training that still contained the
+annotators' word timestamps (``ts 2.897 3.416 how 4.122 \ldots''). They had previously been excluded only
+by accident, because they contain digits. On the affected speakers the model mostly output nothing. The
+manifest builder now excludes them with an explicit audited reason.
+\end{pitfallbox}
+
+% =====================================================================================================
+\section*{Part B: The machinery}
+\addcontentsline{toc}{section}{Part B: The machinery}
+
+\section{The training script: \texttt{p1\_adapt.py}}\label{sec:infra-p1}
+
+\subsection{Main flow}
+
+One invocation of \code{pilots/p1_adapt.py} is one Slurm job. It runs these stages in order:
+\begin{enumerate}
+  \item \textbf{Resolve the base model.} \code{--base-model} may be a Hugging Face model id, a local
+        \code{.nemo}, \code{hf:<path>} (download from the model store to node-local scratch) or
+        \code{best:<job ids>} (Section~\ref{sec:infra-best}). The spec as queued is stored as
+        \code{base_model_spec} for lineage.
+  \item \textbf{Prepare the model:} optional digit tokens, \code{pad_to = 0}, \code{safe_decoding}, and
+        optional architecture experiments (layer growth, Mamba mixer, phoneme CTC).
+  \item \textbf{Build the training data} from \code{--mix} and apply SpecAugment, dropout and the
+        training contexts; set the CTC weight and the loss (torchaudio, optionally delay-penalised).
+  \item \textbf{Run the guards} (tokenizer coverage, batch duration $\ge$ max duration).
+  \item \textbf{Train} with PyTorch Lightning: AdamW ($\beta = (0.9, 0.98)$, weight decay $10^{-3}$),
+        warm-up then cosine decay to 5\% of the peak learning rate, gradient clipping 1.0,
+        gradient accumulation (\code{--accumulate}), resuming from \code{<run-dir>/last.ckpt} if present.
+  \item \textbf{Hand over or finish.} If the step budget is not reached when the time limit hits, save a
+        resume checkpoint, record a learning-curve point and exit with code 75 (Section~\ref{sec:infra-chain}).
+        Otherwise evaluate raw and EMA weights, run the parity check, write \code{summary.json}, and save
+        and upload \code{model.nemo}.
+\end{enumerate}
+
+\subsection{Options}
+
+Table~\ref{tab:infra-p1opts} groups the options that the recipes in this book actually use.
+
+\begin{longtable}{@{}p{0.33\textwidth}p{0.62\textwidth}@{}}
+\caption{Main options of \texttt{p1\_adapt.py} (defaults in brackets).}\label{tab:infra-p1opts}\\
+\toprule
+Option & Meaning \\
+\midrule
+\endfirsthead
+\toprule
+Option & Meaning \\
+\midrule
+\endhead
+\multicolumn{2}{@{}l}{\textit{Data}}\\
+\code{--mix m:h,m:h} & combine manifests, taking up to $h$ hours of each in SHA-256-of-id order \\
+\code{--max-duration} [20] & drop clips longer than this (seconds) \\
+\code{--max-skip-pct} [1] & fail if more of a source lies outside 0.5\,s..max \\
+\code{--batch-duration} [0] & Lhotse duration-bucketed batches of this many seconds (30 buckets, shuffle buffer 10,000) \\
+\code{--group-shares} & target share of audio \emph{hours} per group (als, cp, ds, pd, stroke, typical, synth) \\
+\code{--group-augment} & waveform augmentation for named groups only \\
+\code{--perturb-speed} & Lhotse 3-way speed perturbation for all data \\
+\code{--add-digit-tokens} & grow the vocabulary by 17 pieces \\
+\code{--max-unk-pct} [0] & tokenizer-coverage guard \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Model and loss}}\\
+\code{--base-model} & HF id, \code{.nemo}, \code{hf:} path or \code{best:} job list \\
+\code{--train-contexts} [70,0;70,1] & attention contexts sampled in training \\
+\code{--ctc-weight} [0.3] & $w$ in $(1-w)\mathcal{L}_{\text{RNNT}} + w\mathcal{L}_{\text{CTC}}$ \\
+\code{--delay-penalty} [0] & $\lambda$ of the delay-penalised transducer \\
+\code{--spec-aug-scale} / \code{--spec-aug-masks} & scale SpecAugment relative to the base config, or set absolute mask counts \\
+\code{--dropout} [$-1$] & set every encoder dropout (keep the model's value if $-1$) \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Optimisation}}\\
+\code{--steps} [2000], \code{--lr} [1e-4], \code{--warmup} [200] & step budget, peak learning rate, warm-up steps \\
+\code{--batch-size} [8], \code{--accumulate} [4] & used when not bucketing; accumulation always \\
+\code{--ema-decay} [0] & keep an EMA of the weights (recipes: 0.9995) \\
+\code{--precision} [auto] & native bf16 on sm\_80+ GPUs, otherwise fp32 \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Long runs and storage}}\\
+\code{--run-dir} & persistent directory shared by the jobs of one run \\
+\code{--max-train-minutes} [130] & stop training after this long so evaluation fits in the job \\
+\code{--checkpoint-minutes} [0] & periodic resume snapshots, uploaded in a background thread \\
+\code{--hf-store} & keep checkpoints and \code{model.nemo} in the HF model store \\
+\code{--save-model} & write \code{model.nemo} at the end \\
+\midrule
+\multicolumn{2}{@{}l}{\textit{Evaluation}}\\
+\code{--eval-grid} [70:0,1;16:0;4:0] & contexts scored after training \\
+\code{--eval-every-steps} [0] & learning curve on Dev-1000 (raw and EMA) to \code{curve.jsonl} \\
+\code{--parity-n} [40] & utterances for the true-streaming check \\
+\bottomrule
+\end{longtable}
+
+A typical queue entry (a18, abridged) shows how these combine: 16,000 steps at learning rate
+$5\times10^{-5}$ with warm-up 500, 60\,s Lhotse batches with clips up to 54\,s and accumulation 6, digit
+tokens, contexts \code{70,1;70,6}, EMA 0.9995, a 2,700-minute training budget, evaluation every 2,500
+steps, 180-minute snapshots to the model store, a mix of 700\,h verbatim SAPC + 300\,h teacher
+transcripts + 100\,h LibriSpeech, the group shares
+\begin{center}\code{cp:24,ds:20,als:15,stroke:11,pd:20,typical:10},\end{center}
+waveform augmentation on all five dysarthric groups, and delay penalty 0.0075.
+
+\subsection{Building the data mix}
+
+\code{build_mix} reads each manifest of \code{--mix}, sorts its rows by the SHA-256 of their id (a fixed,
+speaker- and etiology-proportional order), and takes rows until the hour budget of that source is used
+(0 means all). Each row gets a \code{group}: one of the five etiologies (\code{als}, \code{cp}, \code{ds},
+\code{pd}, \code{stroke}), \code{synth} for synthetic speech, otherwise \code{typical}. The mix is written
+next to the audio root so that relative audio paths resolve.
+
+\subsection{Group shares: sampling by hours}
+
+The five etiologies have very different amounts of training audio, and the project goal is similar error
+rates across them. \code{--group-shares} sets the share of training \emph{hours} each group should get.
+\code{group_sources} splits the mix into one manifest per group and gives each a Lhotse sampling weight.
+Lhotse's multiplexer draws the next utterance from group $g$ with probability proportional to $w_g$, so
+the hours drawn from $g$ are proportional to $w_g\,\bar d_g$, where $\bar d_g$ is the group's mean
+utterance duration. To reach target share $s_g$ the weight must be
+\[
+  w_g \propto \frac{s_g / \sum_h s_h}{\bar d_g}.
+\]
+The function refuses a share list that does not name exactly the groups present, and logs for each group
+its hours, natural share, target share and the resulting oversampling factor.
+
+\subsection{Group augmentation}
+
+Oversampling CP and DS two to three times means seeing the same recordings repeatedly, which rewards
+memorising training speakers. \code{pilots/group_augment.py} registers a NeMo data type \code{nemo_aug}:
+for each drawn utterance it keeps the original with probability \code{orig} or applies \emph{one}
+perturbation chosen uniformly from the configured list:
+\begin{itemize}
+  \item \textbf{speed} factors (resampling: rate and pitch change, a new ``speaker'');
+  \item \textbf{tempo} factors (rate only; needs torchaudio's sox, so empty by default);
+  \item \textbf{volume} factors.
+\end{itemize}
+Defaults are speed 0.85/0.9/1.1/1.15, volume 0.5/1.6 and \code{orig} 0.4. The transforms are lazy (applied
+when the audio is loaded in a dataloader worker), so an utterance is never duplicated into neighbouring
+variants. The flag syntax is \code{"cp,ds;speed=0.9,1.1;orig=0.4"}; groups not listed keep plain
+\code{nemo} sources. SpecAugment still applies to everything.
+
+\subsection{Robustness inside a job}
+
+Several features exist because a specific job failed:
+\begin{itemize}
+  \item \textbf{Out-of-memory batches are skipped, not fatal.} The wrappers
+        \code{safe_training_step} and \code{safe_backward} replace Lightning's step; on an allocation failure they release memory and skip
+        that micro-batch (a backward failure also clears that step's partial gradients). \code{is_oom}
+        recognises \code{OutOfMemoryError} and the disguises cuFFT, cuBLAS and cuDNN use for failed
+        allocations. A testing flag (\code{--test-oom-at}) simulates failures in forward and backward.
+  \item \textbf{Evaluation halves its batch on OOM} (\code{transcribe_safe}), and optimizer state is cleared
+        before the final evaluation, after a finished 0.6B run was lost to an OOM at that point.
+  \item \textbf{Inference tensors are detached.} After each periodic evaluation, tensors created
+        in inference mode are replaced by normal copies (\code{detach_inference_tensors}). A long clip seen under inference mode rebuilt a positional
+        buffer that training could not backpropagate through.
+  \item \textbf{A wall-clock stop} (\code{StopAfter}) replaces Lightning's \code{max_time}, whose elapsed
+        time is saved in checkpoints and would stop a resumed job at once.
+  \item \textbf{A fresh shuffle per job}: the Lhotse seed is the Slurm job id, because the sampler position
+        is not restored on resume and a fixed seed would replay the same batches in every chained job.
+  \item \textbf{Leave through \code{os._exit}.} On Ada the interpreter did not exit after a Lhotse training
+        run and sat until Slurm's limit; the script flushes output and calls \code{os._exit} with the
+        right code.
+\end{itemize}
+
+\subsection{Chained jobs and checkpoints}\label{sec:infra-chain}
+
+A long run is split over jobs that share \code{--run-dir}. Each job resumes from \code{last.ckpt} (from the
+run directory or, with \code{--hf-store}, downloaded from the model store), trains for the time given by
+\code{--max-train-minutes}, and if the run is unfinished saves a new checkpoint (written as
+\code{.partial} and renamed, so it is never half-written), appends a line to \code{jobs.jsonl}, records a
+quick Dev-1000 point for raw and EMA weights, and exits with \textbf{code 75}. \code{pilot.sbatch}
+interprets 75 with \code{--chain=N} as ``submit the next job of this run'', at most $N \le 10$ more times;
+a finished run instead saves \code{model.nemo} and keeps no resume checkpoint (a large-model checkpoint
+with optimizer state is about 1.3\,GB). Periodic snapshots (\code{--checkpoint-minutes}) are uploaded from
+a background thread so that training never waits for the slow upload; if an upload fails, the checkpoint
+is copied into the run directory as a fallback.
+
+\subsection{Choosing the base model when the job starts}\label{sec:infra-best}
+
+\code{--base-model best:90502,90503} is resolved by \code{resolve_best} when the job \emph{starts}, not when
+it was queued: among the listed runs that finished and saved weights, it picks the one with the lowest
+Dev-1000 RNN-T WER at $[70,6]$ for the weights it saved (raw or EMA), and uses the local
+\code{model.nemo} if one exists, else the model store. A queued follow-up therefore continues from
+whichever arm won.
+
+\section{Data staging}\label{sec:infra-staging}
+
+\subsection{FLAC tar shards}
+
+The full SAPC Train set is 47.6\,GB of WAV. \code{pilots/make_flac_shards.py} packs it as lossless 16\,kHz
+FLAC in tar shards; FLAC is 43.7\% of the WAV size (20.8\,GB, bit-exact). The \code{plan} command assigns
+rows to shards of a target size (default 1\,GB of FLAC), puts the rows of an earlier subset into the first
+shards so that subset could be replaced early, and writes FLAC manifests with the same rows. The
+\code{build} command encodes one shard at a time in parallel worker processes and writes
+\code{<prefix>_NNN.tar.partial}, renamed only when complete. Building one shard at a time means neither the
+local disk nor the cluster quota ever holds an extra full copy. Member names are
+\code{train/<speaker>/<stem>.flac}, relative to the data root.
+
+\subsection{\texttt{stage\_train}: unpack to node-local disk}
+
+Training jobs never read audio from the network home directory. Instead, the shell function
+\code{stage_train} in \code{slurm/common.sh} does the following:
+\begin{enumerate}
+  \item computes the space needed as the size of all shard archives plus 10\% (it used to be a fixed 26\,GB,
+        which skipped usable nodes);
+  \item takes the first writable directory with that much free space among \code{/ssd_scratch},
+        \code{/scratch}, \texttt{\$TMPDIR} and \code{/tmp}, and creates a private
+        \code{<user>/sapc_<jobid>} folder there;
+  \item fails with exit code 4 if no disk qualifies, because the training audio exists \emph{only} inside
+        the shards and falling back to the source directory would crash on the first file;
+  \item copies the manifests, links the Dev directory, unpacks every shard (and the LibriSpeech
+        train-clean-100 archive), and exports \code{DATA_ROOT};
+  \item registers a trap that deletes only this job's private staging copy when the job ends.
+\end{enumerate}
+Only training pilots (\code{p1*}) stage; evaluation pilots read \code{data/} directly. Large artefacts of a
+job (checkpoints, \code{model.nemo}, downloaded base models) also live under \code{DATA_ROOT/artifacts} on
+the node-local disk when \code{--hf-store} is on, so they never count against the home quota.
+
+\section{The Ada cluster}\label{sec:infra-ada}
+
+\subsection{\texttt{pilot.sbatch}}
+
+Every GPU job goes through one batch script, \code{slurm/pilot.sbatch}, with fixed resources: one GPU,
+8 CPUs, 22\,GB of memory, a 2-day limit, QoS \code{medium}. Its usage is
+\begin{center}\code{sbatch slurm/pilot.sbatch <pilot> [--chain=N] [args...]}\end{center}
+and only modules under \code{pilots/} whose names match \code{p<digit>...} may run. The choices are each explained in the script:
+\begin{itemize}
+  \item \textbf{22\,GB, not 32\,GB.} Ada converts memory requests into CPUs (32\,GB was charged as 12 CPUs),
+        and the per-user CPU cap then allowed only three concurrent GPU jobs. At 22\,GB a job stays at 8 CPUs.
+  \item \textbf{Two days.} The QoS allows 4-day jobs (5,760 minutes); an earlier 3-hour limit had been
+        self-imposed. One long job per run avoids checkpoint hand-overs; chaining remains as a safety net.
+  \item \textbf{Node excludes.} \code{gnode012} (local disks full, other users), and \code{gnode011},
+        \code{gnode042}, \code{gnode066}, where \code{nvidia-smi} lists a GPU but CUDA initialisation fails.
+\end{itemize}
+The body sources \code{common.sh} (which refuses to run outside the verified storage roots, loads the
+Python 3.12 and CUDA 12.4 modules and sets the environment), records the job's metadata to
+\code{results/slurm/<job>_<pilot>.json}, calls \code{fill_queue}, waits for the virtual environment,
+stages data, and then:
+\begin{lstlisting}[language=bash]
+if ! "$ENV_DIR/bin/python" -c "import torch; torch.zeros(1).cuda()"; then
+  echo "ERROR: CUDA init failed on $(hostname); add it to --exclude"; exit 5
+fi
+\end{lstlisting}
+so a bad node fails in seconds with its name in the log. A background \code{nvidia-smi} logs GPU
+utilisation and memory once a minute to \code{<job>_gpu.csv}. After the pilot exits, the script calls
+\code{fill_queue 1} (this GPU is about to be free) unless the run is continuing itself, and handles exit
+code 75 by resubmitting the same command with \code{--chain=N-1}.
+
+The cluster's GPUs are pre-Ampere (GTX 1080 Ti with 11\,GB, and 2080 Ti). \code{--precision auto} uses
+native bf16 only on sm\_80 or newer and fp32 otherwise, because the PyTorch check
+\code{torch.cuda.is_bf16_supported()} also reports \emph{emulated} bf16 and had silently selected the slow path for every early P1 arm.
+
+\subsection{The file-based queue}
+
+The per-user allowance is 4 GPUs. The queue keeps them busy without anyone watching. Each entry is a file
+\code{slurm/queue/<name>.args} with one \code{pilot.sbatch} argument per line, the pilot name first.
+Lines starting with \texttt{\#} are comments, so an entry carries its own description:
+\begin{lstlisting}
+# a13 recipe (verbatim + Cohere KD + delay penalty 0.0075) started from the gen-3 soup b1
+p1_adapt
+--chain=3
+--base-model
+hf:results/p8b_99147/model.nemo
+--steps
+16000
+...
+\end{lstlisting}
+An optional line \texttt{\#wait\_for=<job>,<job>} holds the entry until those jobs have left Slurm's queue,
+for example so that a soup starts only after all its ingredients have finished, or a \code{best:} base model
+is chosen only after every candidate run is done.
+
+\code{fill_queue} (in \code{common.sh}) is called by every pilot job when it starts and when it ends:
+\begin{enumerate}
+  \item Count this user's GPU jobs that are \code{RUNNING} or \code{PENDING}, minus a discount of 1 when the
+        caller is about to end. If 4 or more, stop.
+  \item List \code{slurm/queue/*.args} in \textbf{alphabetical order}; take the first entry none of whose
+        \texttt{\#wait\_for} jobs is still queued. A waiting entry is skipped, not blocking.
+  \item Move the entry to \code{slurm/queue/started/} (an atomic \code{mv}, so two callers can never submit
+        the same entry) and \code{sbatch} it; if \code{sbatch} fails, move it back and stop.
+  \item Repeat until the slots are full or nothing is runnable.
+\end{enumerate}
+A standalone dispatcher (\code{slurm/dispatch.sbatch}, a 1-CPU job polling every 5 minutes) implements the
+same logic but was not permitted by the broker, so filling happens only at job boundaries.
+\code{pilots/p0_queue.py} is a no-op pilot whose only effect is to trigger \code{fill_queue} through
+\code{pilot.sbatch}, for when nothing running would otherwise start the queue.
+
+\begin{pitfallbox}[Pitfall: alphabetical order is the schedule]
+Because entries start in name order, a newly queued training ingredient named \code{s8} would have run
+before a short soup named \code{t1} that the next steps depended on. The fix was a naming rule: soups and
+urgent evaluations get names that sort first (\code{a00_...}, \code{a01_...}), training ingredients later,
+low-priority experiments last (\code{z3_...}).
+\end{pitfallbox}
+
+Three queue bugs were found and fixed in \code{fill_queue}: it once ignored its own job id when checking
+\texttt{\#wait\_for}, so the last job of a group held the entry it should have released; it counted
+cancelled jobs lingering as \code{COMPLETING}, so a cancel blocked the refill; and the first design only
+refilled when entries were waiting, which the watchdog's \code{IDLE_EMPTY} alert now covers.
+
+\section{The policy broker}\label{sec:infra-broker}
+
+The cluster is not driven by an interactive login. Every command sent to Ada from the desktop goes
+through a \emph{policy broker}: a local program that holds the connection details and executes only
+commands from an allowlist (for example submitting the project's fixed batch scripts, \code{squeue},
+\code{sacct}, reading log tails, listing the queue directory, checking disk usage, and pulling result
+files back). Credentials never appear in the project's scripts, logs or this book.
+
+The allowlist shaped the design in visible ways:
+\begin{itemize}
+  \item All resources are fixed inside the batch scripts; only the pilot module and its arguments vary,
+        and \code{pilot.sbatch} validates the module name.
+  \item The broker allows no \code{rm} or \code{mv} on Ada. Maintenance therefore runs as named steps of a
+        CPU job (\code{slurm/fetch_data.sbatch} running \code{pilots/fetch_external.py}): \code{dequeue}
+        moves entries listed in a text file to \code{slurm/queue/cancelled/}; \code{offload_models}
+        uploads and verifies model files, then deletes local copies; \code{drop_esb} removes
+        re-downloadable test sets; \code{publish_models} publishes model cards.
+  \item The CPU dispatcher was not permitted, which is why the queue is filled by the GPU jobs themselves.
+  \item Watchdog and website both reach Ada only through the broker; an empty answer is treated as a
+        broker failure, never as ``no jobs''.
+\end{itemize}
+
+\section{Hugging Face: model tracking only}\label{sec:infra-hf}
+
+The home quota on Ada is 50\,GB and one large-model checkpoint is about 1.3\,GB, so trained artefacts
+are kept on the Hugging Face Hub. \code{pilots/hf_store.py} is the only path there, with a hard rule
+written into it: \emph{models and checkpoints only, never data of any kind}.
+\begin{itemize}
+  \item \code{upload(local, path_in_repo)} refuses any file whose local or remote name does not end in
+        \code{.nemo}, \code{.ckpt} or \code{.pt}. After uploading it compares the file size on the Hub with
+        the local size and only then (optionally) deletes the local copy.
+  \item \code{download(path, local)} tries the current model repository first and then the older private
+        one, which is read-only since it hit its private-storage limit.
+  \item Paths in the repository mirror the result directories (\code{results/p1_<job>/model.nemo},
+        \code{results/p8b_<job>/model.nemo}, \code{<run-dir>/last.ckpt}), which is what the \code{hf:} prefix
+        of \code{--base-model} refers to.
+\end{itemize}
+New uploads go to a public model repository; this was allowed on 2026-11-21 under the rule ``models may be
+public, data never''. \code{pilots/hf_publish.py} publishes one finished model as its own repository with a
+model card: it accepts only a \code{.nemo} source and a \code{README.md} under 64\,KB, copies the model from
+the tracking repository through a private scratch folder, and verifies the uploaded size.
+
+\begin{notebox}[What never leaves the machines]
+Audio, manifests, shards and transcripts are never uploaded. The suffix guard enforces this in code, so a
+mistaken path fails instead of publishing data.
+\end{notebox}
+
+\section{The evaluation stack}\label{sec:infra-eval}
+
+\subsection{Scoring}
+
+The scorer, \code{pilots/scoring.py}, normalises each hypothesis with the SAPC text normaliser and scores it
+against \emph{both} normalised references of an utterance, taking the better one (the function
+\code{best_reference_errors}); it is within about 0.05 points of SCTK. WER and CER are pooled over words and characters (errors summed,
+then divided), and \code{by_group} gives the same rates per etiology. Every evaluation stores per-utterance
+rows so that later analyses need no re-decoding.
+
+\subsection{\texttt{p2\_eval\_sets.py}}
+
+The general evaluator scores one model (HF id, \code{.nemo}, \code{hf:} or \code{best:} spec, or a Mamba
+model) on any list of sets at any contexts and heads. For full Dev on a CPU it uses
+\code{--batch-seconds}: utterances are sorted by duration and batched by total audio seconds, and every
+finished batch is appended to a hypothesis cache and \code{fsync}ed, so an interrupted run resumes where it
+stopped. The cache reader tolerates torn lines and NUL bytes (Section~\ref{sec:infra-incidents}). Outputs:
+\code{summary.json} with WER, CER and both per etiology; per-utterance JSONL; and an \code{id,raw_hypos}
+CSV for the SAPC error-analysis tool.
+
+\subsection{Where each evaluation runs}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+Evaluation & What and where & Used for \\
+\midrule
+Dev-1000 & in every training job on the GPU, raw and EMA, at the eval grid & checkpoint selection, soups \\
+Learning curve & every \code{--eval-every-steps}, first trained context & spotting plateaus \\
+Parity & 40 utterances, offline-mask vs true streaming & correctness \\
+Full Dev & 47,929 utterances, desktop CPU, 8 threads, \code{nice 19} & every reported result \\
+Track 2 latency & competition Docker image, 4 CPUs, real-time 100\,ms pieces, 114 utterances & latency results \\
+\bottomrule
+\end{tabularx}
+\caption{The evaluation layers. Full Dev moved to the desktop when the Ada home quota filled.}
+\end{table}
+
+\subsection{The full-Dev runner and its priority list}
+
+\code{tools/fulldev_runner.py} decides what the desktop CPU evaluates next. It reads the finished runs
+mirrored from Ada (training runs with saved weights, and soups, skipping a soup whose member set equals an
+earlier one's), the list of model files in the model store, and the local results, and builds work lists.
+Its order of work is:
+\begin{enumerate}
+  \item Track 2 latency of \textbf{key} models;
+  \item a priority model whose 160\,ms full Dev is still missing;
+  \item full Dev of key models at 560 \emph{and} 160\,ms;
+  \item 160\,ms full Dev of key models done only at 560\,ms; then 80\,ms for models trained with $[70,0]$;
+  \item full Dev of other models at 560\,ms;
+  \item latency of other models.
+\end{enumerate}
+Key models are soups, delay-penalised runs and runs started from a soup (read from the recorded
+\code{base_model_spec} or the mirrored queue file). Within each list the sort key is: position in
+\code{results/fulldev_priority.txt} (a hand-edited list of job ids that jumps ahead of everything), key
+before non-key, soups and delay-penalised models before others, soups before single runs, then Dev-1000 WER.
+A full-Dev job runs \code{p2_eval_sets} under \code{nice -n 19} with 8 threads and 120-second batches; the
+runner then writes its queue status to \code{fulldev_queue.json} for the website. It runs up to
+\code{--max-jobs} (6) jobs back to back and stops after a failed job so it is never retried in a tight
+loop. Before anything else it checks that the Dev audio directory exists and is non-empty.
+
+\subsection{The Track 2 latency harness}\label{sec:infra-latency-tools}
+
+Latency is measured exactly as the competition does, on the desktop CPU: the official runtime Docker
+image runs the official \code{local_decode.py} with \code{--cpus=4} and 4 torch threads, feeding audio in
+real-time 100\,ms pieces to the submission wrapper (\code{submission/nemo_track2/model.py}), which runs
+one cache-aware step whenever a full chunk of complete feature frames is available and reports the partial
+transcript after each step. The official latency script then computes \TTFT{}, \TTFT{}-stable and TTLT. The
+latency subset was built with the official stage-4 rules (3--30\,s, VAD and forced-alignment checks, one
+utterance per speaker, seed 42): 114 utterances. The wrapper's chunk size is set per run
+(\code{SAPC_NEMO_RIGHT}: 6, 1 or 0).
+
+\paragraph{Latency anatomy.} \code{tools/latency_anatomy.py} decomposes each utterance's \TTFT{}-stable
+using forced-alignment word timings and the chunk schedule:
+\begin{description}
+  \item[speak] speech onset to the end of the first word;
+  \item[chunk] end of the first word to the moment the encoder chunk containing it is complete (rounded up
+        to the harness's 100\,ms pieces: step $k$ can run at $(\lceil \text{samples}_k / 1600 \rceil - 1)
+        \times 0.1$\,s);
+  \item[emit] from that chunk to the chunk at which the stable first word first appears;
+  \item[compute] from the audio being available to the callback.
+\end{description}
+It also counts utterances whose first word stabilises only at the final flush and whether the first word
+is correct, and reports medians overall and per etiology.
+
+\subsection{CPU tools}\label{sec:infra-cpu-tools}
+
+\code{tools/profile_cpu.py} streams utterances exactly like the submission wrapper and times every component
+with forward hooks (features, subsampling, per layer feed-forward, attention or mixer, convolution, the
+prediction network and the joint plus greedy loop), and counts multiply-adds from the real input shapes.
+\code{tools/opt_probe.py} measures optimisation options on the real streaming loop: thread counts 1/2/4/8,
+dynamic INT8 quantisation of every Linear and the LSTM, smaller left contexts, and 560\,ms chunks, each with
+step time, real-time factor and WER on the 114 latency utterances (noise about $\pm1.5$ WER). On the c5
+model at 160\,ms it measured 48.7\,ms per step at 4 threads, 86.6 at 1, 61.0 at 2 and 49.8 at 8, and INT8
+cut the step to 28.9\,ms ($-41\%$) at a WER of 14.1 against 12.8 (at the edge of its noise).
+
+\section{The watchdog}\label{sec:infra-watch}
+
+\code{tools/ada_watch.sh} runs on the desktop and polls Ada through the broker every 10 minutes (the
+interval is an argument). It writes events to \code{results/watch/events.log} and a heartbeat line
+(GPU jobs, queued entries, free space) to \code{results/watch/status}. A session check-in every 30 minutes
+reads new events, fixes failed runs and re-queues them.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Event & Condition \\
+\midrule
+\code{DONE} & a job reached \code{COMPLETED} since the watch started \\
+\code{FAIL} & a job ended \code{FAILED}, \code{TIMEOUT}, \code{OUT_OF_MEMORY}, \code{CANCELLED},
+             \code{NODE_FAIL} (or preempted, boot failure, deadline); the last lines of its error and output logs are attached \\
+\code{IDLE} & fewer than 4 GPU jobs for two consecutive checks while queue entries are waiting (the refill did not happen) \\
+\code{IDLE_EMPTY} & fewer than 4 GPU jobs for two checks and the queue is empty (new work must be queued) \\
+\code{QUOTA} & less than 1.5\,GB free on the home file system \\
+\code{BROKER} & Ada could not be reached \\
+\bottomrule
+\end{tabularx}
+\caption{Watchdog events. Each terminal job is reported once (job ids are remembered in a ``seen'' file).}
+\end{table}
+
+Two details came from mistakes. \code{BROKER} is keyed on the presence of the \code{squeue} header line: the
+first version also fired whenever no jobs were running, because an empty job list looked like a failed call.
+\code{IDLE_EMPTY} was added after the GPUs sat idle for about 10 hours with an empty queue, a case the first
+version did not alert on: ``an idle GPU is never fine''.
+
+\section{The results website}\label{sec:infra-site}
+
+\code{tools/site_loop.sh} keeps a local static website current. Every 20 minutes (the interval is an
+argument) it:
+\begin{enumerate}
+  \item starts \code{fulldev_runner.py} if no runner is alive, recording the runner's own PID;
+  \item pulls light results from Ada through the broker, excluding models, checkpoints, per-utterance files,
+        training logs and partial files, and pulls the queue directory;
+  \item records the running jobs from \code{squeue} (only if the header line came back);
+  \item runs the full-Dev runner in dry-run mode to refresh its queue status;
+  \item rebuilds the site with \code{build_site.py}, and restarts the plain \code{http.server} if it is down.
+\end{enumerate}
+The site generator is split into modules:
+\begin{description}
+  \item[\code{build_site.py}] the run index and one page per run (arguments, mix, Dev-1000 and full-Dev WER
+        and CER per etiology, macro and worst etiology, learning curves, parity, all evaluated weights), from
+        the mirrored result files, the queue files, \code{squeue} output, desktop results and the research log.
+  \item[\code{site_pages.py}] the study pages: overview, leaderboard, architecture, latency, errors, data,
+        training, evaluation, experiments, benchmarks, roadmap, cards, references, code and log.
+  \item[\code{site_models.py}] model lineage (each run's parent resolved from its queued \code{--base-model})
+        and a plain-language explanation of every training setting, with differences from the parent
+        highlighted.
+  \item[\code{site_learn.py}, \code{site_learn2.py}] the ``Learn'' course (13 chapters) explaining the
+        system; every number in it is read from a result file at build time or marked as an estimate.
+\end{description}
+A design rule applies throughout: the site makes no external requests, and every number on a page is read
+from a result file when the page is built.
+
+\begin{pitfallbox}[Pitfall: editing a running shell script]
+Bash reads a script incrementally while it runs. Editing \code{site_loop.sh} in place while it was running,
+and killing what looked like a duplicate loop (actually a wrapper subshell with the same command line as the
+runner), orphaned the runner and led to two concurrent full-Dev evaluations. The rules since: the loop records
+the runner's own PID, and a running bash script is never edited in place.
+\end{pitfallbox}
+
+\section{Incidents and fixes}\label{sec:infra-incidents}
+
+The research log records every operational failure with its effect and fix. Table~\ref{tab:infra-incidents}
+collects those that changed the machinery; they are the reason for most of the code paths described above.
+
+\begin{longtable}{@{}p{0.30\textwidth}p{0.31\textwidth}p{0.33\textwidth}@{}}
+\caption{Operational incidents and their fixes (from the research log).}\label{tab:infra-incidents}\\
+\toprule
+Incident & Effect & Fix \\
+\midrule
+\endfirsthead
+\toprule
+Incident & Effect & Fix \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+NeMo's numba RNN-T kernel failed to compile (PTX 8.8 vs driver, numba 0.68)
+  & every P1 job crashed at the first step
+  & torchaudio CUDA RNN-T loss as drop-in; later the delay penalty to replace the lost FastEmit \\
+\midrule
+\code{is_bf16_supported()} counts emulated bf16
+  & early arms trained in slow emulated bf16 on pre-Ampere GPUs
+  & \code{--precision auto} requires sm\_80+, else fp32 \\
+\midrule
+\code{gnode012} local disks full
+  & staging fell back to the source directory, where audio exists only in shards
+  & fail fast (exit 4), exclude the node, size the need from the archives \\
+\midrule
+CUDA init fails on nodes that \code{nvidia-smi} lists (\code{gnode066}, \code{gnode011}, \code{gnode042})
+  & jobs died within minutes, one after 6 minutes of staging
+  & \code{torch.zeros(1).cuda()} check exits 5 naming the node; nodes excluded \\
+\midrule
+Process did not exit after a Lhotse training run
+  & jobs sat until the time limit; chaining could not trigger
+  & \code{os._exit} after flushing \\
+\midrule
+Blocking 1.84\,GB checkpoint upload at about 0.2--0.4\,MB/s after an OOM
+  & two GPUs idle for over an hour
+  & skip the oversized batch in-process; snapshots uploaded in a background thread \\
+\midrule
+GPUs idle about 2.4 days between generations
+  & waiting for manual relaunch
+  & file-based queue with \code{fill_queue} at job start and end; \code{best:} base models \\
+\midrule
+Home quota (50\,GB) full; \code{/share1} not mounted on compute nodes
+  & jobs could not write
+  & artefacts on node-local scratch and the model store; full Dev moved to the desktop \\
+\midrule
+Private Hugging Face storage limit reached
+  & models fell back to local copies, home filled, queued jobs failed on missing \code{hf:} models; GPUs idle overnight
+  & public model repository with suffix guard; \code{offload_models}; \code{resolve_best} prefers a local file \\
+\midrule
+Watchdog reported \code{BROKER} when no jobs ran
+  & false alarms
+  & key on the \code{squeue} header line \\
+\midrule
+Queue ran dry, GPUs idle about 10 hours
+  & no alert (only waiting entries alerted)
+  & \code{IDLE_EMPTY} event; queue kept ahead \\
+\midrule
+\code{fill_queue} counted \code{COMPLETING} jobs; ignored its own id in \texttt{\#wait\_for}
+  & refill blocked after a cancel; group's last job held its follower
+  & count only \code{RUNNING}/\code{PENDING}; skip the caller's own id \\
+\midrule
+Alphabetical queue order
+  & ingredients would run before an urgent soup
+  & \code{dequeue} step; naming rule (soups and urgent work sort first) \\
+\midrule
+CUDA-graph greedy decoder: illegal memory access
+  & s1/s2 crashed after a periodic evaluation
+  & \code{safe_decoding()} disables graphs in the saved config \\
+\midrule
+0.6B run lost to OOM in final evaluation; cuFFT reported OOM as \code{CUFFT_INTERNAL_ERROR}
+  & finished run lost; later a crash instead of a skipped batch
+  & \code{transcribe_safe} halves the batch; optimizer state cleared; \code{is_oom} covers cuFFT/cuBLAS/cuDNN \\
+\midrule
+Scratch cleanup used \texttt{\$TMPDIR} itself
+  & on the desktop it deleted a local environment and a smoke test's outputs
+  & scratch is always a private \code{<job>_<pid>} subfolder \\
+\midrule
+Synthetic-data shard read while being written
+  & risk of unpacking a half-written tar
+  & shards and manifests written atomically (\code{.part}, then rename) \\
+\midrule
+Dev-audio data partition not remounted after reboots
+  & latency test failed on dangling links; \code{docker -v} created root-owned empty mount points
+  & remount; runner refuses to start when Dev audio is missing \\
+\midrule
+Power loss left 4,023 NUL bytes in a hypothesis cache
+  & full-Dev evaluation crashed on restart
+  & cache reader drops torn/NUL lines and rewrites the cache atomically; each batch is \code{fsync}ed \\
+\midrule
+Priority model's 160\,ms half cut by a power loss
+  & it waited behind every other key model
+  & priority 160\,ms runs go first \\
+\midrule
+Runner did one job per invocation
+  & CPU idle about 20 minutes after each 15-minute latency test
+  & run jobs back to back (\code{--max-jobs 6}) \\
+\midrule
+Duplicate-soup detection sorted job ids as text
+  & the newer duplicate was kept, the original dropped
+  & sort by numeric job id \\
+\midrule
+Account login paused (2026-11-28 to 11-30)
+  & watcher and site loop stopped to avoid lockouts; queue ran out, GPUs idle about 2.5 days
+  & restart watcher, site loop and check-in after access returned \\
+\end{longtable}
+
+\subsection{Patterns behind the incidents}
+
+Reading the table as a whole, four patterns stand out.
+
+\paragraph{Silent fallbacks are the dangerous ones.} Staging falling back to a directory without audio,
+bf16 ``support'' that was emulation, a 20\,s cap hidden inside \code{build_mix}, FastEmit disappearing with a
+loss swap, digits opening the door to timestamped references: none of these raised an error. The response
+was the same each time: make the condition explicit and fail loudly (exit codes 4 and 5, the skip and unk
+guards, the manifest audit).
+
+\paragraph{Idle GPUs cost more than slow jobs.} The largest losses of compute were days of idle GPUs between
+generations, overnight idle time after storage failures, and an empty queue nobody noticed. The queue,
+\code{fill_queue} at both ends of every job, \code{best:} resolution at start time, chaining by exit code and
+the \code{IDLE}/\code{IDLE_EMPTY} alerts all address that one cost.
+
+\paragraph{Every write that can be interrupted must be atomic.} Checkpoints (\code{.partial} then rename),
+FLAC shards, synthetic shards and manifests, and the hypothesis cache (rewrite to \code{.tmp} then
+\code{os.replace}, \code{fsync} per batch) all follow the same rule after at least one interruption.
+
+\paragraph{The desktop is part of the system.} Reboots and power losses on the desktop stopped the watcher,
+the site loop and the runner, and left the data partition unmounted. The runner's mount check and the
+resumable cache turned these from silent corruption into a restart.
+
+\begin{keybox}
+\begin{itemize}
+  \item The model is a 114.8M-parameter cache-aware FastConformer: 8$\times$ causal subsampling to 80\,ms frames,
+        17 Conformer layers with relative-position attention over a 70-frame (5.6\,s) history and a causal
+        9-frame convolution, and an RNN-T head trained jointly with an auxiliary CTC head ($w = 0.3$).
+  \item The attention context $[L,R]$ fixes the chunk at $(R+1)\times80$\,ms: $[70,0]$ = 80\,ms, $[70,1]$ =
+        160\,ms, $[70,6]$ = 560\,ms. Multi-lookahead training samples several contexts so one model serves all.
+  \item Training with the chunked mask and running with caches makes true streaming equal to the masked offline
+        pass; the one ``streaming gap'' found was a harness artifact (\code{transcribe()} leaves dropout on).
+  \item The RNN-T loss rewards no early emission; the torchaudio loss swap lost FastEmit, and the k2 delay
+        penalty restored control over emission delay at a measured accuracy cost.
+  \item EMA and model soups combine weights at no inference cost; greedy soups need a held-out half, and uniform
+        soups sometimes beat them.
+  \item The machinery (\code{p1_adapt}, FLAC shards with node-local staging, a file-based alphabetical queue with
+        \texttt{\#wait\_for} and self-chaining, an allowlisted broker, a models-only Hugging Face store, a prioritised
+        CPU full-Dev runner, a Docker latency harness, a watchdog and a static website) exists mostly because a
+        specific failure happened once; the lessons are fail loudly, never leave a GPU idle, and write atomically.
+\end{itemize}
+\end{keybox}

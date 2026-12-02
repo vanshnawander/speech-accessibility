@@ -1,0 +1,1810 @@
+\chapter{Before Streaming: Large Models, Teachers and Submissions}\label{ch:large}
+\chaptermark{Before Streaming}
+
+The streaming project that occupies most of this book did not start from a blank
+page. It started from roughly five weeks of work, between late September and the
+end of October 2026, in which large pretrained recognizers were scored, adapted,
+packaged and submitted to both tracks of the Speech Accessibility Project
+Challenge (SAPC2). That phase produced the project's strongest offline model, a
+LoRA-adapted and then SOAP-refined Cohere Transcribe at about 8.3--8.4\% \WER{} on
+the \fulldev{} set; a Track~1 Parakeet Ultra at 13.12\%; a CPU Track~2 Moonshine
+Tiny package at 16.68\% (beam~4) and 18.57\% (greedy); a family of tiny CTC models
+that turned out not to recognize this speech; and a seven-page workshop paper
+that summarizes what was learned.
+
+This chapter tells that story in textbook order. Section~\ref{sec:large:concepts}
+first explains the ideas the rest of the chapter depends on: the three families
+of end-to-end recognizers (CTC, transducers and attention encoder--decoders),
+greedy versus beam decoding, LoRA and full fine-tuning, mixed precision, the
+SOAP optimizer, exponential moving averages, knowledge distillation and
+reinforcement learning for ASR. The later sections then follow the models one by
+one---Parakeet, Qwen and GLM, Cohere, Moonshine and the compact CTC
+students---before turning to the submissions, the workshop paper and the bridge
+to the streaming project.
+
+\begin{notebox}[{{How to read the numbers in this chapter}}]
+Five different evaluation sets appear in this phase, and they are \emph{not}
+interchangeable. ``Dev100'', ``Dev200'', ``Dev500'' and ``\devk'' are fixed
+subsets of the official Dev split; ``\fulldev'' is all 47,929 Dev recordings.
+Scores are either \emph{official} (the challenge's SCTK \code{sclite} pipeline)
+or \emph{quick} (a local re-implementation of the same normalization and
+two-reference rule). Every table states which. Unless a row says otherwise, the
+large models in this chapter are \emph{offline} recognizers decoding a complete
+recording on a GPU; they are not streaming systems. Beam-search results are
+labelled as such and are offline results; streaming comparisons elsewhere in the
+book use greedy decoding.
+\end{notebox}
+
+%=====================================================================
+\section{A map of the phase}\label{sec:large:timeline}
+
+Table~\ref{tab:large:timeline} lists the dated milestones recorded in the
+project's guides, maintenance notes and submission index. Most of the work ran
+on Modal cloud GPUs (L40S, L4, A10, A100 and H100), with a 6\,GB laptop RTX~4050
+used for early pilots and some full-Dev evaluations.
+
+\begin{longtable}{@{}p{2.1cm}p{12.6cm}@{}}
+\caption{Dated milestones of the pre-streaming phase (2026).}\label{tab:large:timeline}\\
+\toprule
+Date & Event \\
+\midrule
+\endfirsthead
+\toprule
+Date & Event \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+26 Sep & First quick check on 100 Dev recordings from 100 speakers: Parakeet Ultra 22.65\% \WER{}, Moonshine Streaming Medium 48.33\%. \\
+30 Sep & Modal research-release volume verified: 51 files, 721,698,520,515 bytes, no partial files. \\
+2 Oct & Complete CPU data preparation on Modal verified (\code{main_prepared=true}). \\
+3 Oct & Parakeet rank-8 LoRA run resumed on L40S; early-stopped at update 4,800, best adapter step 4,600; full-Dev score 15.04\% / 10.12\%. Qwen3-ASR run stopped by the user at 19:20 IST. EMA guide written. \\
+6 Oct & GLM-ASR-Nano zero-shot full Dev: 23.89\% / 17.62\%. Parakeet Track~1 ZIP rebuilt to fix a torch/torchaudio binary mismatch at ingestion. \\
+10 Oct & Moonshine Streaming Medium Track~2 submission 975245 shown as \emph{Finished} with no displayed score; submission 974297 marked \emph{Failed}. \\
+11 Oct & Moonshine Streaming Medium full-weight refinement (AdamW) and Parakeet SOAP refinement launched; Parakeet moved from BF16 to FP32 training after a precision diagnostic. Everything paused at 21:56 IST at the user's request. \\
+12 Oct & Work resumed. Moonshine refinement ended by the user after metrics stopped improving. Parakeet step-7,750 snapshot packaged. Cohere Transcribe full-weight pipeline staged and launched. \\
+13 Oct & Parakeet best-WER (12,000) and best-CER (11,250) snapshots packaged; \code{SUBMISSIONS.md} indexes 34 archive paths (23 unique files); resume and evaluation-cost audit. \\
+14 Oct & Cohere rank-32 LoRA, five epochs over all of Train, launched. Parakeet steps 20,750 and 22,000 captured; full Dev 13.19\% and 13.12\%. \\
+15 Oct & Cohere LoRA finishes five epochs; epoch~3 wins both metrics (8.40\% unmerged, 8.41\% merged). Track~1 Cohere ZIPs packaged. \\
+16 Oct & Moonshine Tiny supervised run completes five epochs (20.00\% GPU \fulldev{}). Compact Conformer-CTC experiment root created. \\
+17 Oct & Tiny CPU qualification: 20.10\% / 14.05\% on \fulldev{} in 11,287.20\,s on four CPU workers. \\
+18 Oct & Official SAPC latency audit of the Tiny ZIP. Three compact CTC models resumed for long runs; 5.87M CTC package at step 97,500 qualified locally. \\
+20 Oct & Human revision of the seven-page workshop paper. \\
+21 Oct & Full-weight SOAP and PPO continuation of Cohere and Tiny approved; replaced the same day by duration-balanced sampling and a faster critic-free sequence RL. \\
+31 Oct & Track~2 ONNX-only packages rebuilt after a Codabench import failure; official \fulldev{} for Tiny SFT+SOAP+RL: 16.68\% (beam~4), 18.57\% (greedy). \\
+\end{longtable}
+
+%=====================================================================
+\section{Concepts used in this chapter}\label{sec:large:concepts}
+
+\subsection{Three families of end-to-end recognizers}
+
+An end-to-end recognizer maps a sequence of acoustic feature frames
+$\mathbf{x}=(x_1,\ldots,x_T)$ to a sequence of output tokens
+$\mathbf{y}=(y_1,\ldots,y_U)$, usually with $U \ll T$. The models in this chapter
+use three different ways of defining the probability $P(\mathbf{y}\mid\mathbf{x})$.
+
+\paragraph{Connectionist temporal classification (CTC).}
+CTC lets the encoder emit one distribution per frame over the vocabulary plus a
+special \emph{blank} symbol. An \emph{alignment} $\mathbf{a}=(a_1,\ldots,a_T)$
+assigns one symbol to each frame; the collapse function $\mathcal{B}$ merges
+repeated symbols and deletes blanks (so ``\texttt{hh\_e\_ll\_\_lo}'' becomes
+``hello''). CTC sums over every alignment that collapses to the transcript:
+\begin{equation}
+P_{\text{CTC}}(\mathbf{y}\mid\mathbf{x}) \;=\; \sum_{\mathbf{a}\in\mathcal{B}^{-1}(\mathbf{y})}\;\prod_{t=1}^{T} p(a_t\mid\mathbf{x}).
+\end{equation}
+The sum is computed by dynamic programming. Two properties matter for this
+project. First, the frame outputs are \emph{conditionally independent} given the
+encoder, so there is no language model inside the network and decoding is
+trivially cheap: greedy CTC is an argmax per frame followed by collapse. Second,
+if the encoder is causal, CTC streams naturally: every new audio chunk produces
+new frame posteriors and the hypothesis simply grows. The price is weaker
+modelling of the output sequence, which matters for a population whose
+pronunciations are atypical.
+
+\paragraph{Transducers (RNN-T and TDT).}
+A transducer adds a \emph{prediction network} that reads the previously emitted
+tokens and a \emph{joint network} that combines encoder frame $t$ with
+prediction state $u$ to give a distribution over tokens and blank. Decoding
+walks a $T\times U$ lattice: at each point the model either emits a token
+(advancing $u$) or emits blank (advancing $t$). This keeps CTC's frame-synchronous
+streaming property while conditioning each token on its predecessors. The
+\emph{Token-and-Duration Transducer} (TDT) used by Parakeet additionally predicts
+how many frames to skip after each emission, which speeds decoding. Training
+needs the lattice probabilities of every $(t,u)$ pair, which is why TDT memory
+grows with $T\times U\times|\mathcal{V}|$---a fact that dominated the Parakeet
+engineering below.
+
+\paragraph{Attention encoder--decoders (AED).}
+An AED factorizes the transcript left to right,
+\begin{equation}
+P_{\text{AED}}(\mathbf{y}\mid\mathbf{x}) \;=\; \prod_{u=1}^{U} P(y_u \mid y_{<u}, \mathbf{x}),
+\end{equation}
+with a Transformer decoder that cross-attends to the whole encoder output.
+Cohere Transcribe, Moonshine and Qwen3-ASR are AEDs. They are trained with
+\emph{teacher forcing}: the decoder is fed the ground-truth prefix and trained
+with token cross-entropy on the next token. AEDs are usually the most accurate
+offline, but they have two weaknesses for streaming. The decoder needs the
+encoder output for the audio it attends to, so an encoder that is not
+incremental must be re-run as audio accumulates; and nothing stops the decoder
+from continuing to generate, so AEDs can \emph{hallucinate} on silence or
+\emph{run away} in repetitive loops. The Cohere model card warns that the model
+``is eager to transcribe, even non-speech sounds''.
+
+\begin{table}[htbp]
+\centering\small
+\caption{The three recognizer families as they appear in this chapter.}\label{tab:large:families}
+\begin{tabularx}{\linewidth}{@{}lXXX@{}}
+\toprule
+ & CTC & Transducer (RNN-T/TDT) & Attention encoder--decoder \\
+\midrule
+Output conditioning & none between frames & previous tokens via prediction net & previous tokens and full encoder \\
+Streaming & natural with causal encoder & natural with cache-aware encoder & needs re-encoding or special design \\
+Typical failure & weak spelling / LM & long-audio memory in training & hallucination, runaway loops \\
+Models here & compact CTC students, FastConformer CTC & Parakeet Ultra, Nemotron & Cohere, Moonshine, Qwen3-ASR \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Greedy decoding versus beam search}
+
+Given a trained AED, the most probable transcript
+$\arg\max_{\mathbf{y}}P(\mathbf{y}\mid\mathbf{x})$ cannot be found exactly.
+\emph{Greedy decoding} picks the single most probable token at every step.
+\emph{Beam search} keeps the $B$ highest-scoring partial hypotheses
+(``beams''), extends each by every token, and keeps the best $B$ again. Because
+log-probabilities only decrease as tokens are added, beam search is biased
+towards short outputs; a \emph{length penalty} $\lambda$ divides the score by a
+function of the length (here $\text{score}/|\mathbf{y}|^{\lambda}$ in the
+Hugging Face convention), and $\lambda<1$ penalizes length less. Beam search
+multiplies decoding cost roughly by $B$. Its benefit depends on how uncertain
+the model is: we will see that it is worth 1.9--6.5 points for small Moonshine
+models whose errors are loops and insertions, but at most 0.2 points for the
+adapted Cohere model.
+
+\begin{pitfallbox}[{{Greedy and beam numbers are different measurements}}]
+Every beam result in this chapter is an offline decode. The streaming project
+deliberately compares models with greedy decoding only, because a CPU streaming
+recognizer cannot afford a beam on every partial hypothesis. When this chapter
+quotes the 8.33\% Cohere teacher score or the 16.68\% Tiny package score, it
+says ``beam~4''; the matching greedy numbers are quoted next to them wherever
+they exist.
+\end{pitfallbox}
+
+\subsection{Fine-tuning: full weights and LoRA}
+
+\emph{Full fine-tuning} updates every parameter $W$ of a pretrained model. For a
+2B-parameter model this requires memory for the weights, their gradients and
+the optimizer's moment estimates (two FP32 tensors per weight for Adam), plus
+activations. \emph{Low-rank adaptation} (LoRA) freezes the pretrained weight
+$W_0\in\mathbb{R}^{d\times k}$ and learns a low-rank update,
+\begin{equation}
+W \;=\; W_0 + \frac{\alpha}{r}\,BA,\qquad B\in\mathbb{R}^{d\times r},\;A\in\mathbb{R}^{r\times k},\;r\ll\min(d,k),
+\end{equation}
+where $r$ is the rank and $\alpha$ a scaling constant. $B$ is initialized to
+zero, so training starts exactly at the pretrained model; this property was
+used in the Cohere run to verify that a zero adapter reproduces the base model's
+transcripts. After training, the product $BA$ can be \emph{merged} into $W_0$ to
+give an ordinary checkpoint with no runtime overhead. Merging in reduced
+precision can change borderline predictions slightly, which is why merged and
+unmerged scores are reported separately below (8.4131\% versus 8.4033\% for
+Cohere).
+
+LoRA is cheap in parameters but not in activations: the forward and backward
+pass still run through the full network. Its benefit is that the optimizer
+state is tiny (786,432 parameters for Parakeet's rank-8 query/value adapter;
+65,798,144 for Cohere's rank-32 adapter on 1,024 tensors), so a larger model fits
+on one GPU.
+
+\subsection{Precision, accumulation and batching}
+
+Three engineering ideas recur in every training run of this phase.
+\begin{itemize}
+\item \textbf{Mixed precision.} Weights and optimizer moments are stored in
+FP32 (``master weights''); the forward and backward computation runs under BF16
+\emph{autocast}. BF16 has the same exponent range as FP32 but only 8 bits of
+mantissa, so small updates can vanish if weights themselves are stored in BF16,
+and some losses are numerically sensitive (Section~\ref{sec:large:parakeet}).
+\item \textbf{Gradient checkpointing.} Activations are recomputed during the
+backward pass instead of stored, trading compute for memory. It was used for all
+full-weight runs of Parakeet, Cohere and Qwen.
+\item \textbf{Gradient accumulation and duration-aware batching.} An optimizer
+update averages the gradients of several \emph{microbatches}. Speech durations
+range from under a second to 180\,s, so microbatches were bounded by number of
+records, padded audio seconds, and an attention-cost proxy
+$\text{count}\times\text{longest}^2$. Losses are accumulated weighted by valid
+target tokens (AEDs) or by record count (Parakeet's per-record-normalized TDT
+loss), so that a batch of short clips and a batch of long ones contribute in
+proportion to their content.
+\end{itemize}
+
+\subsection{AdamW and SOAP}
+
+AdamW keeps per-parameter running means of the gradient and of its square and
+divides one by the square root of the other: a \emph{diagonal} preconditioner.
+\emph{Shampoo}-type optimizers instead precondition a weight matrix
+$W\in\mathbb{R}^{m\times n}$ with its gradient $G$ by two covariance factors,
+$L=\mathbb{E}[GG^\top]$ (rows) and $R=\mathbb{E}[G^\top G]$ (columns), capturing
+correlations between parameters. \emph{SOAP} (``Shampoo with Adam in the
+Preconditioner's eigenbasis'') computes the eigenvectors $Q_L$ and $Q_R$ of these
+factors, rotates the gradient into that basis, $\tilde G = Q_L^\top G Q_R$, runs
+ordinary Adam there, and rotates the update back. The eigenbases are refreshed
+only every few updates (25 for Parakeet and Moonshine Medium, 20 for the later
+variant), and factor dimensions were bounded at 1,024. SOAP is an approximate
+second-order method; it is \emph{not} an exact Hessian, Fisher or K-FAC
+method. The project's guides were careful to say that short pilots could not
+show that SOAP reaches a better final minimum than AdamW.
+
+For a 2B-parameter model, full two-sided SOAP does not fit on one GPU. The
+October~21 continuation therefore used a \emph{one-sided blocked} variant:
+each matrix is flattened by its last dimension, split into blocks of at most 64
+rows, and only a row covariance is kept per block; Adam moments are rotated into
+the new basis on each refresh, and vectors use diagonal Adam.
+
+\subsection{Exponential moving averages}
+
+An exponential moving average (EMA) with decay $d$ updates a running value $m$
+from a new observation $x$ as
+\begin{equation}
+m \leftarrow d\,m + (1-d)\,x .
+\end{equation}
+With $d=0.95$, an old average of 0.70 and a new loss of 1.10, the new average
+is 0.72. An observation $k$ updates old carries weight proportional to $d^k$,
+so the \emph{half-life} is $\log 0.5/\log d$ updates
+(Table~\ref{tab:large:ema}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{EMA decay and half-life (a mathematical consequence of the recurrence, not a benchmark).}\label{tab:large:ema}
+\begin{tabular}{rrr}
+\toprule
+Decay $d$ & Weight of the newest observation & Half-life (EMA updates) \\
+\midrule
+0.95 & 5\% & 14 \\
+0.99 & 1\% & 69 \\
+0.999 & 0.1\% & 693 \\
+0.9999 & 0.01\% & 6,931 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two uses must be distinguished. A \emph{loss EMA} smooths the scalar training
+loss for monitoring; it never changes the model. A \emph{weight EMA} keeps a
+shadow copy of the parameters, $\theta_{\text{EMA}}\leftarrow
+d\,\theta_{\text{EMA}}+(1-d)\,\theta$, updated after every successful optimizer
+step (not every microbatch), and offers a second candidate model to evaluate.
+The project's EMA guide (3~October) recorded that the running Parakeet and Qwen
+trainers used \emph{loss EMA only} ($0.95\times\text{old}+0.05\times\text{new}$,
+saved in the resume file), recommended starting decays of 0.99 or 0.999 for a
+future weight-EMA experiment, and noted three traps: an EMA added mid-run starts
+a new history and cannot recover the past; with gradient accumulation the EMA
+must count optimizer updates; and for LoRA, averaging $A$ and $B$ separately is
+not the same as averaging the merged update $BA$. The later Parakeet audit
+confirmed that model-weight EMA was deliberately \emph{not} enabled (the
+optimizer's moment averages are not a weight EMA).
+
+\subsection{Knowledge distillation}
+
+Knowledge distillation trains a small \emph{student} to imitate a large
+\emph{teacher}. With matching output spaces, \emph{word-level} (or token-level)
+distillation adds a KL divergence between teacher and student next-token
+distributions:
+\begin{equation}
+\mathcal{L}_{\text{KD}} \;=\; (1-\alpha)\,\mathcal{L}_{\text{CE}} \;+\; \alpha\,\frac{1}{|\mathcal{V}|}\sum_{(i,t)\in\mathcal{V}} D_{\text{KL}}\big(q_{\text{teacher}}\,\|\,p_\theta\big).
+\end{equation}
+The compression ladder of Section~\ref{sec:large:tiny} used $\alpha=0.5$. When
+the output spaces do \emph{not} match---for example a Cohere decoder whose
+logits index text positions and a CTC student whose logits index audio
+frames with a different vocabulary and a blank---framewise KL is undefined.
+\emph{Sequence-level} distillation (Kim and Rush) sidesteps this: decode the
+teacher once, treat its transcripts as extra targets, and train the student on
+them with its own loss. The quality of the teacher transcripts then matters,
+so they are usually \emph{gated}: empty, length-capped, repetitive or
+strongly disagreeing outputs are discarded.
+
+\subsection{Reinforcement learning for ASR}
+
+Supervised training minimizes token cross-entropy, but the challenge scores word
+error rate. Reinforcement learning (RL) optimizes the metric directly. The
+recognizer is a \emph{policy} that samples a transcript $\hat{\mathbf{y}}$; a
+reward $R(\hat{\mathbf{y}})$ (for example $-\WER$) is computed against the
+reference; and the policy gradient
+\begin{equation}
+\nabla_\theta J \;=\; \mathbb{E}_{\hat{\mathbf{y}}\sim p_\theta}\big[(R(\hat{\mathbf{y}})-b)\,\nabla_\theta\log p_\theta(\hat{\mathbf{y}}\mid\mathbf{x})\big]
+\end{equation}
+raises the probability of better-than-baseline samples. The baseline $b$ does
+not change the expectation but reduces variance. Variants used here:
+\begin{itemize}
+\item \textbf{REINFORCE leave-one-out (RLOO).} Sample $K$ transcripts per
+recording and use, for sample $j$, the advantage
+$A_{j}=R_{j}-\frac{1}{K-1}\sum_{k\neq j}R_{k}$.
+\item \textbf{PPO.} Proximal policy optimization reuses each batch of samples
+for several updates, but clips the probability ratio
+$\rho=p_\theta/p_{\theta_{\text{old}}}$ to $[1-\epsilon,1+\epsilon]$ so the policy
+cannot move far; it usually trains a value head (a critic) and estimates
+advantages with generalized advantage estimation (GAE).
+\item \textbf{KL anchor and CE anchor.} A per-token KL penalty towards a frozen
+reference model, and a small teacher-forced cross-entropy term, keep the policy
+close to its supervised starting point.
+\item \textbf{Minimum-WER (MWER) training} over N-best lists is the classical
+ASR form of the same idea; the project cited it as inspiration but did not run
+it.
+\end{itemize}
+The key practical fact, which decided the Cohere result below, is that the
+gradient is only as informative as the \emph{differences} between samples. If
+all $K$ samples of a recording are identical, every advantage is zero.
+
+\subsection{How the challenge scores a transcript}
+
+SAPC2 provides two references per recording: one keeping annotated
+disfluencies and one removing them. The scorer normalizes text, computes word
+(and separately character) edits against \emph{both}, takes the better one, and
+clips each recording's error count at its reference length. Official scores
+use NIST SCTK \code{sclite} with SGML reconstruction and special \code{unk}
+handling; the project's quick scorer re-implements the same rules with
+Levenshtein distance and agreed to about 0.1 points (for example 18.97\% versus
+18.92\% on one Tiny prediction set, 7.63\% versus 7.58\% on a Cohere one).
+Track~1 requires \code{Model.predict(wav_path) -> str} on one A100 within 21,600\,s;
+Track~2 requires a five-method CPU streaming class fed 100\,ms chunks of 16\,kHz
+audio within 15,000\,s, plus a real-time paced latency pass (on Dev, the
+123-recording streaming subset).
+
+%=====================================================================
+\section{Scouting the candidates}\label{sec:large:baselines}
+
+The very first measurement (26~September) decoded 100 Dev recordings, one from
+each of 100 speakers, with the two checkpoints then on disk
+(Table~\ref{tab:large:dev100}). Parakeet Ultra needed its blank token as the
+decoder start token---using the padding token omitted the beginning of many
+utterances---and Moonshine Streaming Medium, decoded on whole files through
+Transformers, produced 30 empty outputs.
+
+\begin{table}[htbp]
+\centering\small
+\caption{First quick check, 26~September: 100 Dev recordings from 100 speakers (quick scorer, offline whole-file decoding).}\label{tab:large:dev100}
+\begin{tabular}{lrrrr}
+\toprule
+Checkpoint & WER & CER & Exact match & Empty \\
+\midrule
+Parakeet Ultra & 22.65\% & 15.71\% & 40/100 & 2/100 \\
+Moonshine Streaming Medium & 48.33\% & 40.55\% & 32/100 & 30/100 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+More candidates were scored over the following weeks.
+Table~\ref{tab:large:initial} collects every pretrained score with the
+evaluation set it was actually measured on.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Pretrained models before adaptation. ``Set'' is the evaluation set recorded in the source guide. All offline, greedy.}\label{tab:large:initial}
+\begin{tabular}{lrlrr}
+\toprule
+Model & Params (M) & Set & WER (\%) & CER (\%) \\
+\midrule
+Cohere Transcribe & 2,065.65 & \fulldev{}, Modal & 18.86 & 12.84 \\
+Cohere Transcribe & 2,065.65 & \fulldev{}, local batched & 18.58 & 12.65 \\
+Cohere Transcribe & 2,065.65 & fixed \devk{} & 17.52 & 11.86 \\
+GLM-ASR-Nano & 2,136.47 & \fulldev{} & 23.89 & 17.62 \\
+Moonshine Tiny & 27.09 & \fulldev{} & 39.50 & 27.03 \\
+Qwen3-ASR-1.7B & 2,038.05 & fixed Dev200 & 20.49 & 14.34 \\
+Parakeet Ultra & 627.01 & fixed Dev200 & 24.47 & 16.70 \\
+Nemotron Streaming 0.6B & 618.08 & fixed Dev200 & 27.57 & 21.15 \\
+Moonshine Str.\ Medium & 265.90 & fixed Dev200 & 45.12 & 38.18 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{pitfallbox}[{{The workshop table mixes evaluation sets}}]
+The workshop draft's table of pretrained models (its Table ``initial'') is
+captioned as full-development-set results, but the guides record the Qwen3-ASR
+(20.49\%), Parakeet (24.47\%), Nemotron (27.57\%) and Streaming Medium (45.12\%)
+numbers as \emph{fixed Dev200} baselines. Only Cohere, GLM-ASR-Nano and Moonshine
+Tiny have full-Dev pretrained scores. Likewise, the draft's 18.86\% Cohere
+baseline differs from the 18.58\% local batched baseline; the LoRA guide notes
+that the production baseline used the Modal inference protocol and was compared
+against identically evaluated epochs. This book labels each number by the set
+named in the source guide.
+\end{pitfallbox}
+
+%=====================================================================
+\section{Parakeet Ultra: the Track 1 workhorse}\label{sec:large:parakeet}
+
+Parakeet Ultra is a post-trained NVIDIA FastConformer TDT transducer with
+627,008,134 parameters (627.01M) distributed as Transformers safetensors, plus
+an auxiliary VAD head that this project never used. Its model card recommends a
+separate inference engine; all of the project's work used Transformers'
+\code{ParakeetForTDT} with its native TDT loss, ported from NeMo.
+
+\subsection{A laptop LoRA pilot}
+
+The first adaptation ran on the 6\,GB RTX~4050. Rank-8 LoRA on the encoder
+query and value projections (786,432 trainable parameters) with microbatch one,
+four-step accumulation and BF16 weights peaked at about 2.3\,GB. The prepared
+local split had 251,350 eligible recordings (about 385.54\,h, clips of
+0.5--12\,s) and held out all recordings of 20 deterministic Train speakers for
+validation.
+
+One finding from this pilot shaped all later Parakeet work: the frozen model had
+to stay in \emph{evaluation mode} during LoRA updates. In training mode, dropout
+and batch-norm behaviour made one recording's TDT loss jump intermittently from
+0.04 to over 1,700. After 1,000 updates (4,000 recordings, about 1.6\% of a
+pass), held-out loss fell from 1.328 to 0.723 (Table~\ref{tab:large:pk-local}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Laptop LoRA pilot after 1,000 updates, same 100 Dev recordings, same BF16 loader (quick scorer).}\label{tab:large:pk-local}
+\begin{tabular}{lrr}
+\toprule
+Checkpoint & WER & CER \\
+\midrule
+Downloaded Ultra (BF16 baseline) & 22.78\% & 16.09\% \\
+Best LoRA adapter through step 1,000 & 20.28\% & 13.95\% \\
+Change & $-2.50$ points & $-2.14$ points \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Word errors improved on 22 recordings, worsened on 10 and were unchanged on 68; a
+paired bootstrap gave a 95\% interval of roughly $-5.14$ to $-0.28$ points for
+the WER change. A full-weight laptop run was also built (chunked exact TDT
+log-probabilities, Adafactor with FP32 master weights in host RAM) but never
+launched: a 180-second recording with a 1,618-character transcript still ran
+out of memory after pause compaction, and the first two updates projected
+roughly 19--34 days for two epochs.
+
+\subsection{Rank-8 LoRA on Modal}
+
+The production LoRA run (\code{lora_l40s_b32_parallel}) moved to one L40S.
+Settings: rank 8 on encoder query/value, effective batch 32 as two
+16-recording microbatches (a 32-recording batch of long clips exceeded L40S
+memory), learning rate $10^{-4}$ after 50 warm-up updates with cosine decay to
+$10^{-5}$ at update 9,000, held-out loss every 100 updates on 200 recordings from
+20 excluded Train speakers, early stopping after five evaluations without a
+0.001 improvement, and a fixed Dev200 every 250 updates. Serialized Modal
+volume reads initially made each update take 9--10\,s; reading WAVs concurrently
+brought the first updates to about 1.4\,s.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Parakeet rank-8 LoRA on Modal L40S (fixed Dev200, quick scorer; held-out = 200 recordings of 20 excluded Train speakers).}\label{tab:large:pk-lora}
+\begin{tabular}{lrrr}
+\toprule
+Update & Held-out loss & Dev200 WER & Dev200 CER \\
+\midrule
+0 (baseline) & 1.25367 & 24.47\% & 16.70\% \\
+500 & 0.70034 & 20.29\% & 14.19\% \\
+600 & 0.66080 & -- & -- \\
+1,500 & -- & 19.36\% & 13.08\% \\
+4,600 (best adapter; run stopped at 4,800) & 0.46734 & 17.26\% & 11.45\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The run early-stopped by itself at update 4,800; the best adapter (step 4,600)
+was evaluated on all 47,929 Dev recordings on 3~October with BF16 greedy TDT
+decoding in batches of up to 32: \textbf{15.0411\% \WER{} / 10.1198\% \CER{}}
+(official SCTK). An eight-clip audit found one phrase that changed between
+batched and single-recording decoding, so the score describes the batch-32
+setting.
+
+\subsection{Full-weight training and the SOAP refinement}
+
+A bounded 300-step full-weight trial from the merged step-4,600 model (FP32
+states, BF16 autocast, batch 4, AdamW) improved Dev200 from 17.267\% to 17.061\%;
+on \fulldev{} the step-300 weights scored \textbf{14.9645\% / 10.0024\%}. These
+weights then seeded the long refinement launched on 11~October.
+
+That refinement trained all 627M parameters on 325,307 eligible Train
+recordings (0.5--60\,s, 1--511 targets, 20 held-out speakers excluded) for a
+planned eight epochs (50,238 updates). Its settings: peak LR $5\times10^{-6}$,
+100 warm-up updates, cosine floor 5\%, clipping at 1, matrix weight decay
+$10^{-4}$, up to 32 examples per microbatch and four microbatches per update,
+frozen batch-norm statistics with trainable affine weights, zero encoder
+dropout, and no Dev early stopping (Dev only ranks checkpoints). Four stagnant
+Train-probe evaluations halve the learning-rate multiplier, to a minimum of
+0.125. A matched 40-update pilot compared AdamW and SOAP
+(Table~\ref{tab:large:pk-pilot}); SOAP passed the guardrails within 0.1\% of
+AdamW's Train loss and was chosen under the stated preference for SOAP.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Parakeet 40-update optimizer pilot from identical weights and sample order (Dev200, quick scorer).}\label{tab:large:pk-pilot}
+\begin{tabular}{lrrrr}
+\toprule
+Pilot & Initial Train NLL & Final Train NLL & Dev200 WER & Dev200 CER \\
+\midrule
+AdamW & 0.546155 & 0.542678 & 16.9241\% & 11.3228\% \\
+SOAP & 0.546280 & 0.543155 & 16.9928\% & 11.3363\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{pitfallbox}[{{BF16 can wreck a transducer gradient}}]
+The first SOAP run used BF16 and got \emph{worse}: at update 1,500 its Dev500
+was 15.3523\% / 10.2674\% against a starting 15.0851\% / 10.1341\%. A diagnostic on
+the same weights and two real recordings showed why: native FP32 TDT NLL was
+0.01329 with gradient norm 0.81, while BF16 gave NLL 0.01913 with gradient norm
+220.98. The run was restored at committed update 1,600 into an FP32
+continuation with all optimizer state preserved. FP32 did not remove every
+outlier---one long-batch pre-clipping norm was still 124,212.5---so global
+clipping at 1 and non-finite checks stayed on.
+\end{pitfallbox}
+
+The FP32 run trained for several days, interrupted by a pause, two resumes and
+an audit. Table~\ref{tab:large:pk-dev500} shows the Dev500 trajectory of the
+checkpoints that were packaged or examined.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Parakeet FP32 SOAP refinement: fixed speaker-balanced Dev500 (quick scorer) and NLLs.}\label{tab:large:pk-dev500}
+\begin{tabular}{rrrrrl}
+\toprule
+Step & Train-probe NLL & Held-out NLL & WER (\%) & CER (\%) & Note \\
+\midrule
+6,281 & -- & -- & 14.6384 & 9.9378 & early best WER \\
+6,750 & -- & -- & 14.7018 & 9.8496 & early best CER \\
+7,000 & 0.461520 & 0.390509 & 14.7251 & 9.8912 & \\
+7,250 & 0.458719 & 0.387952 & 14.8649 & 10.0208 & \\
+7,500 & 0.456784 & 0.384504 & 14.9680 & 10.0697 & \\
+7,750 & 0.452837 & 0.382977 & 14.4921 & 9.7755 & packaged 12 Oct \\
+9,000 & 0.439762 & 0.372974 & 14.4188 & 9.5778 & \\
+9,250 & 0.438080 & 0.370781 & 14.5685 & 9.6661 & \\
+9,500 & 0.435187 & 0.369316 & 14.3955 & 9.5282 & packaged 13 Oct \\
+11,250 & -- & -- & 14.1760 & 9.4465 & best CER, 13 Oct \\
+12,000 & -- & -- & 14.0894 & 9.5287 & best WER, 13 Oct \\
+20,750 & -- & -- & 13.2914 & 8.8987 & best WER, 14 Oct \\
+22,000 & -- & -- & 13.4374 & 8.8295 & best CER, 14 Oct \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The two 14~October selections were then decoded locally on all of Dev on the
+RTX~4050 (FP32 master weights, BF16 autocast, at most 32 records and 96 padded
+seconds per batch; peak 4.18\,GB; about 1,035--1,059\,s each)
+(Table~\ref{tab:large:pk-full}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Parakeet refinement on \fulldev{} (47,929 recordings, official SCTK, offline greedy TDT). Short $\le 8$\,s (34,463 recordings), long $>8$\,s (13,466).}\label{tab:large:pk-full}
+\begin{tabular}{rrrrrr}
+\toprule
+Step & WER (\%) & CER (\%) & Short WER & Long WER & Empty outputs \\
+\midrule
+20,750 & 13.1912 & 9.0392 & 12.3836 & 13.7577 & 353 \\
+22,000 & \textbf{13.1171} & \textbf{8.9874} & 12.2939 & 13.6944 & 350 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{lessonbox}[{{Subset selection is noisy}}]
+Step 20,750 was better on Dev500 \WER{} (13.29\% versus 13.44\%), yet step
+22,000 was better on both full-Dev metrics. A 500-recording sample is good
+enough to see a trend, not to rank checkpoints a tenth of a point apart. The
+same pattern reappears with Cohere's \devk{} below, and it is the reason the
+project's standing rule is to report the full 47,929-recording Dev set.
+\end{lessonbox}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Every Parakeet stage on \fulldev{} (official SCTK, offline greedy).}\label{tab:large:pk-stages}
+\begin{tabular}{llrr}
+\toprule
+Stage & Checkpoint & WER (\%) & CER (\%) \\
+\midrule
+Rank-8 LoRA (q/v, AdamW) & step 4,600 & 15.04 & 10.12 \\
+Full fine-tune, AdamW & step 300 & 14.96 & 10.00 \\
+Full fine-tune, SOAP, FP32 & step 20,750 & 13.19 & 9.04 \\
+Full fine-tune, SOAP, FP32 & step 22,000 & 13.12 & 8.99 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two operational lessons came out of the long run. First, the original trainer
+scanned all 325,307 Train recordings (25,122 microbatches) at an epoch boundary
+to measure full-Train loss, \emph{before} saving the epoch's checkpoint, and the
+time-slice limit was checked only afterwards; a long scan could therefore lose
+unsaved updates. The fix committed the trainer first, made the scan resumable,
+and on 13~October restricted the exhaustive scan to the final epoch. Second,
+GPU utilization was only 71.87\% on average in a 15-second sample, with FP32
+matmuls, many small TDT alignment kernels and serial Dev decoding identified as
+candidates for profiling; no change was applied to the running job.
+
+\subsection{Parakeet as a streaming candidate}
+
+The merged step-4,600 model was also probed in a pseudo-streaming mode on an
+L40S: five Dev recordings fed in 100\,ms chunks, re-decoding the whole received
+prefix every 2\,s. Four of the five produced a partial before the audio ended
+(median 2.961\,s from audio start to first text) and the median final text came
+0.070\,s after the audio ended. This was a prefix re-decoding probe, not
+cache-aware streaming and not a CPU measurement. A true cache-aware relative,
+NVIDIA's Nemotron Streaming 0.6B (560\,ms operating point), was LoRA-adapted for
+300 updates (Table~\ref{tab:large:nemotron}). Its gain was small and an unpaced
+CPU throughput probe (2.028\,s of compute per recording) projected about
+97,192\,s for one worker on full Dev---far beyond the 15,000\,s Track~2 budget.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Nemotron Streaming 0.6B, rank-16 q/v LoRA for 300 updates (quick scorer).}\label{tab:large:nemotron}
+\begin{tabular}{lrr}
+\toprule
+Measurement & Base & LoRA \\
+\midrule
+Held-out Train loss & 1.2764 & 1.2216 \\
+Offline Dev200 WER / CER & 27.567\% / 21.151\% & 27.360\% / 21.083\% \\
+CPU streaming Dev123 WER / CER & 25.118\% / 18.390\% & 25.000\% / 18.371\% \\
+CPU streaming Dev123 empty outputs & 9 & 10 \\
+Median TTFT from MFA speech start & 2.125\,s & 1.998\,s \\
+Median TTLT after audio end & 0.414\,s & 0.235\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{Roads not taken: Qwen3-ASR and GLM-ASR-Nano}\label{sec:large:qwen}
+
+\paragraph{Qwen3-ASR-1.7B.} Qwen's zero-shot Dev200 score (20.49\% / 14.34\%)
+was the best of the early baselines, so a full-weight run (2,038,052,480
+trainable parameters) was launched in parallel with Parakeet on 3~October:
+FP32 master weights with BF16 autocast, microbatch 8 with accumulation 4,
+learning rate $2\times10^{-5}$ with 180 warm-up updates, and a planned 9,000
+updates (about one pass over 284,695 recordings). The first launch had to be
+discarded: the Qwen processor silently forced \emph{left} padding, which the
+corrected run overrode by passing \code{padding_side="right"} to both processor
+calls; Trainer's loss normalization also had to be disabled
+(\code{accepts_loss_kwargs=False}) so that accumulation scaled losses
+correctly. Held-out loss dropped quickly (0.82765 initially, 0.24866 at update
+100), but at checkpoint 300 Dev200 was \textbf{21.47\% / 15.19\%}, worse than the
+pretrained model. The user stopped the run at 19:20 IST the same day.
+
+\begin{lessonbox}[{{Falling loss is not falling WER}}]
+Qwen's held-out loss fell by a factor of three while its decoded WER rose by a
+point. Teacher-forced loss measures how well the model predicts the next token
+given the correct history; WER measures what the model produces from its own
+history. Every later run in the project selected checkpoints by decoded WER,
+not loss.
+\end{lessonbox}
+
+\paragraph{GLM-ASR-Nano.} The public \code{zai-org/GLM-ASR-Nano-2512}
+checkpoint was evaluated zero-shot on all of Dev on 6~October, one request per
+recording, greedy, BF16: \textbf{23.8907\% \WER{} / 17.6183\% \CER{}}. A 32-recording
+smoke sample scored 31.06\% / 20.41\% and the five longest recordings 64.22\% /
+63.87\%. At the same parameter scale as Cohere it trailed by about five points,
+and it was not pursued.
+
+%=====================================================================
+\section{Cohere Transcribe 2B}\label{sec:large:cohere}
+
+\subsection{The model}
+
+\begingroup\sloppy
+Cohere Transcribe (Hugging Face ID
+\code{CohereLabs/cohere-transcribe-03-2026}) is a 2B-parameter
+(2,065,647,872 trainable parameters) audio-in, text-out recognizer: a large
+Conformer encoder over log-Mel features followed by a lightweight Transformer
+decoder, trained from scratch with supervised cross-entropy on 14 languages
+and released under Apache~2.0. Its model card reports an average of 5.42\% WER
+on the English Open ASR Leaderboard benchmarks (as of 26~March 2026). Audio
+longer than its \texttt{max\_audio\_clip\_s} is split natively into chunks
+(35\,s here) at low-energy boundaries and the transcripts are reassembled. The
+card notes that, like most AED models, it transcribes even non-speech, and that
+it has no timestamps or diarization.\par\endgroup
+
+\subsection{Local baseline: strong on long clips, weak on short ones}
+
+A local evaluation on the RTX~4050 (BF16, native chunks, 512 new tokens with a
+1,000-token retry for unfinished chunks) compared Cohere against the already
+fine-tuned Parakeet step 4,600 on identical recordings
+(Table~\ref{tab:large:cohere-local}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Zero-shot Cohere versus fine-tuned Parakeet (step 4,600) on identical recordings (official scoring pipeline, offline).}\label{tab:large:cohere-local}
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{Cohere (zero-shot)} & \multicolumn{2}{c}{Parakeet (LoRA)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Set & WER & CER & WER & CER \\
+\midrule
+Dev500 (250 short, 250 long) & 15.75\% & 10.71\% & 14.45\% & 9.35\% \\
+\fulldev{} & 18.58\% & 12.65\% & 15.04\% & 10.12\% \\
+\fulldev{}, clips $\le 8$\,s & 22.55\% & 15.28\% & 14.96\% & 10.30\% \\
+\fulldev{}, clips $>8$\,s & 15.77\% & 10.75\% & 15.10\% & 9.99\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The full run had 36 generation-capped and 11 empty outputs, all kept in
+scoring. Zero-shot Cohere was already nearly as good as fine-tuned Parakeet on
+long clips but far worse on short ones, which made it ``worth a controlled
+fine-tuning run focused on short clips while retaining long clips''.
+
+\subsection{A full-weight attempt}
+
+On 12~October a full-weight Cohere pipeline was staged on Modal: every parameter
+trainable, FP32 weights and AdamW moments with BF16 autocast, AdamW $(0.9,
+0.98)$, peak LR $10^{-5}$, up to eight epochs on H100, Dev evaluation on an
+A100-80GB to match the competition GPU. Teacher forcing kept the full English
+and punctuation prompt and masked prompt and padding positions. Measured
+checkpoints from that pipeline: Dev32 25.97\% / 17.40\% (diagnostic), the five
+longest Dev recordings 8.87\% / 5.35\%, a four-update smoke peaking at 38.82\,GB
+with Train-probe NLL falling from 0.61240 to 0.53497, and a balanced Dev500
+starting estimate of 19.36\% / 13.15\%. The guide does not record a completed
+result for this run; two days later the production experiment became a LoRA run
+over all of Train.
+
+\subsection{Rank-32 LoRA, five epochs}
+
+The production Cohere run (\code{cohere_lora_20261014_v1}, launched 14~October)
+used every one of the 336,075 Train recordings (875 speakers, 742.716\,h,
+including the longest at 180.21\,s), with no exclusions. Its recipe:
+\begin{itemize}
+\item rank-32 LoRA ($\alpha=64$) on encoder and decoder attention and
+feed-forward projections: 65,798,144 trainable parameters on 1,024 tensors;
+frozen BF16 base, FP32 adapters and optimizer moments, BF16 autocast; batch-norm
+statistics frozen;
+\item fused AdamW, peak LR $10^{-4}$, warm-up and cosine decay, weight decay
+0.01, clipping 1.0; five epochs, no early stopping; 18,411 updates in total;
+\item up to 64 records, 256 padded audio seconds, attention cost 40,000 and
+8,192 padded decoder tokens per microbatch, four microbatches per update,
+duration buckets shuffled within an epoch and mixed across updates, losses
+weighted by valid target tokens;
+\item a fixed hash-selected \devk{} every 1,000 updates and the full Dev set
+after every epoch, with official normalization and SCTK.
+\end{itemize}
+Measured L40S utilization in the batch benchmark was 85.75--98.5\% with
+23.3--28.4\,GB peak memory; at update 50 of the real run peak memory was
+30.60\,GB with data wait of 0.000053\,s. Recovery snapshots every 100 updates
+reproduced replayed updates bitwise.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Cohere rank-32 LoRA on \fulldev{} (47,929 recordings, official SCTK, offline greedy, native 35\,s chunks).}\label{tab:large:cohere-lora}
+\begin{tabular}{lrrr}
+\toprule
+Checkpoint & Step & WER (\%) & CER (\%) \\
+\midrule
+Pretrained (Modal protocol, workshop draft) & 0 & 18.86 & 12.84 \\
+Epoch 2, unmerged adapter & 7,364 & 8.4935 & 5.7263 \\
+Epoch 3, unmerged adapter (best WER and CER) & 11,044 & \textbf{8.4033} & \textbf{5.5940} \\
+Epoch 3, merged standalone BF16 weights & 11,044 & 8.4131 & 5.6031 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Adaptation more than halved the error rate in two epochs; epochs 4 and 5 drifted
+upward again, so epoch~3 was selected for both the best-WER and best-CER
+packages, which therefore contain identical weights. The two October~15 ZIPs
+were each 4,133,644,160 bytes and differed by only 11 bytes of provenance and
+ZIP metadata, so a ``twin ZIP'' tool downloaded the shared model once and
+reconstructed the second archive byte-exactly from the remote difference.
+Packaging first failed because Transformers~5 saved a combined
+\code{processor_config.json} instead of \code{preprocessor_config.json};
+the completeness gate was taught to accept both layouts. Checkpoints were
+backed up from Modal directly to a private Hugging Face model repository,
+excluding audio, manifests and per-record predictions.
+
+\subsection{Decoding: greedy, beam and chunk length}
+
+Several decoding comparisons were made on the adapted model. They are all
+offline and on Dev subsets, and they agree: beam search moves Cohere by at most
+a few tenths of a point.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Merged LoRA checkpoints by beam width on a local Dev subset (workshop draft, BF16, offline).}\label{tab:large:cohere-beam-lora}
+\begin{tabular}{rrrrr}
+\toprule
+Epoch & Beams & Length penalty & WER (\%) & CER (\%) \\
+\midrule
+3 & 1 & 1.0 & 7.8186 & 5.1686 \\
+3 & 2 & 1.0 & 7.4682 & 4.9325 \\
+3 & 4 & 0.8 & 7.4796 & 4.9102 \\
+5 & 1 & 1.0 & 7.9627 & 5.3083 \\
+5 & 2 & 0.8 & 7.7444 & 5.1306 \\
+5 & 4 & 0.8 & 7.7460 & 5.1251 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\begin{minipage}[t]{0.48\linewidth}\centering
+\caption{SOAP SFT v1 step 1,200 on \devk{} by beam width.}\label{tab:large:cohere-beam-sft}
+\begin{tabular}{rrrr}
+\toprule
+Beams & WER & CER & Time (s) \\
+\midrule
+1 & 7.35 & 4.64 & 13 \\
+4 & 7.33 & 4.64 & 26 \\
+8 & 7.57 & 4.90 & 57 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.48\linewidth}\centering
+\caption{Step-1,000 checkpoint on \devk{} by inference chunk length (greedy).}\label{tab:large:cohere-chunk}
+\begin{tabular}{rrr}
+\toprule
+Chunk (s) & WER & CER \\
+\midrule
+35 & 7.63 & 4.86 \\
+25 & 7.90 & 5.01 \\
+20 & 8.09 & 5.16 \\
+\bottomrule
+\end{tabular}
+\end{minipage}
+\end{table}
+
+Beam~8 was slightly \emph{worse} than greedy and cost four times the decode
+time. Shortening the native 35\,s chunk to 20\,s raised \WER{} by about half a
+point, and the 20--35\,s bucket from 10.2\% to 13.1\%; the remaining long-audio
+errors are therefore recognition errors, not window artefacts, and the
+submission kept the native chunking and BF16 inference.
+
+%=====================================================================
+\section{Pushing Cohere further: SOAP, balance and RL}\label{sec:large:cohere-rl}
+
+After LoRA plateaued at epoch~3, two questions were asked on 21~October: would
+training \emph{all} weights with a stronger optimizer help, and would
+optimizing the metric directly help?
+
+\subsection{The approved recipes}
+
+The first plan (``SOAP and PPO continuation'') started from the epoch-3 adapter
+merged in FP32 into an FP32 copy of the base, with all weights, gradients,
+optimizer moments and preconditioner factors in FP32, BF16 autocast,
+activation checkpointing, dropout disabled so that sampled and scored
+probabilities describe the same policy, and the blocked one-sided SOAP
+optimizer (betas $(0.9, 0.95)$, weight decay 0.01, clipping 1.0, basis refresh
+every 20 updates). Table~\ref{tab:large:soap-ppo} gives the planned stages.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Planned full-weight SOAP and PPO continuation (21~October).}\label{tab:large:soap-ppo}
+\begin{tabular}{llllrr}
+\toprule
+Model & GPU & Supervised stage & PPO stage & SFT LR & PPO LR \\
+\midrule
+Cohere & L40S & 1 Train epoch & 1 rollout pass & $5\times10^{-6}$ & $5\times10^{-7}$ \\
+Moonshine Tiny & L4 / A10 & 3 more epochs & 3 rollout passes & $10^{-5}$ & $2\times10^{-6}$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The PPO stage sampled transcripts at temperature~1, used a learned decoder
+value head, GAE with $\gamma=1,\lambda=0.95$, clipping 0.2, two reuse passes,
+an approximate-KL limit of 0.02, a per-token reference KL of 0.02 and the reward
+$1-0.7\,\WER-0.3\,\CER$ (quick, clipped, two-reference), with an extra 0.25
+penalty for capped outputs. A first resume on the L40S hit a
+\code{CUSOLVER_STATUS_INTERNAL_ERROR} at the first post-resume eigendecomposition;
+initializing the solver handle with a $2\times2$ problem before loading the
+model fixed it.
+
+The same day the plan was replaced by a \emph{balanced, faster} version,
+the ``balanced fast RL'' run. It changed two things.
+
+\paragraph{Duration-balanced sampling.} Errors concentrate in long recordings,
+which are rare in Train. The approved sampler drew equally from eight duration
+buckets (Table~\ref{tab:large:balanced}), keeping all 336,075 Train IDs and
+repeating records within a bucket in shuffled cycles. The workshop paper
+describes the version that ran as repeating a recording at most twice, noting
+that without that cap the longest bucket would be repeated about 16 times and
+an epoch would take three times as long.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Approved eight-bucket balanced sampler. Each balanced epoch in the approved plan has 829,280 draws.}\label{tab:large:balanced}
+\begin{tabular}{lrrr}
+\toprule
+Duration (s) & Unique Train recordings & Draws per balanced epoch & Share \\
+\midrule
+$\le 2$ & 6,674 & 103,660 & 12.5\% \\
+2--3 & 30,411 & 103,660 & 12.5\% \\
+3--5 & 103,660 & 103,660 & 12.5\% \\
+5--8 & 102,072 & 103,660 & 12.5\% \\
+8--12 & 49,021 & 103,660 & 12.5\% \\
+12--20 & 26,052 & 103,660 & 12.5\% \\
+20--35 & 11,608 & 103,660 & 12.5\% \\
+$>35$ & 6,577 & 103,660 & 12.5\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Critic-free sequence RL.} PPO's value head, GAE and second reuse pass
+were dropped in favour of an RLOO-style estimator with PPO-style clipping: two
+samples per clip for clips of at most 3\,s with leave-one-out baselines, one
+sample plus a per-bucket historical EMA baseline for longer clips, advantages
+normalized by an RMS floor and clipped to $\pm5$, one SOAP update per logical
+batch, a 0.1 teacher-forced CE anchor and a resident BF16 reference copy for the
+KL term. The reward became a weighted error penalty on the Train reference,
+\begin{equation}
+\text{penalty} \;=\; 0.6\,\frac{S}{N} + 0.9\,\frac{D}{N} + \frac{I}{N} + 0.3\,\CER,
+\end{equation}
+plus 0.15 for a non-exact transcript of a clip of at most 3\,s, 0.5 for an empty
+transcript and 0.25 for hitting the generation cap; the reward is the negative
+of the lower penalty across the two references. (The workshop paper's appendix
+describes the final runs' reward more simply as negative WER plus 0.3 times
+negative CER with the same empty and cap penalties, and notes that the frozen
+Cohere reference was eventually kept in FP32 because a BF16 copy produced a
+spurious KL offset through the 48-layer encoder.) The Cohere supervised CE was
+also re-chunked: forward batches of at most 16 records and 2,048 decoder tokens,
+with the vocabulary softmax recomputed in 128-token chunks in the backward
+pass.
+
+\subsection{What happened}
+
+The workshop paper reports that all continuations ran on single H100s (the
+21~October plan had specified an L40S for Cohere). They start from the step-1,000
+checkpoint of the full-weight SOAP run (itself started from the merged epoch-3
+LoRA model), except RL~v4, which starts from the best supervised continuation
+(Table~\ref{tab:large:cohere-runs}).
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Cohere continuations (workshop draft). \devk{} quick WER (\%) at the start, best and last evaluation; updates are optimizer steps completed.}\label{tab:large:cohere-runs}
+\begin{tabular}{llllrrrr}
+\toprule
+Run & Objective & Data & Peak LR & Updates & Start & Best (step) & Last (step) \\
+\midrule
+SFT v1 & CE & balanced & 5e-6 & 3,852 & 7.58 & 7.37 (1,200) & 7.60 (3,852) \\
+SFT v2 & CE & balanced & 2e-6 & 1,200 & 7.58 & 7.50 (800) & 7.58 (1,200) \\
+RL v2 & RLOO sum & hard set & 5e-7 & 225 & 7.58 & 7.58 (0) & 8.12 (200) \\
+RL v3 & RLOO mean & balanced & 2e-7 & 415 & 7.58 & 7.58 (0) & 7.63 (400) \\
+RL v4 & RLOO mean, signal-only & balanced & 3e-7 & 525 & 7.37 & 7.37 (400) & 7.48 (500) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Whole-recording Cohere decoding on \fulldev{} (quick scorer, BF16, offline, recordings over 35\,s in 35\,s chunks).}\label{tab:large:cohere-full}
+\begin{tabular}{lrrr}
+\toprule
+Checkpoint & Beams & WER (\%) & CER (\%) \\
+\midrule
+SOAP full-weight, step 1,000 & 4 & \textbf{8.33} & 5.60 \\
+SOAP SFT v1, step 1,200 & 4 & 8.40 & 5.65 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+SFT~v1's \devk{} score wandered between 7.37\% and 7.81\% for an entire balanced
+epoch. Its low point at update 1,200 looked like a 0.2-point gain, but rescored
+on all of Dev it read 8.40\% against 8.33\% for its own starting point: the
+subset gain was selection noise. The step-1,000 checkpoint---\textbf{8.33\%
+\WER{}, 5.60\% \CER{} on \fulldev{}, offline, beam~4}---remained the best Cohere
+model; the paper calls it the submitted Cohere model, decoded with beam~4,
+and its error analysis describes it.
+
+\begin{pitfallbox}[{{Reward hacking through the normalizer}}]
+RL~v2 trained on the 47,626 Train recordings the model got wrong plus as many it
+got right, with $K=4$ samples. Its sampled training WER fell from 26\% to 17\% in
+100 updates while \devk{} \emph{rose} from 7.58\% to 9.05\%. Substitutions and
+insertions grew in every duration bucket, gradient norms spiked to several
+hundred before clipping, and the model learned to write addresses in spoken
+form, which the scorer's normalization makes free. A training reward that is
+not the official metric can be optimized in ways the official metric does not
+reward.
+\end{pitfallbox}
+
+RL~v3, with a lower learning rate and the balanced set, was stable but flat:
+only 16--72 of the 192 recordings in each update carried any advantage at all.
+RL~v4 added ``signal-only'' scoring (skipping recordings whose $K$ samples all
+earn the same reward, which gives the same gradient more cheaply) and stayed
+within 0.1 points of its start. The common cause is \emph{sample agreement}: at
+about 7\% WER roughly half the recordings yield $K$ identical transcripts and
+most of the rest differ by one word, so the leave-one-out advantage is noise at
+any learning rate that leaves the policy intact.
+
+\begin{lessonbox}[{{Why RL helped Tiny but not Cohere}}]
+The same RLOO recipe improved Moonshine Tiny (Section~\ref{sec:large:tiny})
+because Tiny's samples disagree: its errors are frequent, and many are runaway
+insertions that the reward penalizes directly. Cohere's samples agree, so the
+estimator has nothing to learn from. Policy-gradient training needs variance in
+the samples before it can reduce error.
+\end{lessonbox}
+
+\subsection{Where Cohere's errors are}
+
+The error analysis of the step-1,000 checkpoint (beam~4, \fulldev{}) explains
+the plateau (Tables~\ref{tab:large:etiology}--\ref{tab:large:errors}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{\fulldev{} WER by etiology, beam~4: Cohere (step 1,000) and Moonshine Tiny (SFT+SOAP+RL). ``Share'' is the group's fraction of all uncapped word errors.}\label{tab:large:etiology}
+\begin{tabular}{lrrrrr}
+\toprule
+Etiology & Recordings & Cohere WER & Tiny WER & Cohere share & Tiny share \\
+\midrule
+ALS & 10,232 & 6.14 & 13.99 & 16.51 & 19.35 \\
+Cerebral palsy & 11,472 & 14.29 & 26.23 & 34.67 & 28.54 \\
+Down syndrome & 7,719 & 13.90 & 23.06 & 18.54 & 15.87 \\
+Parkinson's disease & 14,543 & 5.05 & 12.32 & 23.65 & 30.41 \\
+Stroke & 3,963 & 10.57 & 16.30 & 6.62 & 5.82 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{\fulldev{} WER by recording duration, beam~4: Cohere (step 1,000) and Tiny.}\label{tab:large:duration}
+\begin{tabular}{lrrrrr}
+\toprule
+Duration (s) & Recordings & Cohere WER & Tiny WER & Cohere share & Tiny share \\
+\midrule
+1--2 & 670 & 15.17 & 22.99 & 0.62 & 0.42 \\
+2--3 & 4,354 & 8.18 & 13.74 & 3.38 & 2.70 \\
+3--5 & 14,700 & 5.77 & 10.85 & 10.72 & 9.20 \\
+5--8 & 14,739 & 6.44 & 13.09 & 17.93 & 16.30 \\
+8--12 & 7,023 & 8.58 & 17.91 & 15.32 & 15.55 \\
+12--20 & 3,867 & 11.14 & 21.65 & 18.96 & 17.28 \\
+20--35 & 1,657 & 10.34 & 20.86 & 15.91 & 16.57 \\
+$>35$ & 919 & 9.20 & 19.55 & 17.15 & 21.99 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{\fulldev{} error decomposition, beam~4. S, D, I are uncapped rates per reference word, so their sum exceeds the clipped WER. Exact: recordings with no error.}\label{tab:large:errors}
+\begin{tabular}{lrrrrrr}
+\toprule
+Model & Params (M) & S & D & I & S+D+I & Exact (\%) \\
+\midrule
+Cohere (step 1,000) & 2,065.65 & 5.46 & 1.49 & 2.10 & 9.04 & 74.37 \\
+Moonshine Tiny & 27.09 & 11.82 & 2.69 & 5.05 & 19.56 & 63.49 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Recordings longer than 8\,s are 28\% of Dev but carry 67\% of Cohere's word
+errors (71\% of Tiny's). Cerebral palsy and Down syndrome are 40\% of the
+recordings and 53\% of Cohere's errors, and the worst tenth of speakers carries
+32\% of them at 55--83\% WER each; Tiny fails on the same speakers. Cohere's
+most frequent substitutions are function words (a$\to$the, their$\to$the) and
+proper-noun spellings; its most frequent deletions are fragments of cut-off
+words that the references keep but the cleaned training targets drop. Etiology
+is not a severity label, and per-speaker figures rest on few recordings each.
+
+\begin{lessonbox}[{{The plateau is in the data}}]
+LoRA took Cohere from 18.86\% to 8.41\%. A stronger optimizer, more epochs,
+duration balancing, beam search and four reward configurations then moved it by
+less than 0.1 points on \fulldev{}. The remaining errors sit in long narrative
+recordings and a small group of speakers that none of these tools reach. The
+gap between the best and worst etiology (5.05\% versus 14.29\%) is exactly the
+imbalance that later chapters track as macro and worst-etiology \WER{}.
+\end{lessonbox}
+
+%=====================================================================
+\section{Moonshine: from Streaming Medium to Tiny}\label{sec:large:moonshine}
+
+\subsection{Moonshine Streaming Medium}
+
+Moonshine Streaming Medium (265,898,113 parameters, 265.90M) has a 50\,Hz
+frontend, a sliding-window encoder with bounded look-ahead and no encoder
+positional embeddings, an adapter that adds position, and an autoregressive
+decoder. It was the first Track~2 candidate, fully fine-tuned on an L40S on
+284,695 Train recordings from 855 speakers: FP32 states, BF16 autocast, fused
+AdamW, peak LR $2\times10^{-5}$ with 500 warm-up updates and cosine decay to
+10\%, batches of up to 96 with padded-audio and attention-cost caps, and
+concurrent WAV prefetch (which cut a smoke batch's data wait from 0.89\,s to
+0.12\,s).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Moonshine Streaming Medium, first epoch (fixed Dev200, quick scorer).}\label{tab:large:msm-epoch1}
+\begin{tabular}{rrrr}
+\toprule
+Step & Held-out loss & Dev200 WER & Dev200 CER \\
+\midrule
+0 & 0.9344 & 45.117\% & 38.184\% \\
+1,000 & 0.2916 & 22.693\% & 15.859\% \\
+2,000 & 0.2259 & 22.165\% & 15.778\% \\
+3,000 & 0.2000 & 21.158\% & 14.814\% \\
+4,000 & 0.1942 & 19.754\% & 13.764\% \\
+4,449 (end of epoch) & 0.1891 & 20.082\% & 14.160\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A continuation from step 4,449 with its optimizer state (re-warm to
+$8\times10^{-6}$, Dev200 every 500 updates, early stopping after four checks
+without a 0.1-point gain) reached 19.220\% at step 4,500 and early-stopped at
+step 7,500. Its Dev200 selections were scored on all of Dev: step 5,500 gave
+\textbf{18.20\% / 12.71\%} and step 6,500 \textbf{17.88\% / 12.49\%} (official
+SCTK, GPU, clips over 20\,s decoded as consecutive 20\,s segments).
+
+A second refinement from step 6,500 (11~October) trained all weights for up to
+eight epochs (18,244 updates) with a duration-mixing sampler. A paired 40-update
+pilot (Table~\ref{tab:large:msm-pilot}) chose AdamW for its lower Train-probe
+NLL. Its Dev500 baseline was 16.999\% / 11.728\%; the best retained checkpoints
+were step 6,000 (\textbf{15.2897\%} WER, 10.6810\% CER) and step 7,500
+(15.3963\%, \textbf{10.4874\%} CER), on the quick Dev500. After the 11~October pause the run resumed from update 10,800 and the user
+ended it on 12~October because its metrics had stopped improving; the final
+snapshot packaged steps 6,000, 6,500, 7,000, 7,500, 10,500 and 12,500.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Moonshine Streaming Medium refinement pilot, 40 updates on 4,096 Train records (Dev200, quick scorer).}\label{tab:large:msm-pilot}
+\begin{tabular}{lrrr}
+\toprule
+Measurement & Start & AdamW at 40 & SOAP at 40 \\
+\midrule
+Fixed Train512 token NLL & 0.306390 & 0.261114 & 0.263144 \\
+Dev200 WER & 19.864\% & 21.375\% & 20.218\% \\
+Dev200 CER & 13.322\% & 13.973\% & 13.346\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{pitfallbox}[{{A streaming architecture is not a streaming runtime}}]
+The Transformers path for Streaming Medium is not an efficient streaming
+implementation. The Track~2 wrapper therefore produced partial hypotheses by
+\emph{re-decoding a bounded growing window} every two seconds. That schedule,
+not the model, set the first-word latency of every Moonshine-family package in
+this phase (Section~\ref{sec:large:tiny-cpu}).
+\end{pitfallbox}
+
+\subsection{Moonshine Tiny: supervised training}
+
+Moonshine Tiny (\code{moonshine-ai/moonshine-tiny}, 27,092,736 parameters) was
+chosen to target the CPU-only 15,000-second Track~2 limit on the evaluator's
+four cores. Supervised training (16~October) used all 336,075
+Train recordings (zero exclusions; longest target 676 tokens) for five epochs
+and 6,535 updates on an L4: full-parameter AdamW, FP32 states with BF16 compute,
+peak LR $5\times10^{-5}$, 5\% warm-up, cosine decay, weight decay 0.01, betas
+$(0.9,0.98)$, clipping 1, up to 256 recordings, 1,536 padded seconds, attention
+cost 60,000 and 32,768 padded decoder tokens per microbatch with accumulation~2.
+PAD and EOS share ID~2, so EOS was kept in the loss by masking on sequence
+length rather than token ID.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Moonshine Tiny supervised run on \fulldev{} (official SCTK, GPU BF16 greedy final windows).}\label{tab:large:tiny-sft}
+\begin{tabular}{lrr}
+\toprule
+Checkpoint & WER (\%) & CER (\%) \\
+\midrule
+Untrained & 39.5012 & 27.0259 \\
+Epoch 1 & 22.1905 & 15.4462 \\
+Epoch 2 & 21.0273 & 14.7134 \\
+Epoch 3 & 20.2735 & 14.1695 \\
+Epoch 4 & 20.0772 & 13.9881 \\
+Epoch 5 (best for both) & \textbf{20.0050} & \textbf{13.9535} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Two throughput lessons came out of this run. An L4 batch benchmark showed that
+the 256-recording policy (633 recordings/s, 73.7\% utilization) beat 384
+recordings (386/s, 83.3\%): higher utilization is not higher throughput. And
+the first live updates were starved by cold Modal-volume reads (about 19\% GPU
+utilization, 6.65\,s of an 8.01\,s update spent waiting); raising concurrent
+readers from 12 to 128 cut the read time of 256 recordings from 6.95\,s to
+1.10\,s and lifted sampled utilization to 84.24\%.
+
+A Cohere-distillation pilot was also run here: the epoch-3 Cohere teacher
+transcribed 4,096 Train recordings, 3,866 targets passed the gates (no cap, not
+empty, not repetitive, at most 25\% WER against the Train reference) and 230
+kept their human labels. It did not improve the fixed \devk{}, so Tiny kept
+human targets; the workshop paper adds that Cohere's Train transcripts
+reproduce the human labels 90\% of the time anyway.
+
+\subsection{Tiny on CPU}\label{sec:large:tiny-cpu}
+
+Tiny was exported to ONNX and wrapped as a five-method Track~2 class using ONNX
+Runtime with one thread per worker, cached token decoding and bounded 20\,s
+windows, emitting a partial every two seconds. Naive dynamic INT8 was
+disastrous (Table~\ref{tab:large:tiny-int8}), so FP32 was shipped.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Tiny baseline on 100 hash-selected Dev recordings, one CPU thread (quick scorer).}\label{tab:large:tiny-int8}
+\begin{tabular}{lrrrr}
+\toprule
+Export & Partial interval & Compute s/file & WER & CER \\
+\midrule
+FP32 & 2\,s & 0.912 & 30.16\% & 20.78\% \\
+Dynamic INT8 MatMul/Gemm & 2\,s & 1.094 & 81.01\% & 74.92\% \\
+Dynamic INT8 MatMul/Gemm & 4\,s & 0.656 & 81.01\% & 74.92\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The epoch-5 FP32 ZIP (240,381,080 bytes) passed a full four-core qualification
+in the pinned competition runtime on 17~October: \textbf{20.1048\% \WER{} /
+14.0539\% \CER{}} on \fulldev{} with zero empty outputs, and 11,287.20\,s for the
+full accuracy pass, the 123-recording paced pass and setup---under the
+15,000\,s limit. The official latency audit of 18~October used the unmodified
+SAPC sender, decoder and \code{compute_latency.py}
+(Table~\ref{tab:large:tiny-latency}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{Official SAPC latency audit of the Tiny epoch-5 ZIP, 123 Dev streaming recordings, four Modal CPU cores.}\label{tab:large:tiny-latency}
+\begin{tabular}{lrr}
+\toprule
+Metric & Median & P90 \\
+\midrule
+Ordinary TTFT & \ms{613.54} & \ms{1,461.26} \\
+TTFT-stable & \ms{1,720.08} & \ms{3,770.14} \\
+TTLT & \ms{170.65} & \ms{313.61} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The challenge's Pareto latency, $(\text{P50 TTFT-stable}+\text{P50 TTLT})/2$,
+was \ms{945.37}. An earlier custom probe had reported a median ``TTFT'' of
+\ms{619.19}; rescoring its events with the official definition gave a stable
+TTFT of \ms{1,713.47}. The first partial appears early, but it is decoded from
+very little audio and is almost always revised.
+
+
+\subsection{Tiny refined: SOAP, reward training and a compression ladder}\label{sec:large:tiny}
+
+Tiny then received the treatment that had failed for Cohere. The full-weight
+blocked-SOAP continuation (Section~\ref{sec:large:cohere-rl}) started from the
+supervised epoch-5 weights, and reward training followed. (The later Tiny runs
+on the local workstation used the 297,781 Train recordings, 654\,h, that fit its
+disk.) The first reward run used $K=2$ samples per recording and reached 16.41\%
+on \devk{} after 4,446 updates; that model is the packaged Tiny. A second run
+with $K=4$ reached 16.20\% after 400 updates but scored the same on \fulldev{}
+(18.63\% greedy, 16.70\% beam~4, quick scorer) and then drifted between 16.35\%
+and 16.84\% over 3,342 more updates, so the first was kept.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Moonshine Tiny after SOAP and reward training (RL v1, update 4,446) on \fulldev{}, offline whole-recording decoding. Quick rows are GPU BF16; official rows are the exported ONNX CPU packages of 31~October.}\label{tab:large:tiny-rl}
+\begin{tabular}{llrr}
+\toprule
+Scorer & Decoding & WER (\%) & CER (\%) \\
+\midrule
+Quick (GPU) & greedy & 18.62 & 12.77 \\
+Quick (GPU) & beam 2 & 17.34 & 11.93 \\
+Quick (GPU) & beam 4 & 16.72 & 11.55 \\
+Official SCTK (CPU package) & greedy & \textbf{18.57} & 12.73 \\
+Official SCTK (CPU package) & beam 4 & \textbf{16.68} & 11.52 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Reward training mattered here because Tiny's dominant long-audio failure is
+runaway repetition: its insertion rate on recordings over 35\,s was 10.6 points
+against 1.8 on 3--5\,s recordings, and the reward's cap penalty targets exactly
+that. The second RL run cut Tiny's runaway transcripts (longer than 1.5 times
+the reference) from 370 to 320.
+
+The same refined Tiny then became the parent of a \emph{structured compression
+ladder} for Track~2: remove one architectural component at a time (two decoder
+layers; the 32,768-token vocabulary, replaced by a 1,024-token byte-level BPE;
+then channel width; then depth), and retrain each student for an epoch on
+cross-entropy plus KL to its parent ($\alpha=0.5$; cross-entropy alone on the
+rung that changed the vocabulary). A depth cut keeps the bottom and top layers;
+a width cut keeps the units with the largest mean activation on 64 Train
+recordings. Table~\ref{tab:large:ladder} gives every student's final \fulldev{}
+score.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Tiny and its students on \fulldev{} after their last training stage (offline whole-recording decoding). Tiny, m24 and m15 use the official SCTK pipeline, the others the quick scorer.}\label{tab:large:ladder}
+\begin{tabular}{lrlrrrr}
+\toprule
+Model & Params (M) & Cut from parent & Greedy WER & CER & Beam-4 WER & CER \\
+\midrule
+Tiny & 27.09 & -- & 18.57 & 12.73 & 16.68 & 11.52 \\
+m24 & 23.77 & decoder 6$\to$4 layers & 21.82 & 15.07 & 19.69 & 13.62 \\
+m15 & 14.63 & vocabulary 32,768$\to$1,024 & 31.60 & 20.20 & 28.31 & 17.92 \\
+m10 & 10.75 & width 288$\to$256 & 43.60 & 29.39 & 38.49 & 25.78 \\
+m7 & 7.77 & width 256$\to$224 & 51.96 & 36.41 & 45.77 & 31.86 \\
+m5 & 5.56 & width 224$\to$192 & 61.22 & 44.73 & 54.85 & 39.98 \\
+m4 & 4.23 & layers 6/4$\to$4/3 & 71.13 & 55.24 & 65.14 & 50.60 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Every cut cost more accuracy than it saved parameters. The vocabulary rung cost
+about nine points although it only shrank the embedding table, partly because
+the smaller tokenizer lengthened targets by 32\%. A further rung at 2.03M
+parameters ended at 88.37\% \WER{} on \fulldev{} and stopped the chain under the
+rule that a rung above 80\% does not become a parent. The students failed by
+insertion: with beam~4, m24's first-stage insertion rate was 10.2\% of reference
+words against Tiny's 5.0\%, and 29\% of its word errors came from runaway
+transcripts. A second epoch plus reward training halved m24's insertion rate
+(10.2\%$\to$5.3\%) and cut its runaways from 687 to 316, but nothing smaller than
+m24 came within eight points of the 20\% goal.
+
+\subsection{The final autoregressive packages}
+
+The CPU packages of Tiny, m24 and m15 hold three FP32 ONNX graphs (encoder,
+decoder and cached decoder) and reproduce their GPU transcripts on 39, 40 and
+40 of 40 parity recordings. A pilot set their partial schedule: a partial every
+0.5\,s for the first four seconds and every ten seconds afterwards, then a final
+decode of the whole recording. That schedule used 1.75 times less compute than a
+partial every three seconds with no change in accuracy
+(Table~\ref{tab:large:tiny-pilot}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{First Tiny ONNX package on 300 Dev recordings by final beam width (quick scorer; two workers, one thread each).}\label{tab:large:tiny-pilot}
+\begin{tabular}{rrrr}
+\toprule
+Final beams & WER (\%) & CER (\%) & Wall time (s) \\
+\midrule
+1 & 18.75 & 12.42 & 100.5 \\
+2 & 17.87 & 12.14 & 105.0 \\
+4 & 17.36 & 11.76 & 118.0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Final ONNX packages: official \fulldev{} scores and latencies (ms) under the challenge's local decoder on a 100-recording Dev subset, one laptop CPU thread, TTFT counted from the start of the audio. ``Revised'': recordings whose first emitted word changed. Cost: CPU seconds per hour of audio.}\label{tab:large:packages}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Package & Beams & WER & CER & TTFT & Stable TTFT & TTLT & Revised & Cost \\
+\midrule
+Tiny, SFT+SOAP+RL & 1 & 18.57 & 12.73 & 420 & 2,441 & 148 & 97 & 313 \\
+Tiny, SFT+SOAP+RL & 4 & 16.68 & 11.52 & 421 & 2,441 & 201 & 97 & 368 \\
+m24, 2 ep.\ + RL & 1 & 21.82 & 15.07 & 419 & 2,434 & 141 & 96 & 298 \\
+m24, 2 ep.\ + RL & 4 & 19.69 & 13.62 & 419 & 2,434 & 171 & 96 & 356 \\
+m15, 3 ep.\ + RL & 1 & 31.60 & 20.20 & 415 & 2,433 & 130 & 98 & 246 \\
+m15, 3 ep.\ + RL & 4 & 28.31 & 17.92 & 416 & 2,432 & 152 & 98 & 296 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{lessonbox}[{{The schedule, not the model, sets the first word}}]
+All three packages emit their first partial at 415--422\,ms whatever their size
+or beam, because the first partial is \emph{scheduled} at 0.5\,s of audio. That
+partial is decoded from half a second of speech and is revised in 96--98 of 100
+recordings; the first word then settles at a median of about 2.4\,s because,
+after the fourth second, the next partial comes ten seconds later. A model whose
+encoder must re-read all received audio cannot make early partials both cheap
+and trustworthy. This is the single most important observation carried into the
+streaming project.
+\end{lessonbox}
+
+%=====================================================================
+\section{Compact CTC students and the Cohere teacher}\label{sec:large:ctc}
+
+In parallel with the Tiny work, a second line of attack aimed directly at
+low-latency CPU streaming: small causal CTC models that process every 100\,ms
+chunk with bounded state, distilled from the adapted Cohere model. The working
+goal recorded in the guides was \WER{} and \CER{} below 20\% with CPU streaming.
+
+\subsection{Teacher and supervision}
+
+The teacher was the merged epoch-3 Cohere LoRA model (8.4131\% / 5.6031\%
+\fulldev{}). Because Cohere's decoder logits index text positions while a CTC
+student's logits index audio frames over a different vocabulary with a blank,
+framewise KL was undefined; the first experiment therefore used
+\emph{sequence-level} distillation. The teacher transcribed Train once, its
+outputs were mapped to the student's vocabulary, and an auxiliary CTC loss with
+weight 0.2 was added on those targets. Every recording kept its human-label CTC
+loss; teacher targets were used only when non-empty, uncapped, alignable and
+within a normalized character edit distance of 0.3 from the human label. The
+teacher pass completed 259,522 of the 279,349 selected recordings, and 248,881
+transcripts passed the gate. A first teacher pass ran at only 13.75\% mean GPU
+utilization (groups of 16 records); sorting by duration and allowing 64 records
+and 1,024 padded seconds per batch, prepared one batch ahead on CPU, fixed it,
+with all 3,115 already committed transcripts preserved through the handoff.
+
+\subsection{Student architectures}
+
+\paragraph{From-scratch causal Conformer.} The first students
+(\code{compact_ctc.py}) used an 80-bin log-Mel frontend (25\,ms window, 10\,ms
+hop), per-time-step feature LayerNorm, two-frame stacking to a 20\,ms frame
+rate, sinusoidal positions, six causal Conformer blocks with 64 past frames of
+attention and a depthwise kernel of 15, and a character CTC head (blank, space,
+apostrophe, a--z, 0--9). All attention and convolution history is cached per
+layer, and no statistic crosses time, so no future audio can leak in.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Untrained causal-Conformer students: per-chunk processing cost on one real 4.13\,s recording, local Intel Core i7-13620H, FP32 (not TTFT, not accuracy).}\label{tab:large:ctc-cpu}
+\begin{tabular}{rrrrr}
+\toprule
+Student & Threads & Median chunk & p95 chunk & Compute RTF \\
+\midrule
+2.32M (width 128) & 1 & \ms{4.33} & \ms{4.60} & 0.0450 \\
+2.32M (width 128) & 4 & \ms{3.81} & \ms{3.97} & 0.0399 \\
+5.18M (width 192) & 1 & \ms{6.09} & \ms{6.83} & 0.0638 \\
+5.18M (width 192) & 4 & \ms{4.43} & \ms{4.72} & 0.0466 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+These students were fast, but from scratch they did not learn to recognize this
+speech: the scratch student's early Dev100 CPU streaming score was 99.85\% /
+91.45\%, and the four-arm comparison did not finish (last recovered checkpoint
+update 6,200).
+
+\paragraph{Pretrained FastConformer CTC (26.46M).} The accuracy path instead
+started from NVIDIA's \code{stt_en_fastconformer_hybrid_medium_streaming_80ms}:
+keep the encoder and CTC head, drop the RNN-T head, leaving 26,457,601
+parameters. Despite its name, the serialized attention context was
+$[70,13]$; adaptation trained $[70,0]$ and $[70,1]$ (zero or 80\,ms of added
+attention look-ahead) with equal probability. Before adaptation its Dev100 CPU
+streaming score was 67.25\% / 45.79\% at zero look-ahead and 82.71\% / 69.16\% at
+80\,ms. Its manifest held 279,349 recordings (560.65\,h, 855 speakers), after
+excluding 48,656 records with symbols the original SentencePiece vocabulary
+could not represent. After eight epochs (14,256 updates) it reached
+\textbf{27.36\% / 16.31\%} on a disjoint \devk{} as an INT8 CPU package with
+80\,ms attention look-ahead.
+
+\paragraph{Indra-inspired 1.06M model.} At the user's request the project
+inspected the Indra OCR recognizer: about 1.24M parameters of purely
+convolutional CTC (52 convolutions, no recurrence or attention), ten residual
+blocks of depthwise width-9 convolutions with squeeze-and-excitation. Its
+symmetric padding and full-line SE pooling see the future, so the ASR version
+(\code{indra_ctc.py}, 1,062,215 parameters) made both causal: a causal
+kernel-5 stride-two stem, ten width-128 depthwise kernel-9 residual blocks with
+dilations giving about 3.5\,s of left context, prefix-sum SE gates, per-frame
+LayerNorm and a 39-character CTC head at 20\,ms frames. Its untrained CPU
+preflight ran a chunk in a median \ms{1.56} (p95 \ms{1.72}); the FP32 ONNX graph
+was 4,292,410 bytes and the INT8 graph 1,420,539 bytes.
+
+\paragraph{Compressed 2.71M and 5.87M variants.} Two smaller models were cut from
+the adapted 26.46M FastConformer: one keeping encoder block 15 (2,707,201
+parameters) and one keeping blocks 0, 7 and 15 (5,873,921 parameters), with the
+original subsampler, tokenizer and CTC head, trained with human and Cohere CTC
+targets plus frozen-teacher CTC logit KL on matching frame grids.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Compact CTC state on 18~October before the long resumes (quick Dev500 unless stated).}\label{tab:large:ctc-status}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrl}
+\toprule
+Model & Parameters & WER (\%) & CER (\%) & Note \\
+\midrule
+Adapted FastConformer & 26,457,601 & 27.36 & 16.31 & CPU \devk{}, INT8 \\
+Causal conv.\ CTC & 1,062,215 & 72.19 & 40.90 & best after 30 epochs \\
+Causal conv.\ CTC & 1,062,215 & 67.90 & 37.02 & best before restart \\
+Compressed 2M variant & 2,707,201 & 97.25 & 92.33 & best before restart \\
+Compressed 5M variant & 5,873,921 & 59.79 & 40.49 & best before restart \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Budgets, long runs and a fitting diagnostic}
+
+The CTC line ran under explicit budgets: first a four-GPU-hour ceiling, then a
+\$30 cap for the Conformer-CTC experiment, raised to \$50 for the CTC work,
+with a conservative ledger of \$40.65 for completed or reserved work. On
+18~October the user lifted the cap and all three compact models resumed from
+complete recovery states for up to eight more GPU hours each (1M from update
+60,000 towards update 185,662; 2M from 26,413 towards epoch 78; 5M from 22,000
+towards epoch 76). A native CPU diagnostic showed the 1M model still
+\emph{underfitting} its own training data (65.00\% / 33.68\% on a 128-recording
+Train probe, 67.84\% / 38.26\% on a 128-recording Dev probe), so its continuation
+removed SpecAugment and dropout.
+
+A fifteen-minute diagnostic on the 5.87M model asked whether it could fit
+anything at all (Table~\ref{tab:large:fit}). All arms started at 34.16\% /
+22.46\% on 128 repeated Train recordings.
+
+\begin{table}[htbp]
+\centering\small
+\caption{5.87M CTC fitting diagnostic: memorization of 128 Train recordings versus 32 unseen Train controls.}\label{tab:large:fit}
+\begin{tabular}{lrrr}
+\toprule
+Arm & Updates & Train128 WER / CER & Unseen Train32 \\
+\midrule
+Regularized; human + Cohere + KD & 400 & 4.97\% / 2.48\% & 41.67\% \\
+No aug./dropout; same objective & 100 & 1.44\% / 0.69\% & 38.24\% \\
+No aug./dropout; human CTC only & 100 & 1.44\% / 0.38\% & 42.16\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{lessonbox}[{{Small models memorize without generalizing}}]
+The 5.87M model drove 128 Train recordings to 1.4\% \WER{} in 100 updates while
+32 held-out Train recordings stayed near 38--42\%. Capacity to fit was not the
+bottleneck; generalizing across speakers was. No model below 10M parameters in
+this phase came close to the 20\% goal.
+\end{lessonbox}
+
+\subsection{Track 2 packaging of the CTC models}
+
+A CPU-only launcher snapshot-verified each selected checkpoint, exported it to
+ONNX, checked cached encoder and frontend parity against PyTorch, compared FP32
+with dynamic INT8 at one, two and four threads (INT8 eligible only within 0.5
+\WER{} and 0.3 \CER{} points of FP32 on Dev500), scored a disjoint \devk{} with
+SCTK, zipped a standalone package depending only on NumPy, ONNX Runtime,
+SentencePiece and threadpoolctl, and finally ran the extracted ZIP in the
+official Docker image on all 123 streaming recordings with the pinned SAPC
+reject check. Only a contract file with \code{ready_for_submission: true} counted
+as qualification.
+
+The latest 5.87M recovery (step 97,500, epoch 54) was packaged on 18~October as
+a 62,512,649-byte FP32 ZIP with four ORT threads (INT8 passed the accuracy gate
+but was marginally slower at p95). Its accuracy on the disjoint \devk{} was
+\textbf{53.3127\% / 34.7135\%}; its latency is in Table~\ref{tab:large:ctc-lat}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Streaming latency (ms, P50/P95) under the reference evaluator on 123 Dev recordings, four CPU cores, TTFT from MFA speech onset (``protocol A'' of the workshop paper).}\label{tab:large:ctc-lat}
+\begin{tabular}{lrrrr}
+\toprule
+Model & Params (M) & Ordinary TTFT & Stable TTFT & TTLT \\
+\midrule
+Causal CTC & 1.06 & 383 / 740 & 615 / 1,217 & 58 / 99 \\
+FastConformer CTC, step 97,500 & 5.87 & 595 / 1,197 & 698 / 1,917 & 59 / 99 \\
+Moonshine Tiny (epoch 5) & 27.09 & 614 / 1,579 & 1,720 / 5,310 & 171 / 368 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 5.87M package's Pareto latency was \ms{378.69}, with 123/123 matching
+final transcripts and zero early stable emissions. It computes a 100\,ms chunk
+in about \ms{2.4}, yet its first word settles only after a median \ms{698}, and
+about a quarter of its recordings revise the first word after emitting it.
+
+\begin{notebox}[{{\devk{} or full Dev for the CTC packages?}}]
+The workshop paper's appendix describes the CTC package scores---27.36\%
+(26.46M, INT8), 53.31\% (5.87M) and 67.74\% (1.06M)---as full-Dev official
+scores. The CTC guides record the 27.36\% and 53.3127\% results as
+\emph{disjoint \devk{}} scores and state that full Dev was not scored for the
+5.87M snapshot. This book follows the guides.
+\end{notebox}
+
+%=====================================================================
+\section{Infrastructure of the phase}\label{sec:large:infra}
+
+The infrastructure is the subject of Chapter~\ref{ch:infra}; three features of
+this phase shaped everything above.
+
+\paragraph{Data on Modal.} On 30~September a verification script found all 51
+files (721,698,520,515 bytes) of the research-release volume. Only the SAPC2
+part (11 files, 98,684,802,673 bytes) was used; the 623\,GB research release was
+excluded. An earlier attempt to copy the research release from Box in a single
+\code{rclone} invocation had moved its full 565.024\,GiB but failed with ``no
+space left on device'' while finalizing the last \code{.tar}, because nothing
+was committed until the whole folder finished; the recommended fix was to copy
+one file at a time and commit the volume after each. The source CSVs list 336,075 Train
+rows (875 speakers, 742.72\,h) and 47,929 Dev rows (124 speakers, 106.62\,h) with
+no shared speaker. Table~\ref{tab:large:volumes} lists the volumes.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Modal volumes used in the pre-streaming phase.}\label{tab:large:volumes}
+\begin{tabular}{lll}
+\toprule
+Volume & Mount & Contents \\
+\midrule
+\code{research-release} & \code{/source} & original SAPC2 archives and CSVs \\
+\code{sapc2-prepared} & \code{/prepared} & extracted 16\,kHz audio \\
+\code{speech-parakeet-model} & \code{/models} & public Parakeet Ultra checkpoint \\
+\code{sapc2-training-runs} & \code{/runs} & manifests, logs, checkpoints, evaluations \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Resumable everything.} Every trainer of this phase committed model,
+optimizer, sampler cursor and all RNG states at fixed intervals, kept two
+recovery generations, ran in 20--21-hour slices that scheduled their own
+continuation before Modal's 24-hour function limit, and refused to resume if its
+source code or recipe hashes had changed. Several runs needed controlled
+``handoffs'' (Parakeet BF16$\to$FP32, Tiny L40S$\to$L4, an input-pipeline
+change, Cohere code migration before the first update), each recorded with
+parity evidence.
+
+\paragraph{Pauses and stops.} The user paused all work on the evening of
+11~October and resumed it the next day; stopped Qwen, Moonshine Streaming
+Medium and a separate H100 job by hand; and later required all ordinary
+submission packaging to run on CPU only.
+
+%=====================================================================
+\section{Submissions}\label{sec:large:submissions}
+
+\subsection{The two contracts}
+
+Track~1 asks for a ZIP with a root \code{model.py} whose \code{Model} class has
+one \code{predict(wav_path)} method returning a string, plus a \code{setup.sh};
+it runs on one A100 within 21,600\,s. Track~2 asks for a CPU-only class with
+\code{__init__}, \code{set_partial_callback}, \code{reset},
+\code{accept_chunk} and \code{input_finished}, fed 100\,ms chunks of 16\,kHz mono
+float32 audio, within 15,000\,s, with a separate paced pass for latency. The
+official SAPC2 policy uses \CER{} as the primary Track~2 accuracy metric and
+the mean of median TTFT-stable and median TTLT as its latency.
+
+\subsection{What was packaged}
+
+Table~\ref{tab:large:subs} lists the packaged and indexed submissions of the
+phase. The project's submission index (\code{SUBMISSIONS.md}) notes that most of
+its checkpoint tables use quick Dev500 scores, not official or leaderboard
+scores; no verified hidden-test score for any submission of this phase is
+recorded in the sources (the workshop README says explicitly that no source was
+found for a 14.5\% Test figure in an earlier human draft, so it is not
+presented).
+
+\begin{longtable}{@{}p{1.4cm}p{1.0cm}p{4.5cm}p{3.5cm}p{3.3cm}@{}}
+\caption{Packaged submissions of the pre-streaming phase. ``Dev500'' and ``Dev200'' are quick sample scores; ``full'' is official \fulldev{}.}\label{tab:large:subs}\\
+\toprule
+Date & Track & Package & Selection & Dev score (WER / CER) \\
+\midrule
+\endfirsthead
+\toprule
+Date & Track & Package & Selection & Dev score (WER / CER) \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+3 Oct & 1 & Parakeet rank-8 LoRA adapter ZIP & best held-out loss, step 4,600 & 15.04 / 10.12 full \\
+6 Oct & 1 & Parakeet merged step 4,600, rebuilt after ingestion fix & same weights merged (BF16) & 15.04 / 10.12 full (adapter) \\
+10 Oct & 2 & Moonshine Streaming Medium best-CER ZIP (submission 975245) & step 6,500 (best Dev200 CER) & 17.88 / 12.49 full \\
+11--12 Oct & 2 & Moonshine Medium refinement snapshots: steps 750 to 12,500 & best WER 6,000; best CER 7,500 & 15.29 / 10.68; 15.40 / 10.49 Dev500 \\
+12 Oct & 1 & Parakeet SOAP snapshots 6,281; 6,750; 7,750 & best so far & 14.49 / 9.78 Dev500 (7,750) \\
+13 Oct & 1 & Parakeet SOAP 9,500; 11,250; 12,000 & best WER 12,000; best CER 11,250 & 14.09 / 9.53; 14.18 / 9.45 Dev500 \\
+14 Oct & 1 & Parakeet SOAP 20,750 and 22,000 & best WER / best CER on Dev500 & 13.19 / 9.04; 13.12 / 8.99 full \\
+15 Oct & 1 & Cohere LoRA epoch 3, merged (best WER and best CER ZIPs, 4.13\,GB each) & best \fulldev{} epoch & 8.41 / 5.60 full \\
+late Oct & 1 & Cohere full-weight SOAP step 1,000, beam 4 (date not recorded) & best continuation on \fulldev{} & 8.33 / 5.60 full (quick) \\
+17 Oct & 2 & Moonshine Tiny epoch 5, FP32 ONNX (240\,MB) & best \fulldev{} epoch & 20.10 / 14.05 full (CPU) \\
+18 Oct & 2 & 5.87M FastConformer CTC, step 97,500 (62.5\,MB) & latest recovery & 53.31 / 34.71 \devk{} \\
+31 Oct & 2 & Tiny SFT+SOAP+RL, ONNX-only runtime, beam 4 / greedy & RL v1 update 4,446 & 16.68 / 11.52; 18.57 / 12.73 full \\
+31 Oct & 2 & m24 (2 epochs + RL), beam 4 & refined student & 19.69 / 13.62 full \\
+31 Oct & 2 & m15s2 (3 epochs + RL), beam 4 & refined student & 28.31 / 17.92 full \\
+\end{longtable}
+
+\subsection{Packaging failures and their fixes}
+
+Every failure below was caused by the \emph{environment} of the hosted evaluator,
+not by the model, and every one was invisible to a smoke test run entirely
+inside the submission's own virtual environment.
+
+\begin{pitfallbox}[{{Four ways a correct model fails to run}}]
+\begin{enumerate}
+\item \textbf{Binary mismatch (6~October).} The Parakeet \code{setup.sh}
+installed PyTorch 2.9.1 but not torchaudio and torchvision. Ingestion starts with
+the base interpreter, so Transformers imported the base image's torchaudio
+against the new PyTorch and failed with an undefined C++ symbol. Fix: install
+the matching torch/torchaudio/torchvision trio and import \code{Model} with the
+base \code{python3} during setup.
+\item \textbf{Processor layout (15~October).} Transformers~5 saved Cohere's
+\code{processor_config.json} instead of \code{preprocessor_config.json}; the
+packaging gate rejected the archive until both layouts were accepted.
+\item \textbf{Missing Python package (31~October).} The Track~2 Tiny packages
+failed on Codabench with \code{ModuleNotFoundError} for an \code{optimum}
+class. They were rebuilt to run the three ONNX graphs with \code{onnxruntime}
+directly; \code{setup.sh} now installs only onnxruntime, numpy and tokenizers,
+with identical transcripts (greedy 63/63, beam~4 100/100 on Dev recordings).
+\item \textbf{Silent partial downloads (12~October).} Large ZIP downloads left
+sparse \code{.pending.zip} files whose size looked right. The downloader was
+rewritten to publish a file only after its known SHA-256 matches; eight
+incomplete files remain listed separately and are never submitted.
+\end{enumerate}
+\end{pitfallbox}
+
+The hosted evaluator also showed one unexplained behaviour: Moonshine Medium
+submission 975245 (10~October, 22:57) finished without a displayed score. An
+audit on 11~October found the logged \code{getcwd()} message and SCTK compiler
+warnings inconclusive, verified that the local ZIPs matched the tested packages
+byte for byte and scored 123 saved CPU predictions successfully with the
+official local pipeline, and recommended asking the organizers for the scoring
+output if the score stayed blank after the three-day release window.
+
+%=====================================================================
+\section{The workshop paper}\label{sec:large:paper}
+
+The phase was written up as a seven-page workshop paper in NeurIPS~2026
+preprint style, ``ASR for dysarthric speech in the Speech Accessibility Project
+Challenge'', revised on 20~October and extended with later Cohere, Tiny and
+compression results. Its abstract summarizes the arc: fine-tuning reduces Cohere
+Transcribe's \WER{} from 18.86\% to 8.41\% with little further gain; Moonshine
+Tiny reaches 16.68\%; compressing it to 2.03M parameters raises \WER{} to
+88.37\%; the 5.87M and 1.06M streaming CTC models reach 53.31\% and 67.74\%; and
+although the 5.87M model processes a 100\,ms chunk in 2.4\,ms, its first word
+takes a median 698\,ms to stabilize. Table~\ref{tab:large:paper} reproduces its
+headline table.
+
+\begin{table}[htbp]
+\centering\small
+\caption{The workshop paper's headline: pretrained and best adapted models (percentages). Adapted scores are \fulldev{}, official scorer; Cohere, Parakeet and Streaming Medium greedy on GPU, Tiny the CPU package with beam~4. Pretrained Parakeet and Streaming Medium values are Dev200 baselines (see the pitfall in Section~\ref{sec:large:baselines}).}\label{tab:large:paper}
+\begin{tabular}{lrlrrrr}
+\toprule
+ & & & \multicolumn{2}{c}{Pretrained} & \multicolumn{2}{c}{Adapted} \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Model & Params (M) & Adaptation & WER & CER & WER & CER \\
+\midrule
+Cohere Transcribe & 2,065.65 & LoRA r32, merged & 18.86 & 12.84 & 8.41 & 5.60 \\
+Parakeet Ultra & 627.01 & LoRA, full FT, SOAP & 24.47 & 16.70 & 13.12 & 8.99 \\
+Moonshine Str.\ Medium & 265.90 & full FT & 45.12 & 38.18 & 17.88 & 12.49 \\
+Moonshine Tiny & 27.09 & full FT, SOAP, RL & 39.50 & 27.03 & 16.68 & 11.52 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The paper's findings, in its own framing, were four:
+\begin{enumerate}
+\item \textbf{Adaptation saturates early, and the plateau is in the data.} After
+LoRA, a stronger optimizer, more epochs, beam search and reward training do not
+move Cohere.
+\item \textbf{Reward training helps the small model and not the large one}, for
+the identifiable reason of sample agreement.
+\item \textbf{Structured compression costs more accuracy than it saves
+parameters at every cut}, and the students fail by looping.
+\item \textbf{Fast computation is not a fast first word}: stable first-word
+latency is set by the emission schedule and by how early a partial can be
+trusted, not by model size.
+\end{enumerate}
+The paper's limitations section is candid: single training runs with Dev-based
+checkpoint selection, confounded comparisons between models, unverified
+independent effects of SOAP and distillation, different CPU accuracy and
+latency protocols, and no verified challenge test results.
+
+%=====================================================================
+\section{From this phase to the streaming project}\label{sec:large:bridge}
+
+By the end of October the picture was clear and somewhat uncomfortable.
+\begin{itemize}
+\item The project owned an excellent \emph{offline} recognizer. The SOAP
+step-1,000 Cohere checkpoint scores \textbf{8.33\% \WER{} on \fulldev{}
+(offline, beam~4)}, with the merged LoRA epoch~3 at 8.41\% greedy. Its errors are
+concentrated in long recordings and in cerebral palsy and Down syndrome
+speakers.
+\item The best \emph{CPU} recognizer was Moonshine Tiny at 18.57\% greedy and
+16.68\% beam~4, but it is not a streaming model: it re-encodes its window, its
+first word settles after a median of about 1.7\,s (official audit of the epoch-5
+package) to 2.4\,s (later packages, a different protocol), and it needs beam
+search to beat 18\%.
+\item Genuinely streaming CTC models with tiny compute (2--4\,ms per chunk) were
+far from usable accuracy (27--68\% \WER{} on Dev subsets), and below 10M parameters
+neither distillation, compression nor longer training closed the gap.
+\end{itemize}
+
+The natural next step was to combine the two halves: a mid-sized,
+cache-aware streaming model that updates on every chunk, trained with the
+Cohere model as its teacher. That is what the rest of the book does. The
+project's later record lists, as one of its queued experiments, distillation
+``from the fine-tuned Cohere Transcribe 2B (8.33\% full Dev, offline, beam 4)
+into the 114M streaming model''. Chapter~\ref{ch:infra} describes the
+infrastructure that carried over; Chapter~\ref{ch:pilots} starts the streaming
+pilots; and Chapter~\ref{ch:synthetic} returns to the etiology imbalance that
+Table~\ref{tab:large:etiology} first exposed.
+
+\begin{lessonbox}[{{What carried over}}]
+\begin{itemize}
+\item Report full Dev; subsets (Dev500, \devk{}) are for trends and checkpoint
+ranking only, and they mislead at the 0.1--0.2-point scale.
+\item Pick checkpoints by decoded \WER{}, never by loss alone.
+\item Keep weights and optimizer state in FP32 for transducer and long-audio
+training; BF16 is for compute.
+\item Treat the evaluator's environment as part of the model: test the extracted
+ZIP with the base interpreter and the official sender, decoder and scorer.
+\item First-word latency is governed by when a system can emit a partial it will
+not revise, not by FLOPs per chunk.
+\end{itemize}
+\end{lessonbox}
+
+\begin{keybox}
+\begin{itemize}
+\item Zero-shot, no model was usable on SAPC2 speech: Cohere Transcribe was best
+at 18.86\% \fulldev{} \WER{} (18.58\% under the local protocol), GLM-ASR-Nano
+23.89\%, Moonshine Tiny 39.50\%.
+\item Adaptation more than halved every error rate. Rank-32 LoRA took Cohere to
+8.40\% (unmerged) / 8.41\% (merged) at epoch~3; Parakeet reached 13.12\% after
+LoRA, full fine-tuning and a FP32 SOAP refinement; Moonshine Streaming Medium
+17.88\%; Moonshine Tiny 20.00\% supervised, then 18.57\% greedy / 16.68\% beam~4
+after SOAP and reward training (official, CPU package).
+\item Beyond LoRA nothing moved Cohere: full-weight SOAP, balanced sampling,
+beam search and four RL configurations stayed within 0.1 points on \fulldev{};
+the SOAP step-1,000 checkpoint at 8.33\% (offline, beam~4) is the project's best
+offline model and later the streaming teacher.
+\item RL helps only when samples disagree: it removed loops in Tiny and its
+students but was noise (or reward hacking) for Cohere at about 7\% \WER{}.
+\item Small models were fast but inaccurate: the 5.87M CTC package computes a
+chunk in about 2.4\,ms yet scores 53.31\% on \devk{} and needs a median 698\,ms
+for a stable first word; every compression cut of Tiny cost more accuracy than it
+saved parameters.
+\item Errors concentrate in recordings over 8\,s (67\% of Cohere's errors on 28\%
+of recordings) and in cerebral palsy and Down syndrome speakers (53\% of errors
+on 40\% of recordings)---the imbalance later chapters work to remove.
+\item Every submission failure in this phase was an environment problem
+(binary mismatch, processor file name, missing package, partial downloads),
+fixed by testing the extracted ZIP the way the hosted evaluator runs it.
+\end{itemize}
+\end{keybox}

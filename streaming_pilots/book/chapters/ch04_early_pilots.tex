@@ -1,0 +1,1751 @@
+\chapter{First Pilots: From Zero-Shot to a Working Streaming Recipe}\label{ch:pilots}
+\chaptermark{First Pilots}
+% Command-line flags: a kern between the two hyphens stops the typewriter font's -- ligature.
+\providecommand{\pilotsflag}[1]{\texttt{-\kern0pt-\detokenize{#1}}}
+
+This chapter tells the story of the first two weeks of experiments, from a pretrained
+streaming model that had never heard dysarthric speech to a 114M-parameter cache-aware
+FastConformer that beat the Moonshine Tiny RL reference on the full SAPC Dev set, greedy,
+while truly streaming. Each section follows the same pattern: first the concept a pilot
+was designed to probe, then the experiment and why it was run, then the exact numbers,
+and finally the lesson that shaped the next step.
+
+The source for every number is the project's running findings log (\code{REPORT.md}).
+Where the log records a result that was later superseded or corrected, the chapter says
+so explicitly; several of the most instructive moments of the project are exactly such
+corrections.
+
+\section{Orientation: conventions and chronology}
+
+\subsection{How the numbers in this chapter were measured}
+
+Unless a table says otherwise, the following conventions hold.
+
+\begin{itemize}
+  \item \textbf{Evaluation set.} Most pilot results are on \textbf{\devk}, the historical
+    subset made of the first 1{,}000 Dev recordings ordered by SHA-256 (about 2.2 hours).
+    It was cheap enough to score after every training run. From 10 November onwards the
+    decisive comparisons moved to the \textbf{\fulldev} set of 47{,}929 recordings
+    (about 107 hours). The two are \emph{not} interchangeable: \fulldev{} turned out to be
+    roughly two points harder (Section~\ref{sec:pilots-fulldev-errors}). Every table below
+    therefore names the set it was scored on.
+  \item \textbf{Scorer.} WER and CER come from the vendored SAPC quick scorer, which agrees
+    with SCTK to within about 0.05 points. Track~2 of the challenge ranks primarily on
+    \CER{}, so both metrics are tracked.
+  \item \textbf{Decoding.} \emph{Greedy decoding only.} On 10 November the project adopted
+    the policy that beam search is out of scope; the few beam-search results that exist
+    (pilot P7) are mentioned only as context and are clearly labelled.
+  \item \textbf{Hardware.} Training ran on the IIIT Ada cluster (RTX 2080~Ti or GTX 1080~Ti);
+    some analyses ran on a local laptop GPU (RTX 4050).
+  \item \textbf{Precision caveat.} Every early P1 arm trained in \emph{emulated} bf16-mixed
+    precision. The check \code{torch.cuda.is_bf16_supported()} also returns true when bf16
+    is only emulated, so \pilotsflag{precision auto} selected bf16 on these pre-Ampere cards.
+    Because all arms were precision-matched, comparisons between them hold. The option was
+    later changed so that \code{auto} picks native bf16 only on sm\_80 or newer and fp32
+    otherwise; matched follow-ups pass \pilotsflag{precision bf16-mixed} explicitly.
+\end{itemize}
+
+\subsection{A timeline of the period}
+
+The findings log orders results newest-first, which is convenient for a lab notebook and
+confusing for a reader. Table~\ref{tab:pilots-timeline} restores the order in which things
+actually happened. Exact dates are given where the log records them; the earliest pilots
+are identified by their Slurm job numbers, which increase monotonically.
+
+\begin{table}[ht]
+\centering\small
+\caption{Chronology of the pilots covered in this chapter.}\label{tab:pilots-timeline}
+\begin{tabularx}{\textwidth}{@{}p{2.6cm}X@{}}
+\toprule
+When & What happened \\
+\midrule
+Jobs 60xxx & P0 zero-shot sweep of the 31.6M medium model; P1 short-adaptation arms
+  (A, B, C, L, M, S+L); P2 transfer to typical speech; P5 weight census and quantization
+  probes; P5-interp weight interpolation; P6--P6e hunt for the streaming gap. \\
+5 Nov 2026 & Target set: SAPC Dev WER $<15\%$ (ideally $<12\%$) for a CPU streaming
+  model. Best so far: 28.9\% (\devk, medium model, 50\,h SAPC + 50\,h LibriSpeech). \\
+Jobs 64xxx--68xxx & The 114M large streaming model: zero-shot, then fine-tuned on the 50/50
+  recipe (64744); all-data runs for the medium (68066) and large (64868 $\rightarrow$ 68065)
+  models; P7 language-model rescoring (beam, now out of scope). \\
+10 Nov & Greedy-only evaluation policy. First \fulldev{} error analysis. Training recipe v2
+  (data and vocabulary guards) written. Greedy blank penalty (P9). \\
+11 Nov & \fulldev{} diagnosis of the large all-data model; first Track~2 CPU latency
+  measurement; correction: recipe v2 had silently kept a 20\,s clip cap. \\
+15 Nov & Generalization-across-etiologies objective added; \fulldev{} of the v2 model;
+  remaining SAPC audio uploaded; local machine crash diagnosed. \\
+18 Nov & Recipe v3 finished (best arm 11.85 / 12.59 \WER{} at 560 / 160\,ms on \devk);
+  corrupted labels found; recipe v4 submitted. \\
+19 Nov & New target (\fulldev{} WER $<10\%$); storage, TORGO, v4 results and several
+  corrections recorded in the summary table. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The later recipe generations (v3 onwards) are the subject of Chapter~\ref{ch:large}; this
+chapter covers them only as far as the findings log summarizes them, so that the summary
+table in Section~\ref{sec:pilots-summary} is complete.
+
+\section{Concepts needed for the pilots}
+
+\subsection{Cache-aware streaming and the attention context}
+
+A FastConformer encoder first subsamples the 10\,ms log-mel feature frames by a factor of
+eight, so every encoder frame covers 80\,ms of audio. Self-attention in an offline model
+can see the whole utterance. A \emph{cache-aware streaming} model instead restricts each
+frame's attention with a \emph{chunked limited} mask described by a pair $[L, R]$:
+
+\begin{itemize}
+  \item $L$ is the \textbf{left context}, the number of past encoder frames a frame may
+    attend to (the model's ``history'');
+  \item $R$ is the \textbf{right context}; frames are grouped into chunks of $R+1$ frames,
+    and every frame can see all frames of its own chunk. The chunk length is the
+    \textbf{lookahead} the model waits for before it can emit anything for that chunk.
+\end{itemize}
+
+At inference time the encoder processes one chunk at a time and keeps \emph{caches} of the
+previous activations (for attention and for the causal convolutions), so the past is never
+recomputed. Table~\ref{tab:pilots-contexts} translates the context pairs used throughout
+the book into wall-clock terms.
+
+\begin{table}[ht]
+\centering\small
+\caption{Attention contexts used in the pilots (one encoder frame = 80\,ms).}\label{tab:pilots-contexts}
+\begin{tabular}{@{}lccl@{}}
+\toprule
+Context $[L,R]$ & History & Chunk / lookahead & Name used in the text \\
+\midrule
+\code{[70,0]}  & 5.6\,s  & 1 frame = 80\,ms    & ``80\,ms'' \\
+\code{[70,1]}  & 5.6\,s  & 2 frames = 160\,ms  & ``160\,ms'' \\
+\code{[70,6]}  & 5.6\,s  & 7 frames = 560\,ms  & ``560\,ms'' \\
+\code{[70,13]} & 5.6\,s  & 14 frames = 1.12\,s & ``1.12\,s'' (medium base: only trained one) \\
+\code{[8,0]}   & 0.64\,s & 80\,ms              & short-history probe (arm C) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Because training uses the same mask, scoring a whole recording with the chunked-limited mask
+applied (``\textbf{offline masked inference}'') should give exactly the same output as feeding
+the audio chunk by chunk. Offline masked inference is far faster to run on a GPU, so the
+pilots use it for all sweeps and check true chunk-by-chunk streaming on a sample. Whether the
+two really agree became an investigation of its own (P6,
+Section~\ref{sec:pilots-p6}).
+
+\subsection{Two decoder heads on one encoder: CTC and RNN-T}
+
+The NVIDIA models used here are \emph{hybrid}: one encoder feeds two output heads that are
+trained together.
+
+\paragraph{CTC.} The Connectionist Temporal Classification head is a linear layer that turns
+each encoder frame into a distribution over the vocabulary plus a \emph{blank} symbol.
+Outputs at different frames are conditionally independent given the audio. Greedy decoding
+takes the arg-max per frame, merges repeated symbols and deletes blanks. It is cheap and
+trivially streamable, but it has no notion of which word it emitted last.
+
+\paragraph{RNN-T.} The transducer head adds a \emph{prediction network} (an LSTM over the
+labels emitted so far) and a \emph{joint network} that combines the current encoder frame
+with the prediction-network state. Greedy decoding is frame-synchronous: at each frame the
+model emits symbols until it emits blank, then moves to the next frame. The prediction network
+gives the head an implicit internal language model, which usually helps on hard audio. A
+transducer that is unsure tends to emit blank, so its typical failure is a \emph{deletion},
+not a hallucination; this becomes important in Section~\ref{sec:pilots-fulldev-errors}.
+
+\paragraph{The hybrid loss.} Training minimizes
+\begin{equation}
+  \mathcal{L} = (1-w)\,\mathcal{L}_{\text{RNN-T}} + w\,\mathcal{L}_{\text{CTC}},
+\end{equation}
+with $w = 0.3$ by default (\pilotsflag{ctc-weight}); $w=1$ gives a CTC-only model. Both heads
+share the encoder, so a deployment can choose either head at no extra training cost.
+
+\subsection{Word error rate and its anatomy}
+
+With $N$ reference words, the minimum-edit alignment between reference and hypothesis yields
+$S$ substitutions, $D$ deletions and $I$ insertions, and
+\begin{equation}
+  \WER = \frac{S + D + I}{N}.
+\end{equation}
+\CER{} is the same quantity over characters. Two models with the same \WER{} can fail in
+completely different ways, which is why the error analyses later in this chapter split the
+errors into these three types and add derived categories such as empty outputs, truncated
+transcripts and runaway (looping) transcripts.
+
+\section{P0: zero-shot context, lookahead and head sweep}\label{sec:pilots-p0}
+
+\subsection{Question}
+
+Before any training: how much history, how much lookahead and which head does a small
+streaming encoder need for dysarthric speech? P0 (\code{pilots/p0_context_sweep.py}) sweeps
+NVIDIA's \code{nvidia/stt_en_fastconformer_hybrid_medium_streaming_80ms} (31.6M parameters, of
+which 26.2M in the encoder) over a grid of $[L, R]$ pairs and both heads, with no training,
+on \devk. Only contexts in the model's trained set are in-distribution; shorter histories are
+a deliberate out-of-distribution probe of how much history the encoder actually uses. A true
+cache-aware streaming pass on a sample checks the offline/streaming equivalence and measures
+per-chunk compute.
+
+\subsection{Results}
+
+\begin{table}[ht]
+\centering\small
+\caption{P0, zero-shot medium model on \devk.}\label{tab:pilots-p0}
+\begin{tabularx}{\textwidth}{@{}p{3.6cm}X@{}}
+\toprule
+Finding & Detail \\
+\midrule
+Only trained context & \code{[70,13]}: 5.6\,s history, 1.12\,s chunks \\
+Best & RNN-T 38.3\% \WER{} at the trained context; CTC 41.5\% \\
+Untrained settings & 60--84\% \WER. Shorter history is sometimes \emph{better} at 160\,ms
+  chunks, an artifact of being out of distribution \\
+Per etiology (best setting) & cerebral palsy 61.9, Down syndrome 59.2, stroke 44.9, ALS 38.3,
+  Parkinson's 22.2 \\
+GPU per-chunk compute & about 37\,ms at batch 1 on a GTX 1080~Ti (CPU timing still to do) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The P1 table (Table~\ref{tab:pilots-p1}) also records the zero-shot base at the two low
+latencies of interest: RNN-T 60.1 / 77.7 / 38.3 and CTC 59.8 / 81.7 / 41.5 at 80\,ms / 160\,ms /
+1.12\,s. Note the oddity that the base model is \emph{worse} at 160\,ms than at 80\,ms: neither
+is a setting it was trained for, so the numbers say little about lookahead as such.
+
+\begin{lessonbox}[Lessons from P0]
+\begin{itemize}
+  \item The zero-shot model works only at its single trained context (\code{[70,13]},
+    1.12\,s lookahead). Every lower-latency setting needs adaptation.
+  \item Out-of-distribution contexts give misleading trends (shorter history looking
+    better); conclusions about context must come from \emph{trained} settings.
+  \item The etiology spread is enormous from the start: Parkinson's speech is three times
+    easier than cerebral palsy or Down syndrome.
+\end{itemize}
+\end{lessonbox}
+
+\section{P1: short adaptation}\label{sec:pilots-p1}
+
+\subsection{Design}
+
+P1 (\code{pilots/p1_adapt.py}) fine-tunes the medium streaming model under a chosen streaming
+design and scores \devk{} exactly as P0 does. Its knobs define the arms:
+\pilotsflag{train-contexts} (the attention contexts sampled during training; the default
+\code{70,0;70,1} trains 80\,ms and 160\,ms together), \pilotsflag{ctc-weight} (the hybrid weight
+$w$), and \pilotsflag{mix} (a list of manifests with the hours to draw from each).
+
+Common recipe: 100 hours of training audio, 4{,}000 optimizer steps, effective batch 32
+(micro-batch 8 $\times$ 4 accumulation), learning rate $10^{-4}$. One such run took about
+53 minutes. The arms are:
+
+\begin{description}[leftmargin=1.2cm,style=nextline]
+  \item[A] hybrid ($w=0.3$), 5.6\,s history, 100\,h SAPC Train;
+  \item[B] CTC-only ($w=1$), 5.6\,s history, same data;
+  \item[C] hybrid, 0.64\,s history;
+  \item[L] hybrid, \textbf{100\,h LibriSpeech} instead of SAPC (a control that separates
+    ``learning a new latency'' from ``learning dysarthric speech'');
+  \item[M] hybrid, 50\,h SAPC + 50\,h LibriSpeech;
+  \item[S+L] hybrid, 100\,h SAPC + 100\,h LibriSpeech (same 4{,}000 steps).
+\end{description}
+
+\subsection{Results}
+
+\begin{table}[ht]
+\centering\small
+\caption{P1, \devk{} \WER{} (\%), offline masked inference, medium model, 4{,}000 steps.}\label{tab:pilots-p1}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Arm & Head & 80\,ms & 160\,ms & 1.12\,s \\
+\midrule
+Zero-shot base (P0) & RNN-T & 60.1 & 77.7 & 38.3 \\
+Zero-shot base (P0) & CTC & 59.8 & 81.7 & 41.5 \\
+\midrule
+\textbf{A}: hybrid, 5.6\,s history & \textbf{RNN-T} & \textbf{30.3} & \textbf{29.0} & 25.0 \\
+A & CTC & 33.9 & 32.3 & 28.8 \\
+B: CTC-only, 5.6\,s history & CTC & 34.7 & 32.9 & 29.0 \\
+C: hybrid, 0.64\,s history & RNN-T & 37.4 & 35.1 & --- \\
+C & CTC & 40.8 & 39.2 & --- \\
+L: hybrid, 100\,h LibriSpeech & RNN-T & 46.2 & 44.0 & --- \\
+L & CTC & 49.3 & 47.7 & --- \\
+\textbf{M}: 50\,h SAPC + 50\,h Libri & \textbf{RNN-T} & 30.8 & \textbf{28.9} & --- \\
+M & CTC & 35.0 & 33.4 & --- \\
+S+L: 100\,h SAPC + 100\,h Libri & RNN-T & 31.2 & 29.1 & --- \\
+S+L & CTC & 35.5 & 33.4 & --- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[ht]
+\centering\small
+\caption{P1 arm A, RNN-T 80\,ms, \devk{} \WER{} by etiology.}\label{tab:pilots-p1-etio}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Etiology & \WER{} (\%) \\
+\midrule
+Cerebral palsy & 49.5 \\
+Down syndrome & 39.2 \\
+Stroke & 28.16 \\
+ALS & 27.22 \\
+Parkinson's & 21.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Reading the table arm by arm:
+
+\begin{itemize}
+  \item \textbf{Adaptation fixes low latency.} RNN-T at 80\,ms falls from 60.1\% to
+    \textbf{30.3\%} after 4{,}000 steps (53 minutes) on 100\,h SAPC.
+  \item \textbf{Dysarthric data, not just latency adaptation, is what helps.} Arm L uses
+    the identical recipe, steps and latencies on LibriSpeech and reaches only 44.0 / 46.2
+    (160 / 80\,ms), against 29.0 / 30.3 for arm A. The 60.1 $\rightarrow$ 30.3 gain at 80\,ms
+    thus decomposes into about \textbf{14 points from latency adaptation alone}
+    (60.1 $\rightarrow$ 46.2) and about \textbf{16 points from the dysarthric data}
+    (46.2 $\rightarrow$ 30.3).
+  \item \textbf{RNN-T beats CTC by 3--4 points at every latency} (arm A: 30.3 vs 33.9 at
+    80\,ms, 29.0 vs 32.3 at 160\,ms, 25.0 vs 28.8 at 1.12\,s).
+  \item \textbf{CTC-only training does not help the CTC head:} arm B's CTC is 34.7 at 80\,ms,
+    no better than the hybrid model's CTC head (33.9). Giving up the RNN-T head buys nothing,
+    even for a CTC deployment.
+  \item \textbf{Long history matters.} Cutting the attention history to 0.64\,s (arm C)
+    costs about 7 points (37.4 vs 30.3, RNN-T 80\,ms). Long context matters for dysarthric
+    speech.
+  \item \textbf{More lookahead helps a lot:} 1.12\,s gives 25.0 against 29.0 at 160\,ms in
+    arm A. Whether that is affordable depends on the latency score, which is why the
+    lookahead question was left open until the latency measurements of
+    Chapter~\ref{ch:latency}.
+  \item \textbf{Half the dysarthric data is enough when mixed with clean speech.} Arm M
+    (50\,h SAPC + 50\,h LibriSpeech) matches arm A (RNN-T 28.9 vs 29.0 at 160\,ms; 30.8 vs 30.3
+    at 80\,ms). Per etiology at 80\,ms it is within 0.4 points for ALS, CP and Parkinson's,
+    but worse for Down syndrome (43.4 vs 39.2) and stroke (34.1 vs 28.2), the groups with
+    fewer training hours.
+  \item \textbf{Adding 100\,h LibriSpeech on top of 100\,h SAPC} (S+L) gives RNN-T 29.1 / 31.2
+    (160 / 80\,ms), the same as arm A (29.0 / 30.3). With a fixed step budget each source is
+    seen half as often, so a longer run would be needed before ruling it out.
+\end{itemize}
+
+Two follow-up arms refined the mixture:
+
+\begin{itemize}
+  \item \textbf{Longer training helps a little} (job 60404). The 50/50 mix at 6{,}000 steps
+    (time-capped, so the learning rate was not fully decayed) reaches \textbf{28.4 / 29.3}
+    (160 / 80\,ms) against 28.9 / 30.8 at 4{,}000 steps. The log notes that training losses were
+    still falling at 4{,}000 steps.
+  \item \textbf{Too little dysarthric data hurts} (job 60394). 25\,h SAPC + 75\,h LibriSpeech
+    gives 31.3 / 32.5 against 28.9 / 30.8 for the 50/50 mix.
+\end{itemize}
+
+For context, the log notes that earlier Modal runs of this model family had reached 27.4\%
+(CPU INT8, 80\,ms) with longer training on all data.
+
+\subsection{Streaming parity, first attempt}
+
+Each P1 arm also decoded 40 \devk{} utterances in true cache-aware streaming. The result
+looked alarming (Table~\ref{tab:pilots-p1-parity}): streaming was 2--6 points worse than
+offline masked inference, and fewer than half of the transcripts were identical.
+
+\begin{table}[ht]
+\centering\small
+\caption{P1 true streaming vs offline on 40 utterances (\WER{} \%). \emph{Superseded}: these
+streaming runs followed an offline \code{transcribe()} call on the same model and are
+pessimistic by about four points (Section~\ref{sec:pilots-p6}).}\label{tab:pilots-p1-parity}
+\begin{tabular}{@{}llccc@{}}
+\toprule
+Arm & Setting & Offline & Streaming & Identical transcripts \\
+\midrule
+A & RNN-T 80\,ms & 31.1 & 34.6 & 18/40 \\
+A & RNN-T 160\,ms & 28.4 & 34.2 & 17/40 \\
+A & CTC 80\,ms & 33.6 & 39.3 & 12/40 \\
+C & RNN-T 80\,ms, 0.64\,s & 37.8 & 40.8 & 23/40 \\
+L & RNN-T 80\,ms & 50.1 & 52.7 & 7/40 \\
+L & RNN-T 160\,ms & 47.0 & 48.9 & 12/40 \\
+M & RNN-T 80\,ms & 30.7 & 34.5 & 21/40 \\
+M & RNN-T 160\,ms & 29.3 & 34.6 & 14/40 \\
+S+L & RNN-T 80\,ms & 33.4 & 35.3 & 16/40 \\
+S+L & RNN-T 160\,ms & 28.8 & 34.3 & 15/40 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At the time this was read as ``offline masked inference is optimistic by 3.5--7.6 points
+versus true streaming''. That conclusion was wrong, and P6 shows why; on a fresh model,
+streaming matches offline.
+
+\begin{lessonbox}[Lessons from P1]
+\begin{itemize}
+  \item A short adaptation (under an hour on one GPU) turns an unusable low-latency model
+    into a 29--30\% \WER{} one.
+  \item The control arm on LibriSpeech is what makes the result interpretable: about half
+    the gain is latency adaptation, half is dysarthric data.
+  \item Keep the hybrid model and use its RNN-T head; keep the 5.6\,s history.
+  \item The \emph{ratio} of dysarthric to clean data matters; 50/50 is as good as 100\%
+    SAPC on dysarthric speech, 25/75 is worse.
+\end{itemize}
+\end{lessonbox}
+
+\section{P2: transfer to clean and typical speech}\label{sec:pilots-p2}
+
+\subsection{Concept: catastrophic forgetting}
+
+Fine-tuning a pretrained model on a narrow domain can erase what it knew about everything
+else, a phenomenon called \emph{catastrophic forgetting}. For a dysarthric-speech recognizer
+this matters for two reasons. First, a user's speech varies, and a model that only
+recognizes severe dysarthria is fragile. Second, typical-speech accuracy is a cheap health
+check: a model that has collapsed on LibriSpeech has probably overfitted in ways that \devk{}
+alone does not reveal.
+
+P2 (\code{pilots/p2_eval_sets.py}) therefore scores every model on SAPC \devk{} and on a
+battery of typical-speech test sets with the same normalizer and scorer: LibriSpeech
+test-clean and test-other (read audiobooks), and the ESB test sets used by the Open ASR
+Leaderboard: VoxPopuli (accented parliamentary speech), AMI (meetings, here the cleaned
+variant), Earnings-22 (earnings calls) and Common Voice (crowd-sourced read speech). A later
+script, \code{pilots/p2b_benchmarks.py}, extends this to further leaderboard sets and rescores
+with the Whisper English normalizer so that numbers are comparable with published ones.
+
+\subsection{Results}
+
+Table~\ref{tab:pilots-p2} shows RNN-T \WER{}, offline masked inference, on the full test sets.
+Common Voice is scored on the fixed \code{esb_common_voice_v2} set; earlier Common Voice
+numbers were corrupted by a data bug and are discarded
+(Section~\ref{sec:pilots-infra}). CTC heads follow the same pattern, 1--3 points worse.
+
+\begin{table}[ht]
+\centering\small
+\caption{P2, RNN-T \WER{} (\%) on dysarthric and typical speech. ``Base'' is the zero-shot
+medium model.}\label{tab:pilots-p2}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lrccccccc@{}}
+\toprule
+ & & \multicolumn{3}{c}{Base} & \multicolumn{2}{c}{SAPC-100} & \multicolumn{2}{c}{Libri-100} \\
+\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(l){8-9}
+Set & Hours & 1.12\,s & 160\,ms & 80\,ms & 160\,ms & 80\,ms & 160\,ms & 80\,ms \\
+\midrule
+SAPC \devk{} (dysarthric) & 2.2 & 38.3 & 77.7 & 60.1 & \textbf{29.0} & 30.3 & 44.0 & 46.2 \\
+LibriSpeech test-clean & 5.4 & 4.3 & 27.5 & 11.2 & 7.9 & 9.1 & \textbf{5.4} & 6.0 \\
+LibriSpeech test-other & 5.3 & 10.2 & 35.8 & 19.7 & 17.3 & 19.6 & \textbf{13.3} & 14.5 \\
+VoxPopuli (accented) & 4.9 & 9.8 & 44.3 & 26.9 & 16.9 & 19.5 & \textbf{13.9} & 15.5 \\
+AMI-cleaned (meetings) & 8.0 & 24.4 & 41.2 & 41.8 & 33.9 & 38.0 & \textbf{32.5} & 35.4 \\
+Earnings-22 & 5.4 & 21.1 & 42.0 & 38.6 & 32.1 & 35.9 & \textbf{27.3} & 29.8 \\
+Common Voice v2 & 27.0 & 19.5 & 39.9 & 31.4 & 32.6 & 36.0 & \textbf{27.4} & 29.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Separating latency from data.} At low latency the SAPC-adapted model is far better
+than the base on \emph{every} set, clean speech included, mostly because the base was never
+trained for 80--160\,ms lookahead. Against the base at its own 1.12\,s lookahead, SAPC-100 at
+160\,ms is worse on clean speech (test-clean 7.9 vs 4.3), but that comparison mixes two
+changes: seven times less lookahead and dysarthric data. The Libri-100 arm isolates the data,
+because it shares the latency (Table~\ref{tab:pilots-p2-diff}).
+
+\begin{table}[ht]
+\centering\small
+\caption{Cost of dysarthric-only training at matched latency (160\,ms, RNN-T, \WER{} \%).}\label{tab:pilots-p2-diff}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Set & SAPC-100 & Libri-100 & SAPC $-$ Libri (points) & Relative \\
+\midrule
+SAPC \devk & 29.0 & 44.0 & \textbf{$-$15.0} & $-$34\% \\
+LibriSpeech test-clean & 7.9 & 5.4 & +2.4 & +45\% \\
+LibriSpeech test-other & 17.3 & 13.3 & +4.0 & +30\% \\
+VoxPopuli & 16.9 & 13.9 & +3.0 & +22\% \\
+AMI-cleaned & 33.9 & 32.5 & \textbf{+1.4} & +4\% \\
+Earnings-22 & 32.1 & 27.3 & +4.8 & +18\% \\
+Common Voice v2 & 32.6 & 27.4 & +5.1 & +19\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item Dysarthric-only training \textbf{does} cost typical-speech accuracy, by 1.4--5.1
+    points, while gaining 15 points on dysarthric speech. It keeps most of the typical-speech
+    ability: at 160\,ms SAPC-100 beats the base on every typical set (test-clean 7.9 vs 27.5).
+  \item One exception: at 80\,ms on Common Voice the unadapted base (31.4) beats SAPC-100
+    (36.0). It is the only set and latency where SAPC adaptation is worse than doing nothing;
+    Libri-100 (29.7) beats both.
+  \item The cost is smallest on AMI spontaneous meeting speech (+4\% relative) and largest on
+    read LibriSpeech (+45\%). A hypothesis recorded but not tested: spontaneous speech shares
+    slow rate and disfluency with dysarthric speech.
+\end{itemize}
+
+\subsection{The 50/50 mix gets both}
+
+The P1 arm M (job 60280 for its typical-speech evaluation) trains on the same 100 hours and
+4{,}000 steps, half SAPC and half LibriSpeech. Table~\ref{tab:pilots-p2-mix} places it next to
+the single-source models.
+
+\begin{table}[ht]
+\centering\small
+\caption{Mixing dysarthric and clean data (RNN-T \WER{} \%).}\label{tab:pilots-p2-mix}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{160\,ms} & \multicolumn{3}{c}{80\,ms} \\
+\cmidrule(lr){2-4}\cmidrule(l){5-7}
+Set & SAPC-100 & Libri-100 & \textbf{Mix 50/50} & SAPC-100 & Libri-100 & \textbf{Mix 50/50} \\
+\midrule
+SAPC \devk & 29.0 & 44.0 & \textbf{28.9} & 30.3 & 46.2 & 30.8 \\
+LibriSpeech test-clean & 7.9 & \textbf{5.4} & 5.7 & 9.1 & \textbf{6.0} & 6.4 \\
+LibriSpeech test-other & 17.3 & \textbf{13.3} & 13.7 & 19.6 & \textbf{14.5} & 15.3 \\
+VoxPopuli & 16.9 & 13.9 & \textbf{13.7} & 19.5 & 15.5 & \textbf{15.4} \\
+AMI-cleaned & 33.9 & 32.5 & \textbf{30.1} & 38.0 & 35.4 & \textbf{33.4} \\
+Earnings-22 & 32.1 & 27.3 & \textbf{26.6} & 35.9 & 29.8 & \textbf{29.6} \\
+Common Voice v2 & 32.6 & \textbf{27.4} & 28.9 & 36.0 & \textbf{29.7} & 31.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item The mix matches SAPC-100 on dysarthric speech and is within 0.3--1.9 points of
+    Libri-100 on read and crowd-sourced speech.
+  \item On \textbf{AMI spontaneous meetings it beats both single-source models} (30.1 vs 32.5
+    and 33.9), and it is also the best model on VoxPopuli and Earnings-22. Dysarthric plus
+    clean data together helps conversational and accented speech beyond either alone.
+  \item \textbf{100\,h SAPC + 100\,h LibriSpeech} (job 60309, same 4{,}000 steps) is
+    indistinguishable from the 50/50 mix at 160\,ms: SAPC 29.05, test-clean 5.78, test-other
+    13.73, VoxPopuli 13.93, AMI 30.41, Earnings-22 26.42, Common Voice v2 28.88. At a fixed
+    step budget the \textbf{ratio} of the mix matters, not the total hours.
+\end{itemize}
+
+\begin{lessonbox}[Lessons from P2]
+\begin{itemize}
+  \item Measure forgetting against a \emph{latency-matched} control, otherwise lookahead
+    and data effects are confounded.
+  \item Dysarthric-only fine-tuning costs 1.4--5.1 points on typical speech; mixing in an
+    equal share of LibriSpeech removes almost all of that cost at no dysarthric cost.
+  \item The SAPC + LibriSpeech mix carried forward into every later recipe in this chapter
+    (50\,h + 50\,h for the pilots, then all SAPC + 100\,h LibriSpeech).
+\end{itemize}
+\end{lessonbox}
+
+\section{P5-interp: weight interpolation between two fine-tunes}\label{sec:pilots-interp}
+
+\subsection{Concept}
+
+When two models are fine-tuned from the same pretrained starting point with the same recipe,
+their weights often lie in a common low-loss basin. One can then form
+\begin{equation}
+  \theta(\alpha) = \theta_{\text{Libri}} + \alpha\,\bigl(\theta_{\text{SAPC}} - \theta_{\text{Libri}}\bigr),
+  \qquad 0 \le \alpha \le 1,
+\end{equation}
+and evaluate the whole path. This is the idea behind WiSE-FT (robust fine-tuning by weight
+ensembling) and model ``soups''. If the error along the path has no bump, the two endpoints
+are said to be \emph{linearly mode-connected}, and intermediate points may combine the
+strengths of both. The appeal is practical: no training, no extra data, a single weight
+average.
+
+P5-interp (job 60310; the \code{interp} mode of \code{pilots/p5_weight_edits.py}) applies this
+to all 619 floating-point tensors of the Libri-100 and SAPC-100 models from P1. Decoding is
+RNN-T, 160\,ms, offline masked. SAPC is all of \devk; the other sets use their first 1{,}000
+rows, so their $\alpha = 1$ values differ slightly from the full-set P2 table.
+
+\subsection{Results}
+
+\begin{table}[ht]
+\centering\small
+\caption{P5-interp, coarse sweep (RNN-T 160\,ms, \WER{} \%). $\alpha$ is the share of SAPC-100.}\label{tab:pilots-interp}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+$\alpha$ & SAPC \devk & LibriSpeech test-clean & test-other & VoxPopuli \\
+\midrule
+0 (Libri-100) & 44.0 & \textbf{4.8} & 12.8 & 13.5 \\
+0.2 & 39.2 & 4.9 & \textbf{12.6} & \textbf{13.3} \\
+0.4 & 35.2 & 5.1 & 12.8 & 13.5 \\
+0.5 & 33.8 & 5.2 & 13.2 & 14.0 \\
+0.6 & 31.8 & 5.6 & 13.7 & 14.4 \\
+\textbf{0.8} & \textbf{29.1} & 6.2 & 14.9 & 15.1 \\
+1.0 (SAPC-100) & 29.0 & 7.0 & 17.1 & 16.8 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A finer sweep (job 60317 at 160\,ms and job 60318 at 80\,ms; non-SAPC sets are again
+first-1{,}000-row subsets, so compare within a column) located the knee precisely
+(Table~\ref{tab:pilots-interp-fine}, Figure~\ref{fig:pilots-interp}).
+
+\begin{table}[ht]
+\centering\small
+\caption{P5-interp, fine sweep (\WER{} \%).}\label{tab:pilots-interp-fine}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc|cccc@{}}
+\toprule
+ & \multicolumn{6}{c|}{160\,ms} & \multicolumn{4}{c}{80\,ms} \\
+$\alpha$ & SAPC & clean & other & VoxP. & AMI & CV v2 & SAPC & clean & other & CV v2 \\
+\midrule
+0    & 44.0 & 4.8 & 12.8 & 13.5 & --- & --- & 46.2 & 5.3 & 14.0 & 32.2 \\
+0.6  & 31.8 & 5.6 & 13.7 & 14.4 & --- & --- & 33.0 & 6.3 & 15.8 & 33.6 \\
+0.7  & 29.8 & 5.9 & 14.4 & 14.6 & 22.6 & 32.0 & & & & \\
+0.8  & 29.1 & 6.2 & 14.9 & 15.1 & 23.1 & 32.6 & 30.7 & 7.1 & 17.0 & 35.8 \\
+0.85 & 29.1 & 6.4 & 15.4 & 15.5 & 23.0 & 33.0 & & & & \\
+0.9  & \textbf{29.1} & 6.6 & 15.7 & 15.8 & 23.4 & 33.8 & \textbf{30.5} & 7.7 & 18.2 & 37.2 \\
+0.95 & 29.3 & 6.8 & 16.4 & 16.3 & 23.9 & 34.7 & & & & \\
+1.0  & 29.0 & 7.0 & 17.1 & 16.8 & --- & --- & 30.3 & 8.4 & 19.4 & 39.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.47\textwidth,height=5.2cm,xlabel={$\alpha$ (share of SAPC-100)},
+  ylabel={SAPC \devk{} \WER{} (\%)},xmin=0,xmax=1,ymin=25,ymax=46,grid=major,
+  title={Dysarthric speech},title style={font=\small},tick label style={font=\footnotesize},
+  label style={font=\small}]
+\addplot[color=accent,mark=*,thick] coordinates {(0,44.0)(0.2,39.2)(0.4,35.2)(0.5,33.8)(0.6,31.8)(0.7,29.8)(0.8,29.1)(0.85,29.1)(0.9,29.1)(0.95,29.3)(1.0,29.0)};
+\end{axis}
+\end{tikzpicture}\hfill
+\begin{tikzpicture}
+\begin{axis}[width=0.47\textwidth,height=5.2cm,xlabel={$\alpha$ (share of SAPC-100)},
+  ylabel={\WER{} (\%)},xmin=0,xmax=1,ymin=4,ymax=18,grid=major,
+  title={Typical speech (first 1{,}000 rows)},title style={font=\small},
+  tick label style={font=\footnotesize},label style={font=\small},
+  legend style={font=\footnotesize,at={(0.03,0.97)},anchor=north west}]
+\addplot[color=good,mark=square*,thick] coordinates {(0,4.8)(0.2,4.9)(0.4,5.1)(0.5,5.2)(0.6,5.6)(0.7,5.9)(0.8,6.2)(0.85,6.4)(0.9,6.6)(0.95,6.8)(1.0,7.0)};
+\addplot[color=bad,mark=triangle*,thick] coordinates {(0,12.8)(0.2,12.6)(0.4,12.8)(0.5,13.2)(0.6,13.7)(0.7,14.4)(0.8,14.9)(0.85,15.4)(0.9,15.7)(0.95,16.4)(1.0,17.1)};
+\addplot[color=note,mark=diamond*,thick] coordinates {(0,13.5)(0.2,13.3)(0.4,13.5)(0.5,14.0)(0.6,14.4)(0.7,14.6)(0.8,15.1)(0.85,15.5)(0.9,15.8)(0.95,16.3)(1.0,16.8)};
+\legend{test-clean,test-other,VoxPopuli}
+\end{axis}
+\end{tikzpicture}
+\caption{Weight interpolation between Libri-100 ($\alpha=0$) and SAPC-100 ($\alpha=1$),
+RNN-T 160\,ms. Dysarthric \WER{} is flat from $\alpha=0.8$ to $1$ while every typical set keeps
+improving as $\alpha$ falls.}\label{fig:pilots-interp}
+\end{figure}
+
+\begin{itemize}
+  \item At $\alpha = 0.8$ the averaged model keeps SAPC-100's dysarthric \WER{} (29.1 vs
+    29.0) and gives back \textbf{40--60\% of the typical-speech cost}: test-clean 6.2 vs 7.0,
+    test-other 14.9 vs 17.1, VoxPopuli 15.1 vs 16.8.
+  \item The curve is smooth and monotone on SAPC, so the two fine-tunes are linearly
+    mode-connected (no barrier).
+  \item At $\alpha = 0.2$ typical speech is slightly \emph{better} than Libri-100 itself
+    (test-other 12.6 vs 12.8): a small soup effect.
+  \item $\alpha = 0.8$ is the knee at 160\,ms; at 80\,ms the knee is about $\alpha = 0.9$
+    (30.5 vs 30.3 on SAPC, Common Voice 37.2 vs 39.3).
+\end{itemize}
+
+\paragraph{Mixing versus averaging.} Data mixing still wins. Relative to Libri-100 on the same
+1{,}000-row LibriSpeech subset, the $\alpha=0.8$ average costs +1.4 on test-clean at equal SAPC
+\WER{} (29.1). On the full set the 50/50 mix costs only +0.3 (5.7 vs 5.4) at 28.9 SAPC \WER{},
+a point that averaging cannot reach at any $\alpha$. Weight averaging remains the training-free
+option when only two single-source models exist.
+
+\begin{lessonbox}[Lessons from P5-interp]
+\begin{itemize}
+  \item Fine-tunes from a shared base are linearly mode-connected here; averaging is safe
+    and cheap.
+  \item The interpolation curve is asymmetric: dysarthric accuracy saturates early, typical
+    accuracy degrades steadily, so the right $\alpha$ is near the dysarthric end.
+  \item When retraining is possible, mixing the data is better than mixing the weights.
+    (Much later, uniform weight soups of the v3 arms also failed to beat the best single
+    arm; see the summary table.)
+\end{itemize}
+\end{lessonbox}
+
+\section{P5: outliers and direct weight edits}\label{sec:pilots-p5}
+
+\subsection{Concepts}
+
+Large language models are known to contain a handful of extreme weights and activation
+channels with outsized influence:
+
+\begin{itemize}
+  \item \textbf{Massive activations}: channels whose maximum absolute activation is far above
+    the layer median.
+  \item \textbf{Super weights}: individual weights, scored as $|W_{o,i}| \cdot \max|x_i|$,
+    whose zeroing alone damages quality.
+  \item \textbf{SmoothQuant}: a quantization technique that migrates activation outliers into
+    the weights by scaling each input channel, $x/s$ and $W s$ with
+    $s_j = \max|x_j|^{a} / \max|W_j|^{1-a}$, which is exact in full precision but changes what
+    the quantizer sees.
+\end{itemize}
+
+The question for a CPU deployment was whether this Conformer has the same structure, and
+therefore whether INT8 needs special treatment. P5 (\code{pilots/p5_weight_edits.py}) ran a
+census of weight and activation outliers, a super-weight ablation with two controls (random
+weights of matched magnitude, and each layer's largest weight), fake quantization of every
+encoder linear and pointwise-convolution weight per output channel (INT8 or INT4, naive, with
+top-$k$ candidates kept exact, or with percentile clipping), and W8A8 with activations
+dynamically quantized per tensor or per token, with and without SmoothQuant.
+
+Setting: the zero-shot \emph{base} model, CTC head, context \code{[70,13]}. Rows 0--99 of \devk{}
+calibrate activation statistics; rows 100--399 are the evaluation set, which is why the FP32
+reference is 45.99 rather than the 41.5 of the whole \devk.
+
+\subsection{Results}
+
+\begin{table}[ht]
+\centering\small
+\caption{P5 results (CTC \WER{} \%, \devk{} rows 100--399; FP32 reference 45.99).}\label{tab:pilots-p5}
+\begin{tabularx}{\textwidth}{@{}p{5.4cm}X@{}}
+\toprule
+Measurement & Result \\
+\midrule
+Massive activations & up to $20\times$ the layer median (peak 81) at FFN down-projection and
+  pointwise-convolution inputs; layers 12, 13, 6, 7, 1 \\
+Weight tails & FFN down-projection kurtosis up to 312 (median layer 3.5); maximum weight up to
+  86\,$\sigma$ \\
+Zeroing single super-weight candidates (top 20 by $|w|\cdot\max|x|$) & $\Delta$\WER{} $-0.4$ to
+  $+0.6$ (noise) \\
+Controls & matched-magnitude random weights: $\Delta$ 0.0; all 177 layer-max weights zeroed:
+  +0.26; all 20 candidates together: +0.37 \\
+Weight-only INT8 / INT4 & 45.87 / 49.20 \\
+INT4 + keep 5 outliers exact / clip 99.99\% / clip 99.9\% & 49.16 / 48.79 / 49.96 \\
+Activations only, INT8 per tensor / per token & 47.16 / 45.76 \\
+W8A8 per tensor / + SmoothQuant 0.5 / 0.8 & 46.57 / 48.75 / 55.41 \\
+W8A8 per token + SmoothQuant 0.5 & 45.91 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Interpretation.} Unlike LLMs, this streaming Conformer has \textbf{no super
+weights}, and its activation outliers are mild. Per-channel INT8 weights are lossless (45.87
+vs 45.99), and W8A8 is lossless when activations are quantized \textbf{per token} (45.91).
+SmoothQuant hurts (+2.8 points at $a=0.5$, +9.4 at $a=0.8$ in the per-tensor setting): the
+weights are already heavy-tailed, so migrating activation outliers into them makes weight
+quantization worse. Keeping outlier weights exact at INT4 gives nothing (49.16 vs 49.20), and
+clipping moves the result by about $\pm 0.4$, which is noise. The recommendation for CPU INT8
+deployment followed directly: per-channel weights with per-token (or per-channel) dynamic
+activations, and no SmoothQuant.
+
+The open question recorded at the time was whether the earlier INT8 failure observed in
+Moonshine Tiny (which has an autoregressive decoder) came from more extreme outliers there;
+the same census would answer it. The later, real INT8 measurement on the v2 model (PyTorch
+dynamic quantization) found that the encoder and the LSTM prediction network quantize
+losslessly while the RNN-T joint does not; that result belongs to Chapter~\ref{ch:latency}
+and is listed in the summary table.
+
+\begin{lessonbox}[Lessons from P5]
+\begin{itemize}
+  \item Do not import LLM folklore blindly: super weights and SmoothQuant are remedies for
+    LLM pathologies that this model does not have.
+  \item The granularity of activation quantization (per token vs per tensor) matters more
+    than any outlier handling.
+\end{itemize}
+\end{lessonbox}
+
+\section{P6: the offline versus true-streaming gap}\label{sec:pilots-p6}
+
+\subsection{Concept: offline/streaming parity}
+
+For a cache-aware model trained with a chunked-limited mask, the following should hold
+exactly (up to floating-point noise):
+\begin{enumerate}
+  \item the features computed incrementally from an audio buffer equal the offline
+    preprocessor's features;
+  \item the encoder output produced chunk by chunk with caches equals the offline encoder
+    output under the same mask;
+  \item greedy RNN-T decoding, being frame-synchronous, produces the same labels whether it
+    runs once over all frames or chunk by chunk while carrying the prediction-network state
+    and last label across chunk boundaries.
+\end{enumerate}
+\emph{Parity} matters twice over: it justifies using fast offline masked inference for all
+sweeps, and Track~2 of the challenge rejects a submission whose streaming and batch final
+transcripts differ. The P1 parity checks (Table~\ref{tab:pilots-p1-parity}) seemed to violate
+it by 3.5--7.6 points. P6 is the detective story that found out why.
+
+\subsection{P6: ruling out the obvious}
+
+Setting for all of P6: the SAPC-100 model (arm A), RNN-T, 80\,ms, the first 80 utterances
+of \devk{} (\code{pilots/p6_streaming_parity.py}).
+
+\begin{table}[ht]
+\centering\small
+\caption{P6, offline versus cache-aware streaming (80 utterances).}\label{tab:pilots-p6}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Variant & \WER & \CER & Identical to offline batch 1 \\
+\midrule
+Offline masked, batch 16 & 33.7 & 23.0 & 80/80 \\
+Offline masked, batch 1 & 33.7 & 23.0 & --- \\
+Cache-aware streaming, no pre-encode padding & 37.6 & 26.6 & 32/80 \\
+Cache-aware streaming, \code{pad_and_drop_preencoded} & 38.7 & 28.3 & 33/80 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item Not the cause: batching or padding in offline inference (identical output).
+  \item Not a fix: NeMo's \code{pad_and_drop_preencoded} (1.2 points worse).
+  \item Clues: the worst utterances lose words at the \textbf{end} (``\ldots just nitro
+    glyc'') or garble the \textbf{start} (``he relinquished his craft'' $\rightarrow$ ``hey
+    scratch''), which pointed at first/last-chunk handling rather than a uniform drift.
+\end{itemize}
+
+\subsection{P6b: the encoder is not the cause}
+
+P6b (job 60281, \code{pilots/p6b_encoder_diff.py}) compared the pipeline stage by stage.
+
+\begin{table}[ht]
+\centering\small
+\caption{P6b, stage-by-stage comparison.}\label{tab:pilots-p6b}
+\begin{tabularx}{\textwidth}{@{}p{6.4cm}X@{}}
+\toprule
+Check & Result \\
+\midrule
+Features, buffer vs full-file preprocessor & max abs diff $\le 0.0002$ \\
+Encoder output, streamed vs offline (relative L2 per frame) & start 0.9\%, middle 0.7\%, end 0.4\% \\
+Frame count & streaming drops the final frame in 61/80 utterances (harmless, see below) \\
+Offline decode of the \textbf{streamed} encoder output & \textbf{33.8} \WER{} vs 33.7 offline;
+  74/80 identical \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Decoding the streamed encoder output in one offline pass recovers offline accuracy. So almost
+the whole 3.9-point gap seemed to be in the \textbf{chunk-by-chunk decode loop} (NeMo's
+\code{conformer_stream_step} followed by greedy RNN-T with partial hypotheses), not in the
+cache-aware encoder.
+
+\subsection{P6c: chunk-by-chunk decoding is also exact}
+
+P6c (job 60321, \code{pilots/p6c_stream_decode.py}) streamed the encoder once per utterance,
+kept every chunk's output, and decoded the same chunks in several ways, including a
+hand-written frame-synchronous greedy RNN-T that carries the prediction-network state.
+
+\begin{table}[ht]
+\centering\small
+\caption{P6c, decoders on identical streamed encoder chunks (80 utterances).}\label{tab:pilots-p6c}
+\begin{tabularx}{\textwidth}{@{}Xcc@{}}
+\toprule
+Decoder & \WER & Identical to one-pass \\
+\midrule
+One-pass NeMo decode of all chunks & 33.81 & --- \\
+NeMo per chunk with partial hypotheses, default (label looping + CUDA graphs) & 33.81 & 80/80 \\
+\quad label looping, CUDA graphs off & 33.81 & 80/80 \\
+\quad frame-loop \code{greedy} & 33.81 & 80/80 \\
+Manual frame-synchronous greedy RNN-T (carries predictor state) & 33.81 & 80/80 \\
+Manual streaming CTC (argmax per chunk, collapse across boundaries) & 36.99 & = CTC one-pass \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The CTC row equals the CTC one-pass decode (and, as expected, only 20/80 of its transcripts
+equal the RNN-T text). The \code{greedy_batch} frame-loop variant needs a CUDA-graph feature
+that Ada's driver lacks and crashed job 60314. Conclusion: a correct streaming pipeline gives
+\textbf{offline accuracy exactly}. So where did the four points go?
+
+\subsection{P6d: the cause is calling transcribe() first}
+
+The P0/P1 harness always ran offline evaluation first and the streaming parity check
+afterwards, on the same model object. P6d (job 60397) compared a fresh model with one that had
+just run \code{model.transcribe()}.
+
+\begin{table}[ht]
+\centering\small
+\caption{P6d, the effect of a prior \code{transcribe()} call (\WER{} \%, identical-to-offline count).}\label{tab:pilots-p6d}
+\begin{tabularx}{\textwidth}{@{}Xcc@{}}
+\toprule
+Streaming path & Fresh model & After one \code{transcribe()} \\
+\midrule
+Direct (encoder step + RNN-T decoding) & \textbf{33.81} (74/80) & 37.58 (32/80) \\
+NeMo \code{conformer_stream_step} wrapper (P0/P1/P6 harness) & \textbf{33.81} (74/80) & 37.84 (35/80) \\
+Offline \code{transcribe()} reference & 33.68 & --- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+NeMo's streaming wrapper is fine. \textbf{\code{transcribe()} leaves the model in a state that
+degrades later cache-aware streaming by about four points}, while later offline
+\code{transcribe()} calls are unaffected (in P6, batch 16 followed by batch 1 gave identical
+output). Re-setting \code{att_context_size} and calling \code{setup_streaming_params()} after
+\code{transcribe()} does not fix it; P6d did both. Every streaming-parity number in P0 and P1
+had run after offline evaluation on the same model, so all of them were pessimistic by about
+this much.
+
+\subsection{P6e: root cause}
+
+P6e (job 60422) compared the model's state before and after a \code{transcribe()} call. No
+weight changes; two things do change:
+
+\begin{enumerate}
+  \item \textbf{Every encoder submodule is left with \code{training=True}, so dropout is
+    active, while the model's own top-level flag stays false.} NeMo's transcribe teardown
+    calls \code{encoder.unfreeze()} and \code{decoder.unfreeze()}, which re-enable training
+    mode on the submodules. The next \code{transcribe()} calls \code{eval()} first, so offline
+    runs never notice; streaming code that just calls \code{conformer_stream_step} runs with
+    dropout on.
+  \item The positional-encoding buffer \code{encoder.pos_enc.pe} grows from 9{,}999 to
+    11{,}311 positions to fit a 56\,s utterance (harmless).
+\end{enumerate}
+
+Restoring state piece by piece pinned it down: streaming on a fresh model 33.81; after
+\code{transcribe()} 37.58; after restoring the grown positional buffer 37.84; after also
+restoring encoder attributes such as \code{max_audio_length} (but deliberately not the
+\code{training} flags) 36.01. Only the 463 submodule \code{training} flags remain changed,
+which points to dropout.
+
+\paragraph{Fix.} Call \code{model.eval()} before streaming. The call was added to P6 and to
+the shared streaming function of P0 (\code{streaming_pass}), which the P0 and P1 parity checks
+use. The P6d rerun (job 60435) confirms it: \code{model.eval()} after \code{transcribe()} restores
+streaming to 33.81 (74/80 identical to offline), exactly the fresh-model value. From then on
+the parity checks reported streaming equal to offline: 40/40 for the large 50/50 model at
+560\,ms, 40/40 for the medium all-data model, 38--40 of 40 for the large all-data model.
+
+\begin{pitfallbox}[Pitfall: a hidden training-mode leak]
+\code{model.training == False} does not mean the model is in evaluation mode: a library call
+can flip submodules back to training mode underneath an unchanged top-level flag. Before any
+inference that does not go through the library's own entry point, call \code{model.eval()}
+explicitly. The resulting dropout cost about four \WER{} points and, for a while, produced a
+wrong scientific conclusion (``streaming is 3.5--7.6 points worse than offline''). A
+deployment that only streams is not affected, but every evaluation harness that mixes the two
+paths is.
+\end{pitfallbox}
+
+\begin{lessonbox}[Lessons from P6]
+\begin{itemize}
+  \item Offline masked \WER{} \emph{is} the streaming \WER{} for this model; the earlier
+    ``streaming gap'' was a harness artifact.
+  \item Bisect a discrepancy stage by stage (features, encoder, decoder, harness state)
+    rather than guessing at fixes such as padding options.
+  \item Identical-transcript counts are a sharper parity test than \WER{} alone.
+\end{itemize}
+\end{lessonbox}
+
+\section{Scaling up: model size and all the data}\label{sec:pilots-scaling}
+
+\subsection{The target}
+
+On 5 November the project wrote down its target: \textbf{SAPC Dev \WER{} under 15\%,
+ideally under 12\%, for a CPU streaming model, using all available data}, followed by
+inference optimization. The reference points (official \fulldev) were Moonshine Tiny SFT+RL at
+16.7\% (not truly streaming), Moonshine Streaming Medium at 17.9\%, and Parakeet Track~1 (GPU,
+large) at 13.1\%. The best model at that moment was the medium 50/50 model at 28.9\% on
+\devk{} (160\,ms, 100\,h, 4{,}000 steps). Two levers were obvious: a bigger model and more
+data. Both were tried, in that order of payoff.
+
+\subsection{Model size: the 114M large streaming FastConformer}
+
+The candidate was \code{nvidia/stt_en_fastconformer_hybrid_large_streaming_multi} (114M
+parameters), a hybrid RNN-T/CTC cache-aware model trained for several lookaheads. Zero-shot on
+\devk{} it scores 33.1 / 32.0 / 30.7 \WER{} at 160\,ms / 560\,ms / 1.12\,s, already better than
+the zero-shot medium model at its only working setting (38.3).
+
+Fine-tuned with exactly the 50/50 recipe and 4{,}000 steps (job 64744), it reaches
+\textbf{18.2 \WER{} at 160\,ms and 17.0 at 560\,ms} (16.2 at 1.12\,s), against 28.9 for the
+medium model: $-10.7$ points, the biggest single lever of the project so far. True streaming
+was identical to offline on 40/40 utterances at 560\,ms. The run took 1.85 hours on one GTX
+1080~Ti (fp32). Per etiology at 560\,ms: Parkinson's 10.0, ALS 13.8, stroke 19.8, Down
+syndrome 27.1, cerebral palsy 31.1.
+
+\subsection{All of SAPC Train}
+
+The next step used all 412.9 hours of SAPC Train that the manifest builder then kept (four
+times the pilots' 100\,h), plus 100\,h LibriSpeech, for 12{,}000 steps. All 22 FLAC shards
+(20\,GB, byte-exact) were moved to Ada, and resumable training was verified first (job 64713).
+
+\begin{itemize}
+  \item \textbf{Medium model, all data} (job 68066): 24.8 / 22.5 / 22.0 \WER{} at 160 / 560\,ms /
+    1.12\,s (CER 16.7 / 15.5 at 160 / 560\,ms), about 4 points better than the 100\,h model
+    (28.4). Still far behind the \emph{large} model on 100\,h (18.2): at this scale, size
+    matters more than data. Streaming equalled offline on 40/40.
+  \item \textbf{Large model, all data} (jobs 64868 $\rightarrow$ 68065): \textbf{15.7 / 15.0 /
+    14.3} \WER{} at 160 / 560\,ms / 1.12\,s; CER 10.6 / 10.0, and the CTC head reaches CER 9.9
+    at 560\,ms. That is $-2.5$ \WER{} against the large 50/50 model at 160\,ms. Streaming
+    equalled offline on 38--40 of 40. Per etiology at 560\,ms: Parkinson's 9.2, ALS 11.8,
+    stroke 16.7, Down syndrome 22.9, cerebral palsy 27.6.
+\end{itemize}
+
+``All data'' would soon turn out to be a misnomer: the 412.9\,h excluded every reference
+containing a digit and every clip over 20\,s (Section~\ref{sec:pilots-fulldev-errors}).
+
+\begin{table}[ht]
+\centering\small
+\caption{Progress toward the target on \devk{} (true streaming equals offline after the P6
+fix). CER columns at 160 / 560\,ms; CTC-head CER in parentheses.}\label{tab:pilots-progress}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\textwidth}{@{}Xp{1.4cm}cccp{3.2cm}@{}}
+\toprule
+Model and data & Steps & 160\,ms & 560\,ms & 1.12\,s & CER 160 / 560\,ms \\
+\midrule
+Medium 31.6M, 50\,h SAPC + 50\,h Libri & 4{,}000 & 28.9 & --- & --- & --- \\
+Medium 31.6M, same & 6{,}000 & 28.4 & --- & --- & --- \\
+Medium 31.6M, all 412.9\,h SAPC + 100\,h Libri & 12{,}000 & 24.8 & 22.5 & 22.0 & 16.7 / 15.5 \\
+\textbf{Large 114M}, 50\,h SAPC + 50\,h Libri & 4{,}000 & \textbf{18.2} & \textbf{17.0} & 16.2 &
+  12.1 / 11.5 (12.4 / \textbf{11.2}) \\
+\textbf{Large 114M}, all 412.9\,h SAPC + 100\,h Libri & 12{,}000 & \textbf{15.7} & \textbf{15.0} &
+  14.3 & 10.6 / 10.0 (10.8 / \textbf{9.9}) \\
+Large 114M, recipe v2 (digits vocabulary, 478.2\,h SAPC $\le$ 20\,s incl.\ about 73\,h numbers,
+  + 100\,h Libri; continued from the row above) & +8{,}000 & \textbf{15.0} & \textbf{13.6} &
+  \textbf{13.4} & 10.1 / 9.3 (10.2 / \textbf{9.3}) \\
+Large 114M, recipe v3 rebalanced (job 81513; 606.9\,h SAPC $\le$ 54\,s, etiology-weighted
+  sampling, + 100\,h Libri; continued from v2) & +28{,}000 & \textbf{12.59} & \textbf{11.85} &
+  11.85 & 8.67 / 8.08 (9.55 / 8.68) \\
+\midrule
+Reference: Moonshine Tiny SFT + SOAP + RL (27.1M, not truly streaming), \fulldev, greedy & --- &
+  18.62 & & & CER 11.52 (beam-4 package) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{notebox}[Context only: language-model rescoring with beam search (P7)]
+Before the greedy-only policy, P7 (\code{pilots/p7_lm_rescore.py}) measured how much a word
+4-gram trained on Train transcripts could add; 54\% of \devk{} utterances (31\% of words) are
+sentences that occur verbatim in Train. On the medium 50/50 model at 6{,}000 steps (160\,ms,
+held-out half of \devk), greedy 27.5 became 26.7 with beam 8 and 25.3 with 4-gram rescoring
+($-2.2$); the N-best oracle was 23.9, and the tuned word bonus was large ($\beta=2$), meaning the
+model mainly \emph{drops} words. On the large 50/50 model, beam 8 plus rescoring gave $-1.2$ at
+160\,ms and $-0.7$ at 560\,ms on the held-out half, with a tuned LM weight of only 0--0.2: the
+gain came from beam search and a word bonus, not from the Train-text LM. These are
+\textbf{beam-search results and are out of scope}; they are not used for any comparison in
+this book. Their lasting value is the hint that the model's errors are mostly deletions.
+\end{notebox}
+
+\section{The first full-Dev error analysis}\label{sec:pilots-fulldev-errors}
+
+\subsection{Why move to the full Dev set}
+
+\devk{} is 2\% of Dev. It was a fine instrument for ranking pilot arms, but it hides the
+\emph{shape} of the errors: how many outputs are empty, how errors depend on clip duration,
+which speakers dominate. On 10 November the large 50/50 model was therefore decoded on all
+47{,}929 Dev recordings (greedy, RNN-T 160\,ms, on a local RTX 4050) and analysed with the same
+tool used for Moonshine Tiny RL (\code{SAPC/moonshine/analyze.py}). The later per-etiology
+anatomy script \code{tools/error_anatomy.py} extends the same idea: edit types, empty outputs,
+utterances above 50\% \WER, sentences seen in Train, short prompts and per-speaker spread,
+each per etiology.
+
+\subsection{Error anatomy: the vocabulary}
+
+\begin{description}[leftmargin=0.4cm]
+  \item[Exact transcripts] share of utterances with zero errors after normalization.
+  \item[Empty outputs] the model emitted nothing at all.
+  \item[Truncated transcripts] the hypothesis stops early; the missing tail is deletions.
+  \item[Runaway transcripts] the hypothesis keeps going, typically by looping, producing many
+    insertions. This is the classic failure of autoregressive decoders.
+  \item[Share of errors] the fraction of all word errors that a category accounts for.
+\end{description}
+
+\subsection{Results}
+
+\begin{table}[ht]
+\centering\small
+\caption{Error anatomy on \fulldev{} (47{,}929 recordings, greedy), 10 November.}\label{tab:pilots-anatomy1}
+\begin{tabularx}{\textwidth}{@{}Xcc@{}}
+\toprule
+ & Moonshine Tiny RL & Large 50/50, RNN-T 160\,ms \\
+\midrule
+\WER{} / \CER & 18.7 / 12.8 & 20.1 / 14.0 \\
+Exact transcripts & 61.5\% & 48.8\% \\
+Substitutions / deletions / insertions (\% of reference words) & 13.3 / 3.0 / 4.0 & 11.3 / \textbf{7.6} / 1.4 \\
+Empty outputs & 6 & \textbf{904} (304 from one speaker; CP 384, ALS 347) \\
+Runaway transcripts (share of errors) & 355 (9.0\%) & 90 (0.6\%) \\
+Truncated transcripts (share of errors) & 210 (1.3\%) & \textbf{1{,}858 (14.0\%)} \\
+\WER{} on 1--2\,s / 2--3\,s clips & 25.0 / 15.0 & \textbf{35.7 / 19.8} \\
+\WER{} on 20--35\,s / $>$35\,s clips & 22.9 / 20.4 & \textbf{20.8 / 18.2} (better) \\
+By etiology: ALS / CP / DS / PD / stroke & 15.7 / 29.3 / 25.6 / 13.7 / 17.9 & 18.4 / 34.8 / 29.5 / \textbf{11.5} / 22.9 \\
+Worst-10\% speakers' share of errors & 22.3\% & 22.3\% \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The first lesson is about the instrument: the same model scores 18.2 / 12.1 on \devk{} and
+20.1 / 14.0 on \fulldev, so \textbf{\fulldev{} is about two points harder}. From here on,
+\fulldev{} is the reference.
+
+\subsection{Diagnosis}
+
+\paragraph{1. Deletions, not hallucinations.} The two models fail in opposite ways. The
+transducer emits blank when unsure, so it deletes (7.6\% of reference words, 904 empty
+outputs, 1{,}858 truncated transcripts); Moonshine's autoregressive decoder loops instead (355
+runaways, 4.0\% insertions). A natural decode-time remedy is a \textbf{blank penalty}: subtract
+a constant from the blank logit of the RNN-T joint (and of the CTC head) before the greedy
+arg-max (\code{pilots/p9_blank_penalty.py}). Decoding stays greedy and streaming. On \devk{}
+with penalty 1.5: \WER{} 18.18 $\rightarrow$ 17.72, \textbf{\CER{} 12.11 $\rightarrow$ 11.27};
+deletions (measured as the length deficit) 7.4\% $\rightarrow$ 3.8\%. But most of the forced
+words are wrong, so the dropped words are genuinely hard audio, not just a blank bias. CTC
+barely moves (20.75 $\rightarrow$ 20.68). (On the later v3 model, a penalty of 1.0 gave a small
+free gain, 11.84 $\rightarrow$ 11.62 at 560\,ms and 12.59 $\rightarrow$ 12.29 at 160\,ms on
+\devk, while 1.5 and 2.5 were worse.)
+
+\paragraph{2. Numbers were never trained.} The FastConformer tokenizer has no digits, and the
+training-manifest builder (\code{make_train_manifest}) had dropped every Train reference
+containing a digit: \textbf{144 hours, 43{,}687 utterances} of reminders, times, phone numbers
+and doses. The model therefore writes numbers as words, and the official normalizer then
+merges them differently from the reference (``six thirty'' $\rightarrow$ ``630'' against the
+reference ``6 30''). Dev references with digits make up 24\% of reference words and score
+22.4 \WER{} against 19.3 for the rest.
+
+\paragraph{3. Long clips were never trained.} The 20\,s duration cap had dropped 79\,h of
+20--60\,s clips and 15\,h over 60\,s. So ``all data'' was \textbf{412.9 of 653.6 hours}.
+
+\paragraph{4. Audio codec.} Opus at the default bitrate costs +0.57 \WER{} on \devk{} (18.18
+$\rightarrow$ 18.75), so training audio stays in lossless FLAC.
+
+\paragraph{Fixes started.} Digit tokens were added to the vocabulary with all trained weights
+kept (\code{pilots/vocab_digits.py}, verified 200/200 identical transcripts on both heads with
+the digits suppressed); digit-reference training data was prepared (72.6\,h $\le$ 20\,s, four
+FLAC shards, 3.7\,GB on Ada); longer clips were next.
+
+\begin{lessonbox}[Lessons from the first full-Dev analysis]
+\begin{itemize}
+  \item Two models with similar \WER{} can fail in opposite ways; error anatomy, not a single
+    number, tells you what to fix.
+  \item The largest problems were not modelling problems but \emph{silent data loss}: a
+    third of the training audio, including whole categories of content (numbers, long
+    clips), had never been seen.
+  \item Decode-time tricks such as a blank penalty trade deletions for substitutions; they
+    help \CER{} more than \WER{} when the deleted audio is genuinely hard.
+\end{itemize}
+\end{lessonbox}
+
+\section{Training recipe v2: data and vocabulary guards}\label{sec:pilots-v2}
+
+\subsection{Guards so that silent data loss cannot recur}
+
+Recipe v2 (written 10 November) adds a check at every stage where data could disappear
+unnoticed (Table~\ref{tab:pilots-v2-guards}).
+
+\begin{table}[ht]
+\centering\small
+\caption{Recipe v2 guards.}\label{tab:pilots-v2-guards}
+\begin{tabularx}{\textwidth}{@{}p{2.2cm}p{5.6cm}X@{}}
+\toprule
+Step & What & Check \\
+\midrule
+Manifest & \code{pilots/make_train_manifest.py}: target = normalized first reference (digits and
+  symbols kept), 0.5--90\,s, references with an UNK mark excluded & writes an audit file
+  (kept / excluded hours by reason) and \textbf{refuses to write if more than 5\% of Train audio
+  is excluded}. Old recipe (a--z only, 20\,s): refused. New: \textbf{635.3 of 653.6\,h kept}
+  (2.8\% excluded: 15\,h over 90\,s, 3.2\,h UNK), 133.8\,h with digits \\
+Vocabulary & \pilotsflag{add-digit-tokens} $\rightarrow$ \code{pilots/vocab_digits.py}: +17 pieces
+  (0--9 . \% \$ \pounds{} \texteuro{} \textcent{} +), vocabulary 1024 $\rightarrow$ 1041, every
+  trained weight kept, new rows warm-started from the spoken words & with the new pieces
+  suppressed, 200/200 identical transcripts on both heads; 0 of 296{,}825 targets tokenize to
+  \code{<unk>} \\
+Coverage guard & \code{p1_adapt} tokenizes every training target before training &
+  \textbf{stops if any target contains \code{<unk>}} (\pilotsflag{max-unk-pct}, default 0) \\
+Long clips & \pilotsflag{batch-duration} (Lhotse duration buckets) instead of a fixed batch size;
+  \pilotsflag{mix} honours \pilotsflag{max-duration} & \pilotsflag{batch-duration} must be at least
+  \pilotsflag{max-duration}; \pilotsflag{mix} \textbf{refuses if more than 1\% of a source lies outside
+  0.5\,s to the maximum} (\pilotsflag{max-skip-pct}) and logs skipped hours \\
+Continue training & \pilotsflag{base-model} accepts a \code{.nemo} file & --- \\
+Evaluation & \fulldev{} (47{,}929), greedy, plus \code{SAPC/moonshine/analyze.py} (error types,
+  empty outputs, duration, etiology, speakers) & compare against Moonshine Tiny RL greedy with
+  the same tool \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+A local end-to-end smoke test (laptop RTX 4050, 317 clips including digits and 30--45\,s clips,
+12 steps) passed all guards and ran both training and streaming evaluation.
+
+The vocabulary extension deserves a word. Adding output tokens to a trained model normally
+changes its outputs, because the softmax now spreads mass over more symbols. Here every
+trained weight is kept, the new output rows are initialized from the spoken forms of the
+digits, and the proof of non-interference is behavioural: with the new pieces suppressed, the
+model produces exactly the same transcripts as before on 200 of 200 test utterances on both
+heads.
+
+\subsection{The correction: v2 still had a 20-second cap}
+
+On 11 November the mix log of the v2 run (job 69655) revealed that it had used 478.2 hours of
+SAPC, not the 591.6 hours expected: \code{build_mix} inside \code{p1_adapt} had its own
+hard-coded 20\,s cap, separate from the manifest and \pilotsflag{max-duration}. Recipe v2 therefore
+did \textbf{not} train on clips over 20\,s; its gain comes from the numbers, the digit
+vocabulary and more steps. \code{build_mix} now uses \pilotsflag{max-duration}, reports skipped
+hours and refuses to run if more than 1\% of a source is skipped. The first run with long clips
+was job 69841 (v3), which then exposed the memory cost of 60--90\,s clips
+(Section~\ref{sec:pilots-infra}).
+
+\begin{pitfallbox}[Pitfall: two caps for the same quantity]
+The duration limit existed in three places (manifest, command-line option, mixing function),
+and only two of them had been changed. A guard that checks the \emph{output} of the whole
+pipeline (hours actually mixed, against hours expected) catches this class of bug; a guard
+on each component does not.
+\end{pitfallbox}
+
+\subsection{Recipe v2 results}
+
+Recipe v2 continued the large all-data model for only 8{,}000 further steps (about 0.6 epoch)
+on 478.2\,h SAPC ($\le$ 20\,s, including about 73\,h with numbers) + 100\,h LibriSpeech, with the
+digit vocabulary (job 69655).
+
+On \devk: RNN-T \textbf{15.0 / 13.6 / 13.4} \WER{} at 160 / 560\,ms / 1.12\,s (was 15.7 / 15.0 /
+14.3); CER 10.1 / 9.3; CTC 560\,ms 15.4 / 9.3. Per etiology at 560\,ms: Parkinson's 8.6, ALS 11.3,
+stroke 14.4, Down syndrome 20.8, cerebral palsy 24.1. Duration-bucketed batches also train
+2.4$\times$ faster (0.58 vs 1.4\,s per step).
+
+\begin{table}[ht]
+\centering\small
+\caption{Recipe v2 model on \fulldev{} (47{,}929 recordings, greedy, \WER{} \% unless noted).}\label{tab:pilots-v2-fulldev}
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Setting & \WER & \CER & ALS & CP & DS & PD & Stroke & Macro \WER \\
+\midrule
+RNN-T 160\,ms & 16.5 & 11.6 & 14.8 & 28.6 & 23.5 & 9.7 & 18.3 & 19.0 \\
+RNN-T 560\,ms & 15.6 & 10.9 & 13.9 & 27.2 & 22.4 & 9.2 & 16.7 & 17.9 \\
+CTC 160\,ms & 19.3 & 11.8 & 16.7 & 32.6 & 29.0 & 11.2 & 24.1 & 22.7 \\
+CTC 560\,ms & 17.7 & 10.8 & 15.4 & 30.1 & 26.4 & 10.4 & 21.1 & 20.7 \\
+\textbf{RNN-T 560\,ms + CTC if empty} & \textbf{15.5} & \textbf{10.8} & 13.7 & 27.1 & 22.4 & 9.2 & 16.7 & 17.8 \\
+Moonshine Tiny RL (greedy) & 18.7 & 12.8 & 15.7 & 29.3 & 25.6 & 13.7 & 17.9 & 20.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item At 560\,ms, v2 beats Moonshine Tiny RL on \textbf{every etiology}.
+  \item Error types, RNN-T 560\,ms (\% of reference words): substitutions 8.6, deletions 5.9,
+    insertions 1.2 (Moonshine: 13.3 / 3.0 / 4.0). Deletions fell from 6.7 (large all-data
+    model) but are still twice Moonshine's; 845 empty outputs remain; 1--2\,s clips score
+    27.0 against Moonshine's 25.0.
+  \item \textbf{CTC fallback for empty RNN-T output.} Both heads share the encoder, so when the
+    RNN-T hypothesis is empty the CTC hypothesis is available at no extra compute (still
+    greedy). It fills 527 of the empty transcripts: \WER{} 15.59 $\rightarrow$ 15.53, \CER{}
+    10.93 $\rightarrow$ 10.81. Adopted for the package.
+\end{itemize}
+
+\section{Full-Dev diagnosis of the large all-data model}\label{sec:pilots-diagnosis}
+
+In parallel (11 November) the large all-data model, which predates recipe v2, was put through
+the same \fulldev{} analysis. Scored on \fulldev, greedy: RNN-T 17.8 / 12.3 at 160\,ms and
+\textbf{16.9 / 11.7 at 560\,ms}; CTC 20.4 / 12.5 at 160\,ms and 18.9 / \textbf{11.5} at 560\,ms.
+Per etiology, RNN-T 560\,ms: Parkinson's 9.9, ALS 15.2, stroke 18.3, Down syndrome 24.8,
+cerebral palsy 29.2. (The analysis tool reports the 160\,ms settings as 17.8 / 12.4 and CTC
+20.5 / 12.6, Table~\ref{tab:pilots-anatomy2}; the small differences are as recorded in the
+log.)
+
+\begin{table}[ht]
+\centering\small
+\caption{Error anatomy, \fulldev{} (greedy), 11 November, large models. S / D / I as \% of reference words; runaway as share of errors.}\label{tab:pilots-anatomy2}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Model & \WER & \CER & Exact & Empty & S / D / I & Trunc. & Runaway \\
+\midrule
+Moonshine Tiny RL & 18.7 & 12.8 & 61.5\% & 6 & 13.3 / 3.0 / 4.0 & 210 & 9.0\% \\
+50/50, RNN-T 160\,ms & 20.1 & 14.0 & 48.8\% & 904 & 11.3 / 7.6 / 1.4 & 1{,}858 & 0.6\% \\
+\textbf{All-data, RNN-T 160\,ms} & \textbf{17.8} & \textbf{12.4} & 54.2\% & 867 & \textbf{9.9} / 6.7 / 1.4 & 1{,}651 & 0.7\% \\
+All-data, CTC 160\,ms & 20.5 & 12.6 & 44.3\% & 349 & 14.0 / 4.8 / 2.0 & 678 & 1.3\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{The first model to beat Moonshine Tiny RL on \fulldev, greedy, while truly
+    streaming} (17.8 vs 18.7 \WER, 12.4 vs 12.8 \CER). Substitutions are much lower (9.9 vs
+    13.3), and it does not loop.
+  \item It is still worse on clips under 8\,s (1--2\,s: 29.7 vs 25.0) and on ALS, CP, DS and
+    stroke; better above 8\,s and on Parkinson's (10.4 vs 13.7).
+  \item \textbf{Where the deletions come from:} ordinary utterances 61.6\%, \textbf{references
+    with digits 26.2\%} (7{,}304 deletions plus 12.8k substitutions, the number-format
+    problem recipe v2 fixes), empty outputs 11.6\%. Moonshine also fails those 867 empty-output
+    clips (79.7 \WER), so they are mostly unintelligible audio.
+  \item Deletions are spread through utterances (start 14\% / middle 64\% / end 23\%; Moonshine
+    10 / 61 / 28), so it is not an end-of-stream flush problem; but long runs are more common
+    (532 runs of 5+ deleted words vs 88): the model skips whole unclear stretches.
+  \item \textbf{A target difference was found.} The project trains on the first reference
+    (with disfluencies and partial words such as ``w''); Moonshine trained on the raw
+    transcript with partial words removed. The A/B test (job 69565: 50/50 recipe, the second,
+    disfluency-free reference as target, everything else identical to 64744) answered it:
+    RNN-T 18.6 / 17.9 \WER{} at 160 / 560\,ms against 18.2 / 17.0, and CER 13.2 / 12.9 against
+    12.1 / 11.5. Partial-word targets are not the cause of the deletions; the first reference
+    stays.
+\end{itemize}
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,width=\textwidth,height=6.2cm,bar width=7pt,
+  symbolic x coords={PD,ALS,Stroke,DS,CP},xtick=data,ymin=0,ymax=40,
+  ylabel={\fulldev{} \WER{} (\%)},enlarge x limits=0.15,
+  legend style={font=\footnotesize,at={(0.5,1.03)},anchor=south,legend columns=3,cells={anchor=west}},
+  tick label style={font=\small},label style={font=\small},
+  nodes near coords,every node near coord/.append style={font=\tiny,rotate=90,anchor=west}]
+\addplot[fill=gray!50,draw=gray] coordinates {(PD,13.7)(ALS,15.7)(Stroke,17.9)(DS,25.6)(CP,29.3)};
+\addplot[fill=note!60,draw=note] coordinates {(PD,11.5)(ALS,18.4)(Stroke,22.9)(DS,29.5)(CP,34.8)};
+\addplot[fill=accent!45,draw=accent] coordinates {(PD,9.9)(ALS,15.2)(Stroke,18.3)(DS,24.8)(CP,29.2)};
+\addplot[fill=good!60,draw=good] coordinates {(PD,9.2)(ALS,13.9)(Stroke,16.7)(DS,22.4)(CP,27.2)};
+\legend{Moonshine Tiny RL (greedy),Large 50/50 RNN-T 160\,ms,Large all-data RNN-T 560\,ms,Recipe v2 RNN-T 560\,ms}
+\end{axis}
+\end{tikzpicture}
+\caption{Per-etiology \fulldev{} \WER, greedy. Every step helps every group, but the ordering
+PD $<$ ALS $<$ stroke $<$ DS $<$ CP never changes.}\label{fig:pilots-etio-fulldev}
+\end{figure}
+
+\section{A first look at Track 2 latency}\label{sec:pilots-latency}
+
+Choosing between 160\,ms and 560\,ms lookahead required the challenge's own latency
+measure; the details are the subject of Chapter~\ref{ch:latency}, but the first measurements
+(11 and 15 November) shaped the decisions in this chapter and are summarized here.
+
+\paragraph{Track 2 rules that matter.} CPU only; 15{,}000\,s of total compute per submission;
+audio arrives in 100\,ms chunks (1{,}600 samples). The primary accuracy metric is \CER, with
+\WER{} also reported. Latency is a separate Pareto axis,
+\begin{equation}
+  \text{latency} = \tfrac{1}{2}\bigl(\operatorname{median}\TTFT\text{-stable} +
+  \operatorname{median}\text{TTLT}\bigr),
+\end{equation}
+where \TTFT-stable is the time from speech onset (from forced alignment) until the first word
+has settled to its final value and TTLT is the time from the end of the audio to the final
+transcript. Submissions are rejected if streaming and batch final transcripts differ or if a
+stable first word is emitted before speech onset. Reference packages: Moonshine Tiny 945\,ms
+(\TTFT-stable 1{,}720\,ms, TTLT 171\,ms); a 5M CTC package 379\,ms.
+
+\paragraph{Measurements.} With the official evaluator on the 123-recording Dev streaming subset
+(PyTorch CPU, 4 cores, one model thread, greedy), the large all-data model scored a Pareto
+latency of \textbf{676\,ms at 160\,ms} lookahead and \textbf{773\,ms at 560\,ms}: the larger
+lookahead costs about +100\,ms, not +560\,ms, because \TTFT-stable is dominated by the first
+word's own duration and TTLT stays near compute time (the tail is flushed at the end of the
+input). Both settings beat the Moonshine Tiny package. A last-word truncation (NeMo's buffer
+dropping a tail shorter than one subsampling window, 6/123 recordings at 160\,ms) was fixed by
+a tail-flush option. The v2 model with that option scored RNN-T 560\,ms \textbf{13.37 / 9.07}
+(\WER{} / \CER) on the 123 clips at 786\,ms Pareto latency. The compute budget, however, showed
+that for a Dev-sized test set only the 560\,ms settings come close to 15{,}000\,s and that a
+roughly $2\times$ speed-up (INT8) is required; dynamic INT8 of the encoder and prediction
+network then brought the estimate to about 9{,}600\,s for RNN-T 560\,ms. Hence
+\textbf{560\,ms became the operating point}.
+
+\section{Generalization across etiologies}\label{sec:pilots-etiology}
+
+\subsection{The objective}
+
+From 15 November the project added a second objective: \textbf{the model should have similar
+\WER{} and \CER{} across the five disorders}. A low overall \WER{} can hide a model that works
+well for the most common, mildest group and poorly for the rest. From then on every \fulldev{}
+evaluation reports, per etiology, \WER{} and \CER, the \textbf{macro-average over etiologies}
+(each disorder weighted equally, regardless of its number of recordings), the \textbf{worst
+etiology}, and the worst/best ratio.
+
+\subsection{Baseline}
+
+\begin{table}[ht]
+\centering\small
+\caption{Etiology baseline: v2 model, \fulldev, RNN-T 160\,ms (overall 16.5 / 11.6). Median and
+p90 are per-speaker \WER; ``$>$30\%'' counts Dev speakers above 30\% \WER; Train hours are clips
+$\le$ 60\,s.}\label{tab:pilots-etio-base}
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+Etiology & Spk. & \WER & \CER & Median & p90 & $>$30\% & Train h & Share \\
+\midrule
+Parkinson's & 35 & 9.7 & 5.8 & 7.4 & 16.3 & 1 & 196.7 & 34.2\% \\
+ALS & 29 & 14.8 & 10.6 & 8.2 & 33.4 & 5 & 119.0 & 20.7\% \\
+Stroke & 12 & 18.3 & 13.0 & 12.2 & 22.1 & 2 & 59.3 & 10.3\% \\
+Down syndrome & 20 & 23.5 & 17.1 & 21.6 & 46.6 & 4 & 87.6 & 15.2\% \\
+Cerebral palsy & 28 & 28.6 & 21.6 & 27.8 & 54.5 & 13 & 112.1 & 19.5\% \\
+\midrule
+\textbf{Macro-average} & & \textbf{19.0} & \textbf{13.6} & & & & & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The worst/best \WER{} ratio is 2.9. The speaker statistics show two different kinds of
+difficulty. For ALS and stroke, the \emph{median} speaker is fine (8.2 and 12.2) and a few
+severe speakers drive the average: five ALS speakers above 30\% \WER{} carry 47\% of the ALS
+errors. For cerebral palsy and Down syndrome, the \emph{typical} speaker is hard (median 27.8
+and 21.6). And the easiest etiology, Parkinson's, has the most training audio (34.2\% of the
+hours).
+
+\subsection{Levers}
+
+\begin{table}[ht]
+\centering\small
+\caption{Levers for the etiology gap, as planned on 15 November.}\label{tab:pilots-etio-levers}
+\begin{tabularx}{\textwidth}{@{}Xp{4.2cm}@{}}
+\toprule
+Lever & Status \\
+\midrule
+Etiology-weighted sampling (\code{p1_adapt} \pilotsflag{group-shares}, Lhotse multi-source mux; verified:
+  20{,}000 draws within 0.7 points of the target hour shares). Arm B: CP 26 / DS 22 / ALS 15 /
+  PD 15 / stroke 12 / typical 10 (\% of hours), i.e.\ CP $\times$1.6, DS $\times$1.7,
+  PD $\times$0.5 versus natural & job 81101 (\code{run_v3_bal}) \\
++ three-way speed perturbation 0.9 / 1.0 / 1.1 (\pilotsflag{perturb-speed}) & job 81106
+  (\code{run_v3_bal_sp}) \\
+Natural-distribution baseline, same schedule & job 81084 (\code{run_v3}) \\
+Remaining SAPC audio: 39.7\,h $\le$ 60\,s (PD 16.4, ALS 8.4, CP 7.1, DS 4.6, stroke 3.3) & uploaded
+  15 November; all four arms train on 614.5\,h \\
+External data: TORGO (about 5.5\,h dysarthric, 8 speakers, CP/ALS, research licence) is the only
+  freely downloadable English dysarthric corpus found; UASpeech is request-only; no open
+  English Down-syndrome corpus (PRAUTOCAL is Spanish) & TORGO arm planned (download on the
+  compute node; nothing uploaded) \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The v3 arms were later restarted after out-of-memory failures and finished as jobs 81512
+(natural), 81513 (rebalanced), 81204 and 81205 (with speed perturbation); their results
+appear in the summary table and in Chapter~\ref{ch:large}.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,width=\textwidth,height=6.4cm,bar width=6pt,
+  symbolic x coords={PD,ALS,Stroke,DS,CP},xtick=data,ymin=0,ymax=68,
+  ylabel={\devk{} \WER{} (\%)},enlarge x limits=0.15,
+  legend style={font=\footnotesize,at={(0.5,1.03)},anchor=south,legend columns=3,cells={anchor=west}},
+  tick label style={font=\small},label style={font=\small}]
+\addplot[fill=gray!40,draw=gray] coordinates {(PD,22.2)(ALS,38.3)(Stroke,44.9)(DS,59.2)(CP,61.9)};
+\addplot[fill=bad!40,draw=bad] coordinates {(PD,21.6)(ALS,27.22)(Stroke,28.16)(DS,39.2)(CP,49.5)};
+\addplot[fill=note!60,draw=note] coordinates {(PD,10.0)(ALS,13.8)(Stroke,19.8)(DS,27.1)(CP,31.1)};
+\addplot[fill=accent!45,draw=accent] coordinates {(PD,9.2)(ALS,11.8)(Stroke,16.7)(DS,22.9)(CP,27.6)};
+\addplot[fill=good!60,draw=good] coordinates {(PD,8.6)(ALS,11.3)(Stroke,14.4)(DS,20.8)(CP,24.1)};
+\legend{P0 medium zero-shot (best setting),P1-A medium RNN-T 80\,ms,Large 50/50 RNN-T 560\,ms,Large all-data RNN-T 560\,ms,Recipe v2 RNN-T 560\,ms}
+\end{axis}
+\end{tikzpicture}
+\caption{Per-etiology \devk{} \WER{} across the pilots of this chapter. Settings differ
+between bars (see legend); the figure shows the trajectory, not a controlled comparison.}\label{fig:pilots-etio-dev1000}
+\end{figure}
+
+\section{Data and infrastructure issues found along the way}\label{sec:pilots-infra}
+
+Several of the most consequential discoveries of this period were not about models at all.
+Table~\ref{tab:pilots-infra} lists the data and infrastructure problems recorded in the
+findings log together with their effect and fix; Table~\ref{tab:pilots-ops} adds the
+operational findings that the log records in its summary table. Chapter~\ref{ch:infra}
+describes the resulting infrastructure in full.
+
+\begin{small}
+\begin{longtable}{@{}p{4.6cm}p{5.0cm}p{5.4cm}@{}}
+\caption{Data and infrastructure issues found and fixed.}\label{tab:pilots-infra}\\
+\toprule
+Issue & Effect & Fix \\
+\midrule
+\endfirsthead
+\toprule
+Issue & Effect & Fix \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Common Voice ids in the Open ASR Leaderboard mirror repeat across speakers reading the same
+sentence (5{,}673 duplicates in 16{,}334 rows) & files were overwritten, audio no longer matched
+text, a 3\,s sentence was stored as 105.7\,s: \textbf{a 58\% ``\WER'' was a data artifact} & name
+files by parquet shard and row; regenerate as \code{esb_common_voice_v2} (job 60105) \\
+OpenSLR downloads from Ada ran at 0.0--0.2\,MB/s & a 4\,h fetch job timed out with 3 of 5
+LibriSpeech archives & use the Hugging Face mirror of LibriSpeech: 8--25\,MB/s \\
+NeMo 3.0's RNN-T loss is JIT-compiled by numba; with \code{cuda-bindings} 13 it emitted PTX 8.8,
+which numba 0.68 failed to compile & every P1 job crashed at the first training step &
+torchaudio's CUDA RNN-T loss as a drop-in (matches a per-utterance reference on padded
+batches) \\
+One compute node's local disks were 100\% full (other users) & staging silently fell back to
+reading audio that exists only inside tar shards, then crashed & fail fast with a clear
+message; exclude that node; size the requirement from the actual archives \\
+\code{/share1} personal quota exhausted at about 0.5\,GB & the first 72\,GB transfer stalled &
+project moved to \code{/home2} (50\,GB); 100\,h subset as tar shards \\
+The bf16 support check (\code{is_bf16_supported}) counts emulated bf16 & \pilotsflag{precision auto} picked
+slow, emulated bf16-mixed on pre-Ampere 2080~Ti / 1080~Ti for every P1 arm & \code{auto} now
+requires sm\_80+; matched follow-ups pass \pilotsflag{precision bf16-mixed} explicitly \\
+A node where \code{nvidia-smi} lists the GPU but CUDA initialization fails (``CUDA unknown
+error'') & P6d job 60392 and P1 job 60393 died within minutes & node excluded;
+\code{pilot.sbatch} now checks \code{torch.zeros(1).cuda()} before running and exits with code 5
+naming the node \\
+NeMo's CUDA-graph RNN-T decoder (\code{greedy_batch}, \code{loop_labels=False}) needs a newer
+driver than Ada's & insufficient-driver CUDA error; P6c job 60314 crashed & disable
+\code{use_cuda_graph_decoder} for that variant; label looping falls back to PyTorch CUDA graphs
+automatically \\
+\end{longtable}
+\end{small}
+
+\begin{small}
+\begin{longtable}{@{}p{4.6cm}p{10.6cm}@{}}
+\caption{Operational findings recorded in the summary table.}\label{tab:pilots-ops}\\
+\toprule
+Finding & Detail and remedy \\
+\midrule
+\endfirsthead
+\toprule
+Finding & Detail and remedy \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Lhotse runs did not exit on Ada & Job 69655 finished and printed \code{P1_DONE}, then sat until
+Slurm's 3\,h limit; job 69841 did the same after a crash. \code{p1_adapt} now leaves through
+\code{os._exit} after flushing; without it, self-chaining of jobs could never trigger. \\
+Clips of 60--90\,s exhaust GPU memory & The RNN-T loss on the large model needs more than 10\,GB
+for them (job 69841: peak 10.2\,GB, out of memory at step 375 on an 11\,GB GTX 1080~Ti). They are
+16.8\,h (2.8\% of SAPC), so training is capped at 60\,s (batch duration 60\,s $\times$ 6). An
+out-of-memory error then saved a checkpoint and handed over to the next chained job. \\
+Sampler position not restored on resume & With a fixed seed every chained job would replay the
+same batches; the seed is now the Slurm job id. \\
+Ada allows 4-day jobs & QoS \code{medium} has a 5{,}760-minute per-job wall limit; the 3\,h limit
+was self-imposed in \code{pilot.sbatch}. Jobs became 2-day jobs, one per run. Memory requests
+are converted to CPUs (32\,GB $\rightarrow$ 12 CPUs), which had capped concurrency at three
+jobs; 22\,GB $\rightarrow$ 8 CPUs. \\
+Checkpoint upload to the private model repository at about 0.4\,MB/s & 1.84\,GB takes about an
+hour, far too slow to sit between chained jobs. Snapshots are now uploaded from a background
+thread every 3\,h; training never waits (job 81082). \\
+The out-of-memory hand-over was the wrong design once uploads were slow & Arms 81202 (natural)
+and 81203 (rebalanced), at a 60\,s cap, hit CUDA OOM at steps 4{,}024 and 2{,}922; the safety
+net began a \emph{blocking} 1.84\,GB upload at about 0.2\,MB/s, leaving both GPUs idle for over an
+hour. Training now skips the oversized batch and continues in-process (\code{safe_training_step}
+/ \code{safe_backward}, tested with simulated forward and backward OOM). Both arms restarted
+with the 54\,s cap of the speed arms (jobs 81512, 81513). \\
+Local machine crashes and hangs were not a GPU fault & 15\,GB RAM with about 10\,GB used by
+desktop applications: a full-Dev evaluation plus a training smoke test exhausted memory and
+froze the laptop (hard reboot on 15 November; no GPU error in the kernel log). The laptop also
+suspends, and a CUDA job spanning suspend/resume hangs or dies with an illegal-address error.
+Rules: one local GPU job at a time, inside a memory-capped \code{systemd-run} scope with sleep
+inhibited; training smoke tests run on Ada. \\
+GPU idle time between generations (18 Nov) & The v3 arms ended on 16 November around 02:10 UTC
+and the GPUs sat idle about 2.4 days until relaunched by hand. Fix: a job queue on Ada
+(\code{slurm/queue}) filled by every pilot job when it starts and ends (\code{fill_queue}), and
+\pilotsflag{base-model best:<job ids>} picks the best finished run at job start. GPU utilization is
+logged every minute. \\
+Another idle gap (19 Nov) & GPUs idle 06:39--16:05 IST: the v4 arms predated the queue filler
+and the laptop watcher died with the session. From v5 on, each job starts the queue itself
+when it ends. A bug in \code{fill_queue} (it ignored its own job when checking a group's
+wait condition) was fixed for jobs started afterwards. \\
+Storage full (19 Nov) & The 50\,GB \code{/home2} quota was full and \code{/share1} is not mounted
+on compute nodes. The ESB test sets (3.3\,GB, re-downloadable) were dropped; full-Dev evaluation
+moved to the CPU desktop, and Ada keeps \devk{} for checkpoint selection. \\
+\end{longtable}
+\end{small}
+
+\begin{lessonbox}[Lessons from the infrastructure]
+\begin{itemize}
+  \item Every 58\% ``\WER'' deserves suspicion: on Common Voice it was a file-naming
+    collision, not a model failure.
+  \item Silent fallbacks (staging, precision selection, duration caps) are more dangerous
+    than crashes. Prefer guards that fail loudly.
+  \item The scarce resource was GPU time, and the biggest waste was idle time between
+    experiment generations, not per-job overhead; automation of the queue paid for itself
+    immediately.
+\end{itemize}
+\end{lessonbox}
+
+\section{Summary: what works and what doesn't}\label{sec:pilots-summary}
+
+The findings log condenses everything into one table of verdicts. It is reproduced here, in
+roughly chronological order and grouped by period, with the infrastructure rows moved to
+Section~\ref{sec:pilots-infra}. The verdict labels are those of the log (``works'',
+``doesn't'', ``trade-off'', ``found'', ``ruled out'', ``correction'' and so on). Unless stated,
+\WER{} is on \devk; rows from 18--19 November concern the v3 and v4 recipes covered in
+Chapter~\ref{ch:large}.
+
+\begin{small}
+\begin{longtable}{@{}p{1.9cm}p{10.6cm}p{2.5cm}@{}}
+\caption{Verdicts from the findings log.}\label{tab:pilots-summary}\\
+\toprule
+Verdict & Finding & Evidence \\
+\midrule
+\endfirsthead
+\toprule
+Verdict & Finding & Evidence \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{3}{@{}l}{\textit{Pilot period (medium model)}} \\
+\addlinespace
+Caveat & Zero-shot model works only at its single trained context (\code{[70,13]}, 1.12\,s
+  lookahead). & P0 \\
+Works & Short adaptation fixes low latency: RNN-T 80\,ms from 60.1\% to \textbf{30.3\%} after
+  4{,}000 steps (53 min) on 100\,h SAPC. & P1-A vs P0 \\
+Works & Dysarthric data, not just low-latency fine-tuning, fixes dysarthric \WER: 100\,h
+  LibriSpeech gives 44.0 / 46.2 (160 / 80\,ms) versus 29.0 / 30.3 for 100\,h SAPC; of the
+  60.1 $\rightarrow$ 30.3 gain about 14 points are latency adaptation and 16 dysarthric data. &
+  P1-L vs P1-A \\
+Works & RNN-T head beats CTC by 3--4 points at every latency. & P0, P1-A \\
+Doesn't & CTC-only training: no better than the hybrid model's CTC head (34.7 vs 33.9 at 80\,ms). &
+  P1-B vs P1-A \\
+Doesn't & A short 0.64\,s attention history costs about 7 points (37.4 vs 30.3, RNN-T 80\,ms); long
+  context matters for dysarthric speech. & P1-C vs P1-A \\
+Trade-off & Dysarthric-only training costs 1.4--5.1 points on typical speech versus matched clean
+  training at 160\,ms (test-clean 7.9 vs 5.4; AMI 33.9 vs 32.5) while gaining 15 points on
+  dysarthric speech (29.0 vs 44.0). & P2 SAPC-100 vs Libri-100 \\
+Works & \textbf{Half the dysarthric data is enough when mixed with clean speech}: 50/50 matches
+  100\,h SAPC (28.9 vs 29.0 at 160\,ms; 30.8 vs 30.3 at 80\,ms); within 0.4 for ALS, CP, PD at
+  80\,ms but worse for DS (43.4 vs 39.2) and stroke (34.1 vs 28.2). & P1-M vs P1-A \\
+Works & \textbf{Best recipe of the pilot period: 50\,h SAPC + 50\,h LibriSpeech}: same dysarthric
+  \WER{} as 100\,h SAPC and near-clean typical-speech \WER{} (test-clean 5.7 vs 5.4 Libri-100 and
+  7.9 SAPC-100); best of all arms on AMI (30.1), VoxPopuli (13.7), Earnings-22 (26.6). &
+  P1-M, P2 \\
+Same as 50/50 & 100\,h SAPC + 100\,h LibriSpeech: 29.1 / 31.2 vs 29.0 / 30.3 for SAPC alone;
+  typical speech matches the 50/50 mix (test-clean 5.8, AMI 30.4). Same step budget, so each
+  source is seen half as often. & P1-S+L vs P1-A \\
+Works & Longer training helps a little: 50/50 at 6{,}000 steps (time-capped, LR not fully
+  decayed) 28.4 / 29.3 (160 / 80\,ms) vs 28.9 / 30.8. & P1 60404 \\
+Doesn't & Too little dysarthric data: 25\,h SAPC + 75\,h LibriSpeech gives 31.3 / 32.5 vs
+  28.9 / 30.8. & P1 60394 \\
+Works & \textbf{Weight averaging} (WiSE-FT style) of SAPC-100 and Libri-100 at $\alpha=0.8$ keeps
+  dysarthric \WER{} (29.1 vs 29.0) and recovers 40--60\% of the typical-speech loss (test-other
+  14.9 vs 17.1, VoxPopuli 15.1 vs 16.8). Training-free. & P5-interp \\
+Works & Per-channel INT8 weights are lossless (45.87 vs 45.99). & P5 quant \\
+Works & INT8 is safe with \textbf{per-token} dynamic activations: W8A8 lossless (45.91 vs 45.99). &
+  P5 actq \\
+Doesn't & SmoothQuant hurts: +2.8 points at $\alpha=0.5$, +9.4 at 0.8; weights are already
+  heavy-tailed. & P5 actq \\
+Doesn't & ``Super weights'': none found. Zeroing any single top-scoring weight moves \WER{} by
+  $\le 0.6$ (same as matched random controls); zeroing all 20 costs +0.4. & P5 super \\
+Doesn't & Keeping outlier weights exact at INT4: no gain (49.16 vs 49.20); clipping $\pm 0.4$
+  (noise). & P5 quant \\
+Doesn't & Offline batching is not the cause of the streaming gap; \code{pad_and_drop_preencoded}
+  makes streaming worse (38.7 vs 37.6). & P6 \\
+Superseded & Earlier claim: ``offline masked inference is optimistic by 3.5--7.6 points versus
+  true streaming''. The gap was a harness artifact; offline masked \WER{} is the streaming \WER. & P6c \\
+Found & \textbf{Cache-aware streaming matches offline} (33.81 vs 33.68 on 80 utterances;
+  chunked decoding identical to one-pass). The ``gap'' came from \code{transcribe()} leaving
+  encoder submodules in training mode (dropout on); \code{model.eval()} before streaming fixes
+  it. & P6b--P6e \\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{Scaling up (large model, all data, recipe v2)}} \\
+\addlinespace
+Works & \textbf{Model size}: the 114M model with the same 50/50 recipe and 4{,}000 steps reaches
+  18.2 at 160\,ms and 17.0 at 560\,ms (medium: 28.9); streaming identical to offline on 40/40 at
+  560\,ms. Per etiology at 560\,ms: PD 10.0, ALS 13.8, stroke 19.8, DS 27.1, CP 31.1. Trained in
+  1.85\,h on one GTX 1080~Ti (fp32). & P1 64744 \\
+Works & All data helps the medium model by about 4 points (12{,}000 steps): 24.8 / 22.5 at
+  160 / 560\,ms vs 28.4 at 100\,h; still far behind the large model on 100\,h (18.2). Streaming =
+  offline on 40/40. & P1 68066 \\
+Works & \textbf{All data on the large model}: 15.7 / 15.0 / 14.3 at 160 / 560\,ms / 1.12\,s; CER
+  10.6 / 10.0; CTC CER 9.9 at 560\,ms; $-2.5$ vs the 50/50 large model at 160\,ms. Streaming =
+  offline on 38--40 of 40. Per etiology at 560\,ms: PD 9.2, ALS 11.8, stroke 16.7, DS 22.9,
+  CP 27.6. Trained on 412.9\,h only (no numbers, $\le$ 20\,s). & P1 64868 $\rightarrow$ 68065 \\
+Out of scope (beam) & Beam search + Train-text word 4-gram rescoring: $-2.2$ (27.5 $\rightarrow$
+  25.3, held-out half; beam alone $-0.8$); large word bonus ($\beta=2$), the model mainly drops
+  words; N-best oracle 23.9. & P7 \\
+Out of scope (beam) & Beam 8 + rescoring on the large 50/50 model: $-1.2$ at 160\,ms (17.8
+  $\rightarrow$ 16.6), $-0.7$ at 560\,ms (15.9 $\rightarrow$ 15.3), held-out half; tuned LM weight
+  0--0.2. & P7 64869 / 64870 \\
+Doesn't & Training on the disfluency-free reference: 18.6 / 17.9 \WER{} (160 / 560\,ms) vs 18.2 /
+  17.0; CER 13.2 / 12.9 vs 12.1 / 11.5. Keep reference 1. & P1 69565 vs 64744 \\
+Works & \textbf{Recipe v2} (numbers + digit vocabulary; no long clips): 15.0 / 13.6 / 13.4 at
+  160 / 560\,ms / 1.12\,s (was 15.7 / 15.0 / 14.3); CER 10.1 / 9.3; CTC 560\,ms 15.4 / 9.3. Only
+  8{,}000 further steps. Per etiology at 560\,ms: PD 8.6, ALS 11.3, stroke 14.4, DS 20.8, CP 24.1.
+  Duration-bucketed batches train 2.4$\times$ faster. & P1 69655 \\
+Correction & Recipe v2 did \textbf{not} train on clips $>$ 20\,s (a hard-coded cap in
+  \code{build_mix}; 478.2\,h, not 591.6\,h). Fixed; v3 (69841) is the first run with long
+  clips. & \code{p1_adapt} \\
+Works & INT8 dynamic quantization of the encoder and the LSTM prediction network is lossless;
+  quantizing the RNN-T joint is not (v2, RNN-T 560\,ms, 123 clips: fp32 13.25 / 9.05; encoder +
+  decoder 13.14 / 8.91; everything 16.43 / 11.31). Estimated Dev-sized total on 4 workers
+  $\approx$ 9{,}600\,s (RNN-T 560\,ms), inside the 15{,}000\,s limit. & \code{bench_int8.py} \\
+\addlinespace
+\multicolumn{3}{@{}l}{\textit{Recipe v3 and v4 (18--19 November; see Chapter~\ref{ch:large})}} \\
+\addlinespace
+Works & \textbf{Etiology-weighted sampling narrows the gap and lowers \WER}: v3, four arms from v2,
+  28{,}000 steps on 606.9\,h SAPC $\le$ 54\,s + 100\,h Libri, RNN-T 560\,ms: rebalanced
+  \textbf{11.85} (macro 13.54, CP 20.1, DS 17.8), natural 12.15 (macro 14.37, CP 22.3); v2 13.64
+  (macro 15.86). Rebalancing cuts CP by 2.2 vs natural. & P1 81512 / 81513 / 81204 / 81205 \\
+Doesn't & Speed perturbation (0.9 / 1.0 / 1.1): 12.47 vs 11.85 (rebalanced), 12.35 vs 12.15
+  (natural) at 560\,ms; no etiology benefits consistently. & P1 81204 / 81205 \\
+Mixed & EMA weights (0.9995) are not reliably better than raw final weights after a full cosine
+  decay (better in 2 of 4 arms by $\le 0.1$); both are scored, the better one saved. & v3 arms \\
+Doesn't & Uniform weight soups of the v3 arms (160 / 560\,ms): all four 12.43 / 12.23, best
+  single arm 12.59 / \textbf{11.85}; none better at 560\,ms, 160\,ms differences within
+  $\pm 0.4$ noise. & P8 90505 \\
+Found & The etiology gap is \textbf{underfitting, not a failure to generalize}: v2 on 40
+  \emph{training} speakers $\times$ 8 utterances per etiology vs \devk, 560\,ms: CP 28.6 vs 24.1,
+  DS 28.3 vs 20.8. 15\% of CP/DS training utterances have $\ge$ 80\% \WER{} and carry 46\% of the
+  errors. & P1f 81957 \\
+Found & Still underfitting after v3: seen vs \devk{} CP 20.6 vs 20.1, DS 20.7 vs 17.8, stroke
+  13.9 vs 11.9, ALS 10.2 vs 10.0, PD 6.9 vs 7.9. Capacity, optimization or regularization is the
+  lever, not more speaker variety. & P1f 90506 \\
+Found & \textbf{Corrupted labels}: 743 references (2.3\,h, CP 426 / DS 317) still contain
+  annotators' word timestamps (``ts 2.897 3.416 how \ldots''). Excluded before only because
+  they contain digits; the digit vocabulary let them into v2/v3 training. Now excluded; cleaned
+  manifest of 296{,}082 rows. & P1f 81957 \\
+Target (19 Nov) & \textbf{\fulldev{} \WER{} $<$ 10\%, roughly equal across all five etiologies},
+  on the four Ada GPUs. For scale: v3 \fulldev{} 14.15 (CP 24.3, DS 20.2, stroke 15.5, ALS 12.7,
+  PD 8.5); the earlier non-streaming 0.6B Parakeet reached 14.09. & --- \\
+Found & \textbf{\fulldev{} is 2.3 points worse than \devk}: v3 rebalanced, RNN-T 560\,ms, 14.15
+  (\devk{} 11.84); CP 24.34, DS 20.21, stroke 15.45, ALS 12.68, PD 8.46, macro 16.23; CTC 560\,ms
+  16.32; 160\,ms RNN-T 14.95 (macro 17.25), CTC 18.06. Utterances above 50\% \WER{} hold 40\% of
+  errors (CP 53\%); empty outputs cost 0.85 points (ALS 2.3). & \fulldev{} v3 \\
+Found & v4 plateaued: at step about 17{,}500 of 36{,}000 the four arms are within about 0.2 of
+  their v3 start at 160\,ms; LR $2\times10^{-4}$ is worse. & Ada curves \\
+Ruled out & Recording level is not why the model outputs nothing: empty-output clips are about
+  9\,dB quieter, but level-normalizing \devk{} changed nothing (11.84 $\rightarrow$ 11.90, 22
+  $\rightarrow$ 23 empty). & local \\
+Found & Greedy blank penalty 1.0 gives a small free gain: 11.84 $\rightarrow$ 11.62 at 560\,ms,
+  12.59 $\rightarrow$ 12.29 at 160\,ms; 1.5 and 2.5 are worse. & local \\
+Ruled out & No pipeline bug caps the fit: overfitting 1{,}592 training utterances (2.9\,h, no
+  SpecAugment or dropout, 600 steps) drives their \WER{} from 13.72 to 5.60 (CP 20.6
+  $\rightarrow$ 9.5, DS 20.7 $\rightarrow$ 9.7), still falling. & local \\
+Result & \textbf{v4 final} (RNN-T 560\,ms): best 90503 (light regularization) 11.58 (CP 18.81,
+  DS 18.01, stroke 13.16, ALS 9.81, PD 7.77, macro 13.51); 90502 rebalanced 11.63 (macro 13.45);
+  90504 heavy shares 11.85; 90540 LR $2\times10^{-4}$ 12.10. About $-0.3$ vs v3 at 560\,ms and
+  $-0.5$ at 160\,ms (12.59 $\rightarrow$ 12.09); macro flat. & Ada 90502--90540 \\
+Found & After v4 a seen/unseen gap appears (90503, 560\,ms): seen 11.18 vs \devk{} 11.58; CP
+  17.06 vs 18.81, DS 15.54 vs 18.01. Lighter regularization started fitting seen speakers. &
+  P1f 92969 \\
+Correction & v5 regularization levels were compounded: \pilotsflag{spec-aug-scale} multiplies the
+  base model's saved config, already at 0.5 in 90503. Effective sweep runs from 90503's light
+  setting down to none; control q06 added. & \code{p1_adapt} \\
+Data & TORGO added (dysarthric speakers only): 3{,}076 utterances, 2.99\,h, 8 speakers (seven CP,
+  one ALS), 76\% single words; 247 non-speech prompts dropped. & TORGO build script \\
+Planned & v6: external data and augmentation against control q06: speed perturbation (q06b),
+  TORGO (q06a), both (q06c). & queue \\
+\end{longtable}
+\end{small}
+
+\section{State of play on 18 November, and what came next}\label{sec:pilots-state}
+
+\subsection{Running and queued}
+
+The ``running / queued'' section of the log was last updated on 18 November (12:10 UTC), after
+recipe v3 finished. Recipe v4 was submitted at 11:55 UTC (17:25 IST). All training arms
+continue from the best v3 arm (job 81513) on the cleaned manifest (606.9\,h SAPC $\le$ 54\,s minus
+the 743 timestamp-annotated rows) + 100\,h LibriSpeech, for 36{,}000 steps, LR $10^{-4}$ cosine,
+EMA 0.9995, 60\,s Lhotse batches $\times$ 6, one 2-day job each.
+
+\begin{table}[ht]
+\centering\small
+\caption{Recipe v4 jobs as submitted on 18 November.}\label{tab:pilots-v4}
+\begin{tabularx}{\textwidth}{@{}lp{2.2cm}XX@{}}
+\toprule
+Job & Run & Question & Change versus v3 rebalanced \\
+\midrule
+90502 & \code{run_v4b} & Does more training on clean labels keep improving? & none (same shares) \\
+90503 & \code{run_v4bl} & Is the CP/DS underfitting caused by regularization? & SpecAugment masks
+  halved (freq 2 $\rightarrow$ 1, time 10 $\rightarrow$ 5), encoder dropout 0.1 $\rightarrow$ 0.05 \\
+90504 & \code{run_v4bh} & Does heavier CP/DS sampling close the gap further? & shares CP 32 / DS 26 /
+  ALS 13 / stroke 12 / PD 10 / typical 7 \\
+90505 & \code{p8_soup} & Does averaging the four v3 arms beat the best one? & done: no \\
+90506 & \code{p1f_fit_gap} & Seen- versus unseen-speaker \WER{} for the v3 rebalanced model & --- \\
+90540 & \code{run_v4blr} & Is the underfitting optimization-limited? & LR $2\times10^{-4}$ (warmup
+  1{,}000), otherwise as 90502 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Queued behind them, to start automatically when all four v4 arms had ended (each continuing
+from the best finished v4 arm or 81513): \code{q01_fitgap_best} (seen/unseen check on the
+chosen model); \code{q02_v5_combo} (heavier CP/DS shares + lighter regularization);
+\code{q03_v5_ctc} (CTC loss weight 0.3 $\rightarrow$ 0.5, because the CTC head is the cheaper CPU
+path but about 2 points worse); and two entries rewritten on 19 November into a regularization
+sweep with heavy CP/DS shares, \code{q04_v5_cont} (SpecAugment $\times$0.25, no dropout) and
+\code{q05_v5_lrheavy} (no SpecAugment, no dropout). Locally, the \fulldev{} greedy evaluation of
+the v3 rebalanced model and its per-etiology error analysis were running.
+
+\subsection{The ``Next'' list}
+
+The log's ``Next'' list was written at the end of the P6 investigation and was not rewritten
+afterwards, so it is best read as the plan at that moment:
+
+\begin{enumerate}
+  \item \textbf{Streaming harness}: confirm the \code{model.eval()} fix (job 60435), re-measure
+    true streaming on all of \devk{} for the best model, and consider reporting the
+    \code{unfreeze()} training-mode leak to NeMo. The confirmation came in (P6e above), and
+    the parity checks of all later models in this chapter showed streaming equal to offline.
+  \item \textbf{Best recipe}: longer 50/50 training (job 60393) and the mix-ratio curve (60394
+    at 25/75; add 75/25 if 25/75 holds). Both ran: 6{,}000 steps helped a little (28.4 vs 28.9); 25/75
+    was worse (31.3 vs 28.9), so the condition for adding 75/25 was not met.
+  \item \textbf{Interpolate the mixed model} with Libri-100 or SAPC-100, to see whether averaging
+    adds anything on top of mixing. No result for this is recorded in the log.
+  \item \textbf{Memory or reference tokens (P3)}: a short local window plus a few summary tokens,
+    aiming for the accuracy of a 5.6\,s history at the cost of 0.64\,s. No result is recorded in
+    this part of the log.
+\end{enumerate}
+
+\begin{keybox}[Key takeaways of Chapter~\ref{ch:pilots}]
+\begin{itemize}
+  \item \textbf{Adaptation is mandatory at low latency.} The zero-shot medium model works only
+    at its trained 1.12\,s context; 4{,}000 steps on 100\,h SAPC bring RNN-T 80\,ms from 60.1\% to
+    30.3\% on \devk, about half from latency adaptation and half from dysarthric data.
+  \item \textbf{Architecture choices settled early:} keep the hybrid model and its RNN-T head
+    (3--4 points better than CTC), keep the 5.6\,s attention history (0.64\,s costs 7 points).
+  \item \textbf{Mix, don't replace.} 50\,h SAPC + 50\,h LibriSpeech matches 100\,h SAPC on
+    dysarthric speech and nearly eliminates forgetting on typical speech; weight interpolation
+    recovers 40--60\% of the forgetting without training, but mixing is better.
+  \item \textbf{Size beat data at this scale:} the 114M model on 100\,h (18.2) beat the medium
+    model on all data (24.8); all data then took the large model to 15.7 / 15.0 on \devk.
+  \item \textbf{Offline masked \WER{} equals streaming \WER}; the apparent 4-point gap was a
+    dropout leak after \code{transcribe()}. Call \code{model.eval()} before streaming.
+  \item \textbf{\fulldev{} is about two points harder than \devk} and reveals the error
+    anatomy: this transducer deletes (empty and truncated outputs) rather than loops.
+  \item \textbf{Silent data loss was the largest single problem:} numbers (144\,h) and long
+    clips had never been trained. Recipe v2's guards and digit vocabulary gave 15.6 / 10.9
+    (\WER{} / \CER) on \fulldev{} at 560\,ms, beating Moonshine Tiny RL (18.7 / 12.8) on every
+    etiology, and 15.5 / 10.8 with the CTC fallback for empty outputs.
+  \item \textbf{The etiology gap is the remaining problem:} macro \WER{} 17.9 versus overall 15.6
+    for v2 at 560\,ms, with cerebral palsy and Down syndrome hardest for the \emph{typical}
+    speaker; it motivated etiology-weighted sampling and the later recipes.
+  \item \textbf{No beam search.} All comparisons are greedy; beam and LM rescoring (P7) are
+    recorded only as context.
+\end{itemize}
+\end{keybox}

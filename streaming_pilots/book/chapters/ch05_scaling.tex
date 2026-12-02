@@ -1,0 +1,1562 @@
+\chapter{Scaling the Recipe: Data Mixes, Augmentation, Soups and Distillation}\label{ch:scaling}
+\chaptermark{Scaling the Recipe}
+
+This chapter covers five days of the project, 2026-11-20 to 2026-11-24. They were the busiest
+stretch of the work. At the start, the best streaming model was the recipe-v3 \emph{rebalanced}
+arm (job 81513). It scored \pct{14.15} \WER{} on the full Dev set at the \ms{560} setting and
+11.85 on the Dev-1000 subset. By the end, a third-generation \emph{model soup} (job
+\code{p8b_99147}, called ``b1'') reached \textbf{12.69} on the full Dev at \ms{560} and
+\textbf{13.23} at \ms{160}. A distilled, delay-penalised single model (a22) reached 13.69 at
+\ms{160}, with a median first-stable-word latency of \secs{0.74}.
+
+The model and its size stayed the same throughout: the 114M cache-aware FastConformer
+hybrid RNN-T/CTC from the earlier chapters. All the gains came from the \emph{recipe}: what data
+the model sees and how often, how that data is perturbed, how the weights of several runs are
+combined, and which transcripts are used as targets. The chapter follows the same pattern as
+the rest of the book. Section~\ref{sec:scal-concepts} explains each technique on its own.
+Sections~\ref{sec:scal-v4v5}--\ref{sec:scal-longer} then go through the experiments in the order
+they ran, with their Slurm job ids, recipes and results. Section~\ref{sec:scal-summary}
+collects all the results, and the chapter closes with the lessons.
+
+\begin{notebox}[Two evaluation sets: Dev-1000 versus full Dev]
+Two evaluation sets appear throughout this chapter, and their numbers are \emph{not}
+interchangeable.
+\begin{itemize}
+  \item \textbf{Dev-1000} is a fixed subset: the first 1,000 Dev utterances by SHA-256 order. It
+        is scored on the GPU cluster at the end of every training job and is used to choose
+        checkpoints and soup members. Its numbers are labelled ``Dev-1000'' or ``subset''.
+  \item \textbf{Full Dev} is all 47,929 Dev utterances (107\,h of audio). It is scored on the desktop CPU, one model at a time, and it is the number that
+        counts. Full Dev is consistently about 1.9--2.3 points \emph{worse} than Dev-1000 (computed from the
+        pairs in this chapter). For
+        v3 the figures were 14.15 versus 11.84.
+\end{itemize}
+Every result is greedy decoding of the RNN-T head, with no beam search and no language model.
+``\ms{560}'' is the attention context \code{[70,6]} (six lookahead frames) and ``\ms{160}'' is
+\code{[70,1]}, the setting closest to deployment.
+\end{notebox}
+
+\begin{pitfallbox}[Raw or EMA weights?]
+Every training job keeps an exponential moving average (EMA) of its weights, scores both the raw
+weights and the EMA weights on Dev-1000, and saves whichever is better \emph{on the first trained
+context}. Every run in this chapter trains on \code{70,1;70,6}, so that context is \ms{160}. As a
+result the saved model is sometimes the worse of the two at \ms{560}. For example, 96316 saved
+its EMA weights (11.98 at \ms{160}), but its raw weights scored 10.97 at \ms{560} against 11.26
+for the EMA.
+
+The tables below give the \emph{saved} weights from each run's \code{summary.json} and mark them
+\emph{raw} or \emph{EMA}. The dated log sometimes quotes the other set of weights. Where the two
+differ, the log value is given in the text.
+\end{pitfallbox}
+
+% ---------------------------------------------------------------------------------------------
+\section{Concepts}\label{sec:scal-concepts}
+
+\subsection{Data mixes and sampling shares}
+
+A \emph{data mix} is the list of sources a training run draws from, together with a budget for
+each. In \code{p1_adapt.py} the mix is given as \code{--mix "manifest:hours,manifest:hours"}. For
+almost every run in this chapter it is
+\begin{center}
+\code{train_v4_flac.jsonl:700,libri_train_clean_100.jsonl:100}
+\end{center}
+This means: up to 700\,h of SAPC Train (the cleaned v4 manifest) plus 100\,h of
+LibriSpeech \code{train-clean-100}. \code{build_mix} reads each manifest in SHA-256 order of the
+utterance ids. It skips clips outside \secs{0.5}--\code{--max-duration} (\secs{54} here) and
+stops once a source's budget is used up. The budget is an upper limit, not a target. SAPC has
+only 604.58\,h of clips of \secs{54} or less (294,547 rows; 28.42\,h of longer recordings are
+dropped), so ``700'' in practice means ``all of it''. This detail matters later, in the
+distillation mixes. The function also refuses to run if more than \code{--max-skip-pct} of a
+source would be dropped by the duration filter. The guard was added after a hard-coded \secs{20}
+cap silently removed 113\,h of long clips from two runs.
+
+Each row carries a \emph{group}, which is one of \code{als}, \code{cp}, \code{ds}, \code{pd},
+\code{stroke} or \code{typical}. Within a mix, \code{--group-shares} sets a \emph{target share of
+training audio hours} for each group. The Lhotse multiplexer draws the next utterance from
+group~$g$ with probability $w_g$. Each draw from group~$g$ contributes on average $\bar d_g$
+seconds of audio, where $\bar d_g$ is the group's mean clip duration, so the expected share of
+hours is
+\begin{equation}
+  \text{share}_g \;\propto\; w_g\,\bar d_g
+  \qquad\Longrightarrow\qquad
+  w_g \;=\; \frac{\text{share}_g/\bar d_g}{\sum_{h}\text{share}_h/\bar d_h}.
+\end{equation}
+\code{group_sources} implements exactly this. It also reports the \emph{oversampling factor} of
+each group, which is the ratio of its target share to its natural share of the mix's hours:
+\begin{equation}
+  \text{oversampling}_g = \frac{\text{target share}_g}{\text{natural share}_g}.
+\end{equation}
+A factor of 2 means that, over a long run, each clip of that group is seen about twice as often
+as under uniform sampling. A factor of 0.34 means that each clip is seen about a third as often.
+
+Table~\ref{tab:scal-shares} lists the four share settings used in this chapter. The
+\emph{natural} shares are the ones run s9 used to switch oversampling off: CP 16.5, DS 12.9,
+ALS 17.9, stroke 8.8, PD 29.6, typical 14.2.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Group-share settings (target \% of training hours) and the resulting oversampling factor
+relative to the natural shares. The factors are computed here as target/natural.}
+\label{tab:scal-shares}
+\begin{tabular}{@{}p{6.4cm}cccccc@{}}
+\toprule
+Setting (where used) & CP & DS & ALS & Stroke & PD & Typical \\
+\midrule
+Natural (s9, a15, a25)            & 16.5 & 12.9 & 17.9 & 8.8 & 29.6 & 14.2 \\
+Rebalanced (v3, 90502, 90503, 92971) & 26 & 22 & 15 & 12 & 15 & 10 \\
+\quad oversampling                & 1.58 & 1.71 & 0.84 & 1.36 & 0.51 & 0.70 \\
+Heavy CP/DS (90504; v5 except 92971; v6; v7; 96316, 96477, 97031; s1, s2, s4--s7, s10) & 32 & 26 & 13 & 12 & 10 & 7 \\
+\quad oversampling                & 1.94 & 2.02 & 0.73 & 1.36 & 0.34 & 0.49 \\
+Half shares (96568, s3, s8, a-runs but a15, a25)  & 24 & 20 & 15 & 11 & 20 & 10 \\
+\quad oversampling                & 1.45 & 1.55 & 0.84 & 1.25 & 0.68 & 0.70 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Sampling shares are a blunt tool. Raising the CP share does not create new CP speakers. The
+model simply sees the \emph{same} CP clips more often. Recipe v3 had already shown that
+rebalancing helps: 11.85 against 12.15 for natural sampling on Dev-1000, with CP 2.2 points
+better. This chapter asks how far that lever goes and what it costs.
+
+\subsection{Oversampling and memorisation}
+
+Repeating a clip without changing it is a weak form of training signal. Ideally the model learns
+the speaker's articulation, which carries over to new speakers. With enough repeats it may
+instead learn the exact waveform, which does not. Two facts from this chapter make the risk
+concrete:
+\begin{itemize}
+  \item 24,339 training rows are the same speaker repeating the same prompt, up to 14 times, and
+        the most frequent commands occur about 2,000 times each (training-code audit, 2026-11-22).
+  \item Train and Dev share \emph{no} speakers: 775 training speakers against 124 Dev speakers.
+        Anything the model memorises about a training speaker is useless on Dev.
+\end{itemize}
+The diagnostic used throughout is the \emph{fit gap}: \WER{} on utterances of training speakers
+that the model trained on, compared with \WER{} on the unseen Dev speakers. A small gap with
+high error means the model underfits. A large gap means it fits the training speakers better
+than it generalises.
+
+\subsection{Waveform augmentation: speed, tempo and volume}
+
+Augmentation changes the input so that a repeated clip is no longer identical. Three waveform
+transforms are relevant here:
+\begin{description}
+  \item[Speed perturbation] resamples the waveform by a factor $f$, so the clip becomes $1/f$ as
+        long. Because the whole signal is stretched or compressed, \emph{pitch and formants move
+        too}. A factor of 0.9 makes the speaker sound slower and lower, roughly like a different
+        speaker. This is the classic 3-way augmentation ($f\in\{0.9,1.0,1.1\}$), available in
+        NeMo/Lhotse as \code{--perturb-speed}.
+  \item[Tempo perturbation] changes the rate only (WSOLA) and keeps the pitch, which simulates
+        faster or slower articulation by the same voice. It needs torchaudio's sox bindings,
+        which were removed in torchaudio~2.9, so it was left out.
+  \item[Volume perturbation] scales the gain (0.5 or 1.6 here) to simulate soft or loud voices.
+        An earlier finding is relevant: clips with empty output are about 9\,dB quieter,
+        but level-normalising Dev-1000 changed nothing (11.84 versus 11.90).
+\end{description}
+
+The project's own implementation, \code{pilots/group_augment.py}, applies these transforms
+\emph{per group}. It registers a Lhotse data type \code{nemo_aug}. Each time an utterance of a
+listed group is drawn, it is kept unchanged with probability \code{orig}, or exactly one
+perturbation is chosen uniformly from the speed and volume lists:
+
+\begin{lstlisting}[language=Python]
+DEFAULT = {'speed': [0.85, 0.9, 1.1, 1.15], 'tempo': [], 'volume': [0.5, 1.6], 'orig': 0.4}
+
+def __call__(self, cut):
+    if not self.ops or self.rng.random() < self.orig:
+        return cut
+    kind, f = self.ops[self.rng.randrange(len(self.ops))]
+    if kind == 'speed':
+        return cut.perturb_speed(f, affix_id=True)
+    ...
+\end{lstlisting}
+
+The perturbation is a \emph{lazy map}. The choice is made when the cut is loaded in a dataloader
+worker, so the manifest never holds duplicated variants. Each repeat of an oversampled clip can
+come out differently. The flag syntax is
+\code{--group-augment "cp,ds,stroke"} for the defaults. The ``aug-all'' dose used from r8 on
+is
+\begin{lstlisting}
+--group-augment "cp,ds,stroke,als,pd;speed=0.8,0.85,0.9,1.1,1.15,1.2;volume=0.5,1.6;orig=0.3"
+\end{lstlisting}
+
+\subsection{SpecAugment and relative regularisation levels}
+
+SpecAugment masks random frequency bands and time spans of the log-mel features. Together with
+encoder dropout, it is the model's main regulariser. In \code{p1_adapt.py},
+\code{--spec-aug-scale} \emph{multiplies the base model's saved configuration}. It is not an
+absolute setting. This caused a real error, described in Section~\ref{sec:scal-v4v5}. The v4
+model 90503 had already been trained at scale 0.5 (1 frequency and 5 time masks, dropout 0.05),
+so a v5 run at scale 0.5 actually trained with 0 frequency and 2 time masks. The absolute option
+\code{--spec-aug-masks "F,T"} was added later and is the safer choice. The runs written ``SpecAug
+1/5'' use it.
+
+\subsection{Weight averaging I: the exponential moving average}
+
+An EMA keeps a shadow copy $\bar\theta$ of the trainable weights. After every optimizer step it
+is updated as
+\begin{equation}
+  \bar\theta \leftarrow d\,\bar\theta + (1-d)\,\theta,\qquad d=\min\!\Bigl(0.9995,\;\frac{1+n}{10+n}\Bigr),
+\end{equation}
+where $n$ is the number of updates. The second term warms the average up so that the earliest
+weights do not dominate. An EMA averages \emph{along one trajectory}, and with decay 0.9995 it
+covers roughly the last 2,000 steps. After a full cosine learning-rate decay, the raw weights
+have already settled, so the EMA is rarely much better. In v3 it was better in 2 of 4 arms, by
+at most 0.1. The same pattern holds here: raw and EMA usually differ by less than 0.1--0.3.
+
+\subsection{Weight averaging II: model soups}
+
+A \emph{model soup} averages the weights of several \emph{separately fine-tuned} models:
+\begin{equation}
+  \theta_{\text{soup}} = \frac{1}{|S|}\sum_{i\in S}\theta_i .
+\end{equation}
+It costs nothing at inference time: the soup is a single model with the same architecture,
+latency and CPU cost as its members.
+
+\paragraph{Why averaging weights can work at all.} Averaging two arbitrary networks usually gives
+garbage, because their hidden units are not aligned and the straight line between them crosses
+regions of high loss. Fine-tuning runs that start \emph{from the same pretrained weights} are
+different. They tend to stay in one wide low-loss \emph{basin}, and the loss along the straight
+line between them stays low (this is called \emph{linear mode connectivity}). Inside such a
+basin, each run's final weights are roughly ``the centre of the basin plus run-specific noise'':
+noise from its data order, augmentation draws, learning rate and target mix. Averaging cancels
+part of that noise and moves the soup towards the centre, which tends to be flatter and to
+generalise better. This is the same intuition behind checkpoint averaging and EMA, but across
+\emph{trajectories} rather than along one. Two conditions follow:
+\begin{enumerate}
+  \item The members must share an initialisation and stay close to it. Otherwise the average
+        falls off the basin.
+  \item The members must \emph{differ}. Averaging copies of the same run gives nothing back.
+        Diversity in data, augmentation or targets is what the average removes.
+\end{enumerate}
+
+\paragraph{Uniform and greedy soups.} A \emph{uniform} soup averages every candidate. A
+\emph{greedy} soup (Wortsman et al., 2022) sorts the candidates by their own held-out score,
+starts from the best one, and adds each next candidate only if the soup's held-out score does
+not get worse. A greedy soup can never be worse than its best member \emph{on the selection
+data}, and it rejects candidates that would pull the average out of the basin. The cost is that
+selection is noisy when the selection set is small.
+
+\paragraph{The protocol used here (\code{p8b_greedy_soup.py}).} Dev-1000 is split into two halves
+\emph{by speaker}, using the SHA-256 of the speaker id modulo 2. Candidates are ranked and the
+greedy soup is built on the \emph{selection half}. The greedy soup, the uniform soup and the
+best single candidate are then all reported on the other half, the \emph{report half}, which
+plays no part in the choice. Every candidate's \code{model.nemo} is loaded, and any state dict
+whose keys differ from the first candidate's is skipped. Floating-point tensors are averaged in
+float and cast back. The saved soup is an ordinary \code{.nemo} file that the desktop then scores
+on the full Dev.
+
+\begin{notebox}[An earlier soup that did not work]
+Weight averaging had already been tried once, on the four v3 arms (P8, job 90505). Every uniform
+combination landed \emph{between} the arms and none beat the best arm at \ms{560}. There were
+only four members, and two of them used speed perturbation, which had hurt. The log also cites
+an external result that motivated a second try: merging Whisper models across fine-tuning
+trajectories on SAP Dev gave 15.0~$\rightarrow$~13.2 (Ducorroy and Riad, Interspeech 2025), and
+more merged models gave more gain.
+\end{notebox}
+
+\subsection{Sequence-level knowledge distillation}
+
+In \emph{knowledge distillation} a small \emph{student} learns from a large \emph{teacher}. The
+word-level form matches the teacher's output distribution at every step. The
+\emph{sequence-level} form (Kim and Rush, 2016) is simpler: the teacher transcribes the training
+inputs, and the student is trained on the teacher's \emph{transcripts} as if they were labels,
+with an ordinary loss. No teacher logits, vocabulary alignment or special loss are needed, which
+suits a transducer student whose tokenizer differs from the teacher's.
+
+Why should transcripts from a model help when human references already exist?
+\begin{itemize}
+  \item The teacher's output is a \emph{function of the audio}. It is consistent: the same sound
+        maps to the same spelling. It is also biased towards what can actually be heard, so where
+        a human reference reflects the prompt rather than what was said, the teacher's version
+        may be easier to learn.
+  \item Mixing teacher rows with human rows of the \emph{same audio} gives many clips a second
+        (audio, target) pair. Where the two labels differ slightly, this can act like a mild
+        regulariser or a form of label smoothing.
+  \item The teacher's mistakes are inherited. This is why teacher rows that disagree strongly
+        with the human reference are filtered out.
+\end{itemize}
+
+The teacher here is a fine-tuned \textbf{Cohere Transcribe 2B} model. It is offline and too large
+to train on the cluster's 11\,GB GPUs, so it is useful only as a teacher, never as a candidate.
+Its own offline full-Dev score in its own decoding setup is 8.33\%. That figure is a reference
+for the teacher only and is not compared with the greedy streaming results.
+
+\subsection{Verbatim and fluent transcripts}
+
+Every SAPC utterance has two references. \code{refs[0]} is \emph{verbatim}: it keeps
+disfluencies, partial words and repetitions. \code{refs[1]} is \emph{fluent}: those are cleaned
+up. The official scorer takes the \emph{better} of the two for each utterance. A model is
+therefore never required to output a fragment, but it is not penalised for doing so either.
+
+Which reference should be the \emph{training} target? The verbatim reference describes what was
+said. The fluent one describes what was \emph{meant}, and it can delete words that were really
+spoken (Section~\ref{sec:scal-kd} gives examples). An acoustic model trained on fluent targets
+learns to emit nothing for audible speech. That is exactly the deletion error that already
+dominates this model's mistakes.
+
+\subsection{The delay penalty}
+
+An RNN-T emits a token, or a blank, at each encoder frame, and its loss sums over all
+alignments. The loss does not care \emph{when} a token is emitted as long as it is emitted, so a
+model can learn to wait for more right context before committing to a word. That waiting is the
+\emph{emission delay}, and it adds directly to the time-to-first-token. NeMo's base config uses
+FastEmit ($\lambda=0.005$) to discourage this. The project's training swapped in torchaudio's
+RNN-T loss (NeMo's numba kernel does not compile with numba 0.68), and torchaudio has no FastEmit,
+so \emph{nothing rewarded early emission}. The 2026-11-22 code audit found this.
+
+The fix is an exact port of k2's \emph{delay-penalised transducer} (Kang et al., 2022). For an
+utterance with $T$ encoder frames, the log-probability of every \emph{non-blank} symbol at frame
+$t$ is shifted by
+\begin{equation}
+  \log p_{t,u}(k) \;\leftarrow\; \log p_{t,u}(k) + \lambda\Bigl(\frac{T-1}{2}-t\Bigr),\qquad k\neq\varnothing,
+\end{equation}
+and the blank symbol is left unchanged. Emissions before the utterance's midpoint receive a bonus
+and later ones a penalty, so alignments that emit earlier become more probable. With $\lambda=0$
+the loss is identical to torchaudio's fused path (unit-tested). The flag is
+\code{--delay-penalty}. k2 recipes use about 0.001--0.01, and this chapter tries 0.005, 0.0075 and
+0.01. Chapter~\ref{ch:latency} covers the latency side in depth. Here the penalty matters as a
+recipe component with an accuracy cost.
+
+\subsection{Changing the architecture}
+
+Three pilots in this chapter changed the network rather than the data.
+\begin{description}
+  \item[Depth up-scaling] (\code{pilots/grow_layers.py}) inserts exact copies of existing encoder
+        layers, as in SOLAR, so the model gets deeper without starting from scratch. Copying
+        layers 2, 4, \ldots, 14 turns 17 layers into 24 (a 153M encoder). The untrained copy
+        scores 18.2 against 14.1 \WER{} on 40 Dev utterances, so fine-tuning has to recover and
+        then use the extra capacity. CPU cost grows linearly with depth.
+  \item[Chunked SSM mixer] (\code{pilots/mamba_mixer.py}) replaces every self-attention with a
+        Mamba-2/SSD-style selective state-space mixer, initialised from the attention weights as
+        in ``The Mamba in the Llama'' ($C\leftarrow Q$, $B\leftarrow K$, $x\leftarrow V$, output
+        $\leftarrow O$). Each frame reads the state at the end of its chunk, which matches the
+        \ms{160}/\ms{560} chunked attention. The state is packed into NeMo's per-layer channel
+        cache, so cache-aware streaming runs unchanged. Training has two stages: 3,000 steps
+        aligning each mixer to its layer's attention output, then end-to-end fine-tuning.
+  \item[Auxiliary phoneme CTC] (\code{pilots/phone_ctc.py}) adds a training-only CTC head on
+        encoder layer 8 that predicts 39 ARPAbet phonemes. Its targets come from a CMUdict/g2p\_en
+        lexicon covering 51,751 of 51,755 words, and its loss weight is 0.2. The head is removed
+        before saving, so the deployed model and its greedy BPE output do not change. The idea
+        comes from the literature on dysarthric speech, where errors are mostly phoneme
+        substitutions.
+\end{description}
+
+% ---------------------------------------------------------------------------------------------
+\section{Generations v4 and v5: the fine-tuning plateau}\label{sec:scal-v4v5}
+
+\subsection{How to read the result tables}
+
+Each experiment table in this chapter has the same columns. \emph{W} is the saved weights (raw or
+EMA). The next two columns are Dev-1000 \WER{} at \ms{160} and at \ms{560}. Then come the Dev-1000
+per-etiology \WER{}s at \ms{560}: cerebral palsy (CP), Down syndrome (DS), stroke (St), ALS and
+Parkinson's disease (PD). The last column is the \textbf{full-Dev} \WER{} at \ms{560}, where it
+was measured. A dash means it was not measured inside this chapter's window.
+
+\subsection{Recipe v4 (submitted 2026-11-18, finished 2026-11-19)}
+
+All v4 arms continued from the v3 rebalanced model 81513. They trained on the cleaned manifest
+\code{train_v4_flac.jsonl}, which removes 743 references that still contained annotators' word
+timestamps, plus 100\,h of LibriSpeech. Each arm ran 36,000 steps at LR $10^{-4}$ (cosine, EMA
+0.9995) with \secs{60} duration-bucketed batches $\times$ 6 accumulation steps.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Recipe v4 (from 81513, 36k steps). Dev-1000 RNN-T greedy; etiology columns at \ms{560}.}
+\label{tab:scal-v4}
+\begin{tabularx}{\linewidth}{@{}l l X c c c c c c c c c@{}}
+\toprule
+Run & Job & Change vs v3 rebalanced & W & 160 & 560 & CP & DS & St & ALS & PD & Full \\
+\midrule
+v3 & 81513 & (reference) & -- & 12.59 & 11.85 & 20.1 & 17.8 & 11.9 & 10.0 & 7.9 & 14.15 \\
+\midrule
+v4b  & 90502 & none (more steps on clean labels) & raw & 12.09 & 11.63 & 19.01 & 17.99 & 12.79 & 9.41 & 8.06 & -- \\
+v4bl & 90503 & SpecAug masks halved (freq 2$\to$1, time 10$\to$5), dropout 0.1$\to$0.05 & raw & 12.17 & \textbf{11.58} & 18.81 & 18.01 & 13.16 & 9.81 & 7.77 & \textbf{13.57} \\
+v4bh & 90504 & heavy CP/DS shares (32/26/13/12/10/7) & EMA & 12.46 & 11.84 & 19.03 & 18.14 & 15.37 & 9.73 & 8.11 & -- \\
+v4blr & 90540 & LR $2\times10^{-4}$ (warm-up 1,000) & raw & 12.64 & 12.10 & 20.33 & 17.67 & 13.81 & 9.25 & 8.69 & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Lighter regularisation (90503) won narrowly. On 2026-11-20 its \textbf{full-Dev} score arrived
+from the desktop CPU: \textbf{13.57 \WER{} / 9.46 \CER{}} at \ms{560}, with CP 22.96, DS 19.07,
+stroke 14.08, ALS 12.46 and PD 8.28. That is $-0.58$ against v3's 14.15. The run took 91 minutes
+on 8 threads at \code{nice 19}. Compared with v3, CP improved by 1.3 points on Dev-1000 but stroke
+got 1.3 points worse, and the macro average was flat (13.51 against 13.54).
+
+The v4 arms also plateaued. At step $\sim$17,500 of 36,000 all four were within about 0.2 of their
+v3 starting point at \ms{160}. The higher learning rate (90540) was simply worse. This was the
+first clear sign of the theme of this chapter: \emph{continued fine-tuning of the same 114M model
+returns about 0.2 per generation}.
+
+\subsection{Recipe v5 and the compounded-regularisation mistake}
+
+v5 started from 90503 and swept regularisation downwards together with the heavy CP/DS shares
+(queue entries q02--q05). A control (q06) was added later. While analysing the sweep, the log
+recorded a correction on 2026-11-19: \code{--spec-aug-scale} is \emph{relative to the base
+model's saved config}, and 90503 had already been trained at 0.5. The effective settings were
+therefore lower than intended (Table~\ref{tab:scal-v5}). The sweep ran from 90503's own light
+setting down to no regularisation at all. Control q06 (94298) repeats 90503's regularisation
+with heavy shares and the same steps, so that ``lighter regularisation'' is not confused with
+``more steps''.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Recipe v5 (from 90503, 36k steps). Mask counts are the \emph{effective} freq/time masks.}
+\label{tab:scal-v5}
+\begin{tabularx}{\linewidth}{@{}l l X c c c c c c c c c@{}}
+\toprule
+Run & Job & Recipe & W & 160 & 560 & CP & DS & St & ALS & PD & Full \\
+\midrule
+q02 & 92970 & heavy shares; masks 0/2, dropout 0.05 & EMA & 11.86 & \textbf{11.40} & 19.24 & 16.96 & 12.63 & 9.55 & 7.60 & \textbf{13.40} \\
+q03 & 92971 & rebalanced shares; CTC weight 0.3$\to$0.5; masks 1/5, dropout 0.05 & raw & 12.45 & 11.61 & 19.07 & 17.68 & 14.42 & 9.46 & 7.91 & 13.40 \\
+q04 & 92973 & heavy; masks 0/1, dropout 0 & EMA & 12.27 & 11.63 & 18.90 & 16.85 & 13.51 & 10.19 & 7.86 & -- \\
+q05 & 92992 & heavy; no masks, dropout 0 & raw & 12.24 & 11.87 & 19.08 & 17.66 & 12.86 & 10.28 & 8.15 & -- \\
+q06 & 94298 & control: heavy; masks 1/5, dropout 0.05 & raw & 11.89 & 11.65 & 18.79 & 17.08 & 14.67 & 9.63 & 8.12 & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The log quotes 92992 at 11.83, which is its EMA value at \ms{560}. 92970 is the v5 winner at
+11.40, a gain of only 0.18 over 90503. On \textbf{full Dev} it scored \textbf{13.40 / 9.22}
+(CP 22.36, DS 18.53, stroke 13.96, ALS 12.29, PD 8.40). That is $-0.17$ against v4, which matches
+the Dev-1000 gain almost exactly and is reassuring: the subset ranks models correctly even though
+its absolute level is lower. The CTC-weight run 92971 also reached 13.40 on full Dev. Removing
+regularisation completely (92992) was worse, so lighter regularisation helps only up to a point.
+
+\begin{lessonbox}[Make every regularisation knob absolute]
+A multiplier ``relative to whatever the checkpoint has'' compounds across warm-started
+generations, and the run names then describe something that never happened. The fix was an
+absolute option (\code{--spec-aug-masks}) plus explicit help text, and a control run whenever two
+things change at once.
+\end{lessonbox}
+
+% ---------------------------------------------------------------------------------------------
+\section{Anatomy of the remaining errors}\label{sec:scal-anatomy}
+
+Before scaling the recipe further, the full-Dev output of 90503 was taken apart (2026-11-20). This
+analysis shaped every later decision.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Error anatomy of 90503 on the full Dev (\ms{560}, greedy).}
+\label{tab:scal-anatomy}
+\begin{tabular}{@{}lr@{}}
+\toprule
+Quantity & Value \\
+\midrule
+Deletions / substitutions / insertions (share of edits) & 42\% / 50\% / 7\% \\
+Utterances with empty output & 2.1\% of utterances \\
+Share of all errors from empty outputs & 8\% (ALS: \textbf{25\%}) \\
+Share of errors in utterances with $>$50\% \WER{} & 39\% (CP 51\%, ALS 54\%) \\
+\WER{} on sentences also in Train / unseen sentences & \textbf{8.5 / 16.3} \\
+\quad CP & 15.0 / 27.6 \\
+\quad DS & 8.7 / 25.3 \\
+Median speaker \WER{}: CP / DS / PD & 22.8 / 16.3 / 6.1 \\
+90th-percentile speaker \WER{}: CP / DS & 61.9 / 70.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Three points stand out.
+\begin{enumerate}
+  \item \textbf{Deletions are acoustic.} Raising the greedy blank penalty did not reduce them:
+        Dev-1000 \ms{560} went from 11.58 at 0 to 11.58 at 1.5 and 13.35 at 2.5. The model
+        drops words because it cannot hear them, not because the decoder is biased towards
+        blank.
+  \item \textbf{Familiar sentences are easy, unseen ones are hard.} Dev shares many prompts with
+        Train even though it shares no speakers. On sentences that also appear in Train the
+        \WER{} is 8.5. On unseen sentences it is 16.3, and DS reaches 25.3.
+  \item \textbf{The imbalance between etiologies is really an imbalance between speakers.} The
+        median CP speaker is at 22.8 and the 90th-percentile DS speaker at 70.5. A few very
+        severe speakers carry a large share of the errors.
+\end{enumerate}
+
+\subsection{v4 $\to$ v5 helped only familiar sentences}
+
+On 2026-11-21 the same seen/unseen split was applied to the v4 and v5 full-Dev outputs. The
+tool is \code{tools/error_anatomy.py}.
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+ & Seen sentences & Unseen sentences \\
+\midrule
+v4 90503 & 8.49 & 16.33 \\
+v5 92970 & 7.86 & 16.41 \\
+\bottomrule
+\end{tabular}
+\end{center}
+The whole v5 gain came from sentences the model had heard in training. On new sentences it got
+slightly \emph{worse}. Together with the fit-gap result below, this showed that the extra fitting
+was memorising prompts, not learning dysarthric acoustics.
+
+\subsection{The generalisation gap grew}
+
+The fit-gap measurements over the generations (\ms{560}):
+\begin{center}
+\begin{tabular}{@{}lccl@{}}
+\toprule
+Model & Training speakers & Dev (unseen) & Note \\
+\midrule
+v3 81513 & 13.7 & 11.9 & no gap: underfitting \\
+v4 90503 (92969) & 11.18 & 11.58 & a gap appears \\
+v5 92970 (96456) & \textbf{8.56} & \textbf{11.40} & CP 11.9 vs 19.2, DS 12.7 vs 17.0 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Between v3 and v5 the training-speaker \WER{} fell by about 5 points while Dev gained about 0.4.
+The log's conclusion (2026-11-21): \emph{the limit is speaker generalisation, not capacity}. The
+priorities became speaker-variety augmentation and more speakers, not depth.
+
+\subsection{The training-set audit: label noise is not the lever}
+
+If the training labels were noisy, cleaning them would be cheap. Job 96763 (p1g, 2026-11-22)
+decoded every training utterance (294,547) with 95901 and recorded the greedy \WER{} and the CTC
+loss per token.
+\begin{itemize}
+  \item The training \WER{} is 6.15 overall (ALS 3.3, PD 5.3, CP 7.4, DS 9.8, stroke 10.0).
+  \item CTC loss per token alone is not a reliable noise signal. It is high on correctly
+        recognised clips that contain long silences.
+  \item 14 training speakers stay above 50\% training \WER{}. They hold 1.3\% of the utterances
+        and 6.2\% of the training errors. Their references are plausible prompts: this is
+        extremely severe speech that also exists in Dev, so it was kept.
+  \item Clear defects are negligible: 166 long clips with a reference of 4 words or fewer and an
+        empty output, 0.56\,h in total.
+\end{itemize}
+\textbf{Conclusion:} data cleaning is not a material lever for this data. The earlier timestamp
+bug was a real defect, but it has been fixed.
+
+% ---------------------------------------------------------------------------------------------
+\section{v6 and v7: external data, global speed perturbation and architecture}\label{sec:scal-v6v7}
+
+\subsection{v6: TORGO and speed perturbation}
+
+v6 tested external dysarthric data and augmentation, each against the q06 control. All arms
+started from 90503 with heavy shares and ran 36,000 steps. TORGO contributed 3,076 utterances
+(2.99\,h, 8 speakers: 2,675 rows in the CP group and 401 in ALS), and 76\% of it is single words.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Recipe v6 (from 90503, heavy shares, 36k steps).}
+\label{tab:scal-v6}
+\begin{tabularx}{\linewidth}{@{}l l X c c c c c c c c c@{}}
+\toprule
+Run & Job & Change & W & 160 & 560 & CP & DS & St & ALS & PD & Full \\
+\midrule
+q06 & 94298 & control & raw & 11.89 & 11.65 & 18.79 & 17.08 & 14.67 & 9.63 & 8.12 & -- \\
+q06b & 94271 & + 3-way speed (0.9/1.0/1.1) & raw & 12.04 & 11.57 & 18.40 & 17.97 & \textbf{11.68} & 9.98 & 7.95 & 13.50 \\
+q06a & 94263 & + TORGO & EMA & 12.25 & 11.75 & 19.07 & 16.87 & 14.07 & 9.89 & 8.19 & -- \\
+q06c & 94286 & + TORGO + speed & EMA & 12.23 & 11.80 & 19.13 & 17.26 & 15.02 & 9.72 & 8.22 & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+None of the v6 arms beat v5's 11.40. TORGO did not help: 3\,h of mostly isolated words from 8
+speakers is small next to 605\,h of SAPC. Global speed perturbation helped \emph{stroke only}
+(11.68, the best stroke score up to that point). This matched v3, where speed perturbation on
+every group had hurt overall. The idea was not dropped, though. It came back in v8 in a
+\emph{targeted} form.
+
+\subsection{Typical speech drifts with every generation}
+
+The standard-benchmark job (q12, Ada 95229 and 96457) scored each generation on typical-speech
+sets. \WER{} is Whisper-normalised, with \ms{560} streaming:
+
+\begin{table}[htbp]
+\centering\small
+\caption{Typical-speech benchmarks across generations (Whisper-normalised \WER{}).}
+\label{tab:scal-bench}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Set & NVIDIA base & v3 81513 & v4 90503 & v5 92970 & v6 94271 \\
+\midrule
+LibriSpeech clean & 2.26 & 2.77 & 2.79 & 2.85 & 2.80 \\
+LibriSpeech other & 5.48 & 7.00 & 7.22 & 7.73 & 7.62 \\
+AMI & 26.9 & 26.8 & 27.8 & 28.3 & 30.4 \\
+Earnings-22 & 20.6 & 19.7 & 20.7 & 21.6 & 21.5 \\
+GigaSpeech & 14.3 & 14.9 & 15.0 & 15.1 & 15.5 \\
+SPGISpeech & 5.9 & 6.8 & 6.9 & 7.2 & 7.3 \\
+VoxPopuli & 7.5 & 9.8 & 9.8 & 9.7 & 10.0 \\
+\textbf{Common Voice} & \textbf{12.2} & \textbf{19.0} & \textbf{20.2} & \textbf{21.2} & \textbf{21.2} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Dysarthric adaptation costs typical speech 0.5--2 points on most sets. Common Voice is the
+exception: it is read speech from many accented speakers, and each SAPC generation drifts further
+on it (12.2 $\to$ 19.0 $\to$ 20.2 $\to$ 21.2). This is the clearest generalisation regression
+caused by the adaptation. The Libri-100 share of the mix does not prevent it.
+
+\subsection{v7: three architectural pilots and an exact control}
+
+All four v7 jobs started from 92970.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Recipe v7: architectural pilots and their control (from 92970).}
+\label{tab:scal-v7}
+\begin{tabularx}{\linewidth}{@{}l l X c c c c c c c c c@{}}
+\toprule
+Run & Job & Recipe & W & 160 & 560 & CP & DS & St & ALS & PD & Full \\
+\midrule
+q11 anneal & 95901 & control: LR $5\times10^{-5}$, + speed, 24k steps & raw & 11.77 & 11.44 & 19.37 & 16.52 & 12.29 & 9.59 & 7.73 & \textbf{13.38} \\
+q10 phone & 95900 & = q11 + phoneme CTC on layer 8 (w 0.2) & raw & 11.78 & 11.57 & 19.25 & 17.22 & 12.67 & 9.76 & 7.80 & -- \\
+q09 grow & 95899 & 17$\to$24 layers, 36k steps, LR $10^{-4}$ & EMA & 12.12 & 11.43 & 18.99 & 15.77 & 11.99 & 9.80 & 7.97 & 13.38 \\
+q08 Mamba & 95898 & SSM mixers; 3k align + 12k steps, LR $2\times10^{-4}$ & EMA & 13.86 & 13.64 & 21.62 & 18.63 & 13.41 & 11.71 & 10.11 & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Phoneme CTC (95900).} 11.57 saved (raw) and 11.46 with EMA, against 11.44 for its exact
+control 95901. \emph{The phoneme loss gave nothing.}
+
+\paragraph{Anneal control (95901).} A gentle continuation at half the learning rate with speed
+perturbation. On \textbf{full Dev} it scored \textbf{13.38} (CP 22.25, DS 18.48, stroke 13.97,
+ALS 12.34, PD 8.38), the best single model as of 2026-11-21, but only by 0.02 over 92970. On the
+same day, 94271 (v6 speed) scored 13.50 on full Dev.
+
+\paragraph{24 layers (95899).} 11.43 on Dev-1000 and 13.38 on full Dev, the same as the 17-layer
+control. The best DS score so far (15.77 on Dev-1000) is interesting, but it costs 40\% more CPU:
+\ms{75.7} against \ms{55.9} per \ms{560} step at 4 threads. Since the fit-gap analysis had
+already pointed to generalisation rather than capacity as the limit, depth was not pursued.
+
+\paragraph{Mamba-style mixer (95898).} Stage-1 alignment reached a relative MSE of about 0.25 and
+18.6 \WER{} before end-to-end training. The 12,000 fine-tuning steps recovered it to 13.43 (raw)
+or 13.64 (EMA, saved) at \ms{560}, against 11.40 for its base. \textbf{The kill criterion
+($>$0.3 worse than 11.40) was met.} The implementation itself was correct: true streaming equalled
+offline decoding on 40/40 utterances, so the state carry works. The mixer is also cheaper on the
+CPU, at \ms{45.0} per \ms{560} step against \ms{55.9} (mixer \ms{11.6} against attention
+\ms{21.8}). The gap is in accuracy, and 12k steps were not enough to close it.
+
+\begin{notebox}[Where the CPU time goes: 17 layers at 4 threads per \ms{560} step]
+Attention \ms{21.8} (39\%), feed-forward \ms{14.6}, convolution \ms{8.4}, prediction network
+\ms{3.0}, joint + greedy \ms{3.2}, subsampling \ms{2.1}: \ms{55.9} in total, which is 10\% of
+real time. At \ms{160} a step costs \ms{47.5} (30\% of real time). On a single thread a \ms{560}
+step costs \ms{97}. The CPU is not the latency bottleneck, which is why accuracy, not speed,
+decides the architecture.
+\end{notebox}
+
+% ---------------------------------------------------------------------------------------------
+\section{v8: targeted augmentation and half shares}\label{sec:scal-v8}
+
+\subsection{Motivation}
+
+By 2026-11-20 the situation was as follows. CP and DS were oversampled about twice, and the best
+recipe used almost no SpecAugment (0 frequency and 2 time masks), so \emph{the repeats of CP and
+DS clips were identical audio}. Global speed perturbation had helped only stroke. The fit gap was
+growing. The v8 response came in three steps, each a ``dose step'' over the one before:
+\begin{enumerate}
+  \item \textbf{q13 / 96316, targeted augmentation.} \code{--group-augment cp,ds,stroke} with the
+        defaults: original kept with probability 0.4, otherwise speed 0.85/0.9/1.1/1.15 or volume
+        0.5/1.6. This is q11 (the anneal control) with targeted augmentation \emph{instead of}
+        global speed perturbation.
+  \item \textbf{r8 / 96477, augmentation on all five dysarthric groups.} Speed 0.8--1.2 (six
+        factors) plus volume, original kept with probability only 0.3.
+  \item \textbf{r9 / 96568, half the CP/DS oversampling.} Shares CP 24, DS 20, ALS 15, stroke 11,
+        PD 20, typical 10, with r8's augmentation. Comparing r8 and r9 isolates whether repeating
+        the same CP/DS speakers about twice drives the fit gap.
+\end{enumerate}
+All three started from 92970, with LR $5\times10^{-5}$ and 24,000 steps.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Recipe v8 and the fresh-start test. Full Dev at \ms{560}.}
+\label{tab:scal-v8}
+\begin{tabularx}{\linewidth}{@{}l l X c c c c c c c c c@{}}
+\toprule
+Run & Job & Recipe & W & 160 & 560 & CP & DS & St & ALS & PD & Full \\
+\midrule
+q11 & 95901 & reference: heavy shares + global speed & raw & 11.77 & 11.44 & 19.37 & 16.52 & 12.29 & 9.59 & 7.73 & 13.38 \\
+\midrule
+q13 & 96316 & heavy; targeted aug cp,ds,stroke (orig 0.4) & EMA & 11.98 & \textbf{11.26} & 18.61 & 16.89 & \textbf{10.84} & 9.94 & 7.49 & 13.31 \\
+r8 & 96477 & heavy; aug all 5 groups, speed 0.8--1.2, orig 0.3 & EMA & 12.10 & 11.34 & 19.18 & 16.43 & 12.86 & 9.50 & 7.62 & 13.34 \\
+r9 & 96568 & \textbf{half shares} + r8 aug & EMA & \textbf{11.68} & 11.36 & 19.19 & 17.80 & 12.29 & 9.37 & 7.46 & \textbf{13.29} \\
+\midrule
+r13 & 97031 & fresh from NVIDIA base, 60k steps, LR $1.5\times10^{-4}$, r8 aug, masks 0/2 & EMA & 12.36 & 11.74 & 18.64 & 17.07 & 12.86 & 10.46 & 8.08 & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Results.} The three v8 arms finished within 0.1 of each other on Dev-1000 (11.26 /
+11.34 / 11.36) and within 0.05 on full Dev (13.31 / 13.34 / \textbf{13.29}). Half shares (96568)
+became the best single model on full Dev (13.29), 0.09 better than 95901. Targeted augmentation
+(96316) gave the best stroke result yet (10.84 on Dev-1000). As noted above, its raw weights were
+better still at \ms{560} (10.97), but the EMA weights won at \ms{160} and were saved.
+
+The three arms were nearly tied, which is informative in itself. Halving the CP/DS oversampling
+did \emph{not} hurt CP (19.19 against 19.18) and improved the \ms{160} score. The extra repeats
+were not buying accuracy. This result, half shares as good or better at lower oversampling,
+carried forward: the half-share recipe became the base of the soup continuation s3 and of the
+whole distillation series.
+
+\subsection{Is warm-starting the limit? The fresh fine-tune (97031)}
+
+The code audit raised a hypothesis: every generation warm-starts from the previous fine-tune
+(base $\to$ v3 $\to$ v4 $\to$ v5 $\to$ v7), and warm-starting is known to hurt generalisation at
+equal training fit (Ash and Adams, NeurIPS 2020). That would match the growing fit gap. Run r13
+(97031) therefore fine-tuned \emph{from the NVIDIA base} for 60,000 steps with the current recipe.
+It reached 11.74 / 12.36 (\ms{560} / \ms{160}), which is \emph{not} better than the warm-started
+chain (best single 11.26). Warm-starting was therefore not shown to be the limit. The run was
+added as a gen-2 soup candidate (a different trajectory from the same pretrained model), and the
+greedy selection rejected it (Section~\ref{sec:scal-soups}).
+
+% ---------------------------------------------------------------------------------------------
+\section{The first delay-penalty runs and the latency/accuracy frontier}\label{sec:scal-delay}
+
+\subsection{Where the latency was}
+
+The Track~2 harness measured 90503 at a median TTFT-stable of \secs{1.35} at \ms{560} and
+\secs{1.23} at \ms{160}. The shorter chunk saved only about \secs{0.12} but cost 1.5 \WER{} on the
+latency subset. Word timings from forced alignment broke the \secs{1.35} into four parts: speaking
+the first word \secs{0.40}, waiting for the chunk \secs{0.25}, \textbf{transducer emission delay
+\secs{0.60}} and compute \secs{0.05}. At \ms{160} the chunk wait fell to \secs{0.08}, but the
+emission delay grew to \secs{0.65}. The emission delay is the term the training had stopped
+penalising when FastEmit was lost.
+
+\subsection{r12 and r14: $\lambda = 0.005$ and $0.01$ from 95901}
+
+Both runs started from 95901 and kept its recipe (heavy shares, speed perturbation,
+LR $5\times10^{-5}$), training for 16,000 steps with the k2 delay penalty.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{First delay-penalty runs (from 95901, 16k steps). Full Dev given as \ms{560} / \ms{160};
+TTFT-stable is the median on the 114-utterance latency subset.}
+\label{tab:scal-delay1}
+\begin{tabular}{@{}l l c c c c c c c c c c@{}}
+\toprule
+Run & Job & $\lambda$ & 160 & 560 & CP & DS & St & ALS & PD & Full Dev & TTFT-stable \\
+\midrule
+95901 & -- & 0 & 11.77 & 11.44 & 19.37 & 16.52 & 12.29 & 9.59 & 7.73 & 13.38 / -- & 1.355 / 1.21 \\
+r12 & 97016 & 0.005 & 12.02 & 11.55 & 19.00 & 16.15 & 11.72 & 10.11 & 7.99 & 13.45 / 14.01 & 1.067 / 0.928 \\
+r14 & 97040 & 0.01 & 12.53 & 11.92 & 19.35 & 17.38 & 13.63 & 10.68 & 7.92 & 14.02 / 14.52 & -- / 0.732 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+$\lambda=0.005$ cut the median emission delay from \secs{0.60} to \secs{0.50} at \ms{560} and from
+\secs{0.65} to \secs{0.30} at \ms{160}. TTFT-stable at \ms{160} went from \secs{1.21} to
+\secs{0.928} for only $+0.07$ full-Dev \WER{} at \ms{560}. $\lambda=0.01$ reached
+\textbf{\secs{0.732}} at \ms{160} (p90 1.60; TTFT \secs{0.720}; TTLT \secs{0.110}), which is
+essentially at the \secs{0.70} target. The accuracy cost was large: the log puts it at about
+1.1 \WER{} at equal setting. Against its parent 95901 at \ms{560} the full-Dev difference is
+0.64 (14.02 against 13.38), and at \ms{160} it trails the gen-1 soup by 1.0 (14.52 against
+13.52).
+
+\subsection{The first frontier}
+
+On 2026-11-23 the log wrote down the first \emph{latency/accuracy frontier} at \ms{160}: full-Dev
+\WER{} against median TTFT-stable.
+\begin{center}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Model & Full Dev @ \ms{160} & TTFT-stable p50 \\
+\midrule
+gen-1 soup \code{p8b_96722} & 13.52 & \secs{1.19} \\
+97016 ($\lambda$ 0.005) & 14.01 & \secs{0.93} \\
+97040 ($\lambda$ 0.01) & 14.52 & \secs{0.73} \\
+\bottomrule
+\end{tabular}
+\end{center}
+The rule of thumb that came out of it: \emph{each \secs{0.2} of latency costs about 0.5 \WER{} on
+single models}. From then on, every recipe improvement was tried twice, once for accuracy and once
+with a delay penalty, so that the whole frontier moved. Chapter~\ref{ch:latency} follows the
+latency work further. The penalised runs that belong to this chapter's recipe story (s4, s7, s10,
+a9, a13, a18--a25) appear in the sections below.
+
+% ---------------------------------------------------------------------------------------------
+\section{Model soups}\label{sec:scal-soups}
+
+\subsection{The first greedy soup (\code{p8b_96722}, 2026-11-22)}
+
+Queue entry r10 built a greedy soup from \textbf{14 finished runs}. All of them descend from the
+v3 model 81513 through the warm-start chain: the three v4 siblings, the v5 sweep and its control,
+the v6 arms, the v7 phone-CTC and anneal runs, and the v8 targeted-augmentation run. (The log
+calls this ``the 90503 basin''.) Selection used the \ms{560} context. Table~\ref{tab:scal-gen1trace}
+shows the complete greedy trace on the selection half.
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Greedy trace of the gen-1 soup (\code{p8b_96722}). Candidates in order of their own
+selection-half \WER{} at \ms{560}; ``soup'' is the selection-half \WER{} after adding the
+candidate. Source: \code{summary.json}.}
+\label{tab:scal-gen1trace}
+\begin{tabular}{@{}r l l c c c@{}}
+\toprule
+\# & Job & What it is & Alone & Soup with it & Kept \\
+\midrule
+1 & 90502 & v4, same shares & 12.17 & 12.17 & yes \\
+2 & 94298 & v5/v6 control & 12.18 & 11.77 & yes \\
+3 & 95901 & v7 anneal & 12.22 & 11.70 & yes \\
+4 & 96316 & v8 targeted aug & 12.27 & 11.64 & yes \\
+5 & 92970 & v5 best & 12.31 & 11.75 & no \\
+6 & 92973 & v5 masks 0/1, no dropout & 12.34 & 11.63 & yes \\
+7 & 95900 & v7 phoneme CTC & 12.44 & \textbf{11.49} & yes \\
+8 & 94263 & v6 TORGO & 12.44 & 11.81 & no \\
+9 & 92971 & v5 CTC 0.5 & 12.48 & 11.70 & no \\
+10 & 90503 & v4 best & 12.49 & 11.72 & no \\
+11 & 94286 & v6 TORGO + speed & 12.51 & 11.57 & no \\
+12 & 94271 & v6 speed & 12.61 & 11.97 & no \\
+13 & 92992 & v5 no regularisation & 12.69 & 11.63 & no \\
+14 & 90504 & v4 heavy shares & 12.72 & 11.64 & no \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The trace contains several lessons.
+\begin{itemize}
+  \item The very first addition (94298) took the selection-half \WER{} from 12.17 to 11.77, a
+        larger gain than any recipe change in the previous three generations.
+  \item 92970, the best model on all of Dev-1000, was \emph{rejected}. So was 90503. A good
+        model is not automatically a good ingredient: it has to add something \emph{the soup does
+        not already have}.
+  \item The phoneme-CTC run 95900, a ``failure'' as a single model, was the most useful last
+        ingredient. Runs that failed on their own still carry useful diversity.
+  \item The selection half is much harder than the report half (the same model 90502 scores
+        12.17 on one and 11.13 on the other at \ms{560}). Numbers can only be compared
+        \emph{within} a half.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Gen-1 soup against the uniform soup and the best single candidate (\code{p8b_96722}),
+Dev-1000 \WER{} at \ms{160} / \ms{560}. The report half was not used for selection.}
+\label{tab:scal-gen1}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & Selection half & \textbf{Report half} & Dev-1000 \\
+\midrule
+Greedy soup (6 members) & 12.61 / 11.49 & 10.68 / \textbf{10.25} & 11.60 / \textbf{10.84} \\
+Uniform soup (all 14) & 12.54 / 11.64 & 10.64 / 10.28 & 11.54 / 10.93 \\
+Best single on selection (90502) & 12.44 / 12.17 & 11.78 / 11.13 & 12.09 / 11.63 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On Dev-1000 at \ms{560} the gen-1 soup scored \textbf{10.84}, against 11.40--11.63 for the best
+single runs. CP fell to 17.38 (from about 19.0), DS to 17.20, stroke to 13.20, ALS to 9.19 and
+PD to 7.18. On the held-out half it was 10.25 against 11.13. The log called it ``the largest gain
+so far''. The \textbf{full-Dev} evaluation confirmed it:
+\begin{center}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\code{p8b_96722} & \WER{} & \CER{} & CP & DS & Stroke & ALS & PD \\
+\midrule
+\ms{560} & \textbf{12.92} & 8.83 & 21.54 & 18.19 & 13.74 & 11.81 & 7.99 \\
+\ms{160} & \textbf{13.52} & -- & 22.56 & 18.90 & 14.80 & 12.21 & 8.43 \\
+\bottomrule
+\end{tabular}
+\end{center}
+That is $-0.37$ against the best single model at the time (96568, 13.29) and $-0.46$ against
+95901. The largest per-etiology gains were CP ($-0.7$) and ALS ($-0.5$). The low-latency
+\ms{160} setting costs 0.6 on the soup. TTFT-stable was \secs{1.19} at \ms{160}, unchanged from
+its members, as expected for a model without a delay penalty.
+
+\begin{lessonbox}[Why the soup worked when P8 had not]
+P8 averaged \emph{four} arms. Two of them carried a recipe flaw (speed perturbation on every
+group), and all four were scored on the whole of Dev-1000. Gen-1 averaged \emph{six of fourteen}
+runs, chosen greedily on a held-out half. The members differed in data shares, regularisation,
+augmentation, an auxiliary loss and learning rate. Some of them were individually weak, and all
+of them shared one ancestor. Greater diversity, a shared basin and a greedy filter are the three
+ingredients.
+\end{lessonbox}
+
+\subsection{Continuing from the soup: s1--s10}
+
+If the soup is a better point in the basin, can training \emph{continue} from it? On 2026-11-22
+three continuations started from the gen-1 soup: s1 (anneal), s2 (targeted augmentation) and
+s3 (half shares). Two of them, s1 and s2 (97993/97994), died with ``CUDA error: an illegal
+memory access'' in NeMo's CUDA-graph greedy RNN-T decoder, 25 steps after a periodic evaluation.
+A new \code{safe_decoding()} switched that decoder off in the model config (greedy output is
+unchanged), and they were re-queued as 98097/98098. Later entries added more ingredients and
+delay-penalised versions. All of them ran 16,000 steps with heavy shares at LR
+$5\times10^{-5}$ unless noted.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Runs continued from the gen-1 soup (16k steps). Full Dev at \ms{560} / \ms{160}.}
+\label{tab:scal-s}
+\begin{tabularx}{\linewidth}{@{}l l X c c c c c c c c c@{}}
+\toprule
+Run & Job & Recipe & W & 160 & 560 & CP & DS & St & ALS & PD & Full \\
+\midrule
+s1 & 98097 & anneal: + global speed & raw & 11.71 & 11.26 & 18.98 & 16.96 & 12.37 & 9.68 & 7.33 & -- \\
+s2 & 98098 & targeted aug cp,ds,stroke & EMA & 11.95 & 11.12 & 18.45 & 16.30 & 12.90 & 9.23 & 7.59 & -- \\
+s3 & 97995 & \textbf{half shares + aug all} & EMA & \textbf{11.68} & \textbf{11.02} & 18.04 & 16.32 & 12.82 & 9.98 & 7.11 & \textbf{13.08} \\
+s5 & 98153 & aug all, LR $10^{-4}$ & raw & 12.18 & 11.40 & 18.97 & 16.82 & 12.59 & 9.50 & 7.78 & -- \\
+s6 & 98164 & + speed; SpecAug 1/5 (absolute) & raw & 11.88 & 11.39 & 18.50 & 16.98 & 12.90 & 9.89 & 7.67 & -- \\
+s8 (u1) & 98282 & half shares + aug + speed, LR $7\times10^{-5}$ & EMA & 11.99 & 11.47 & 19.66 & 16.89 & 13.28 & 10.28 & 7.10 & -- \\
+s9 (u2) & 98398 & natural shares + aug all & raw & 11.61 & 11.27 & 18.01 & 16.83 & 12.71 & 9.94 & 7.63 & -- \\
+\midrule
+s4 & 98137 & + speed, $\lambda$ 0.005 & EMA & 11.87 & 11.38 & 18.76 & 16.83 & 11.79 & 10.07 & 7.54 & 13.38 / 13.87 \\
+s10 & 98455 & + speed, $\lambda$ 0.0075 & EMA & 12.02 & 11.56 & 18.26 & 17.08 & 13.46 & 10.38 & 7.82 & 13.43 / 13.99 \\
+s7 & 98168 & + speed, $\lambda$ 0.01 & raw & 12.44 & 11.94 & 20.47 & 16.80 & 14.11 & 10.16 & 7.88 & 13.85 / 14.37 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+(The log quotes s8 at 11.40 / 12.06, its raw weights.) The pattern is clear.
+\begin{itemize}
+  \item \textbf{The first three continuations (s1--s3) match or beat every pre-soup single run}
+        (best pre-soup 11.26), and s3 became the best single trained model: 11.02 on Dev-1000 and
+        \textbf{13.08 on full Dev} (\CER{} 9.01; CP 22.00, DS 18.29, stroke 13.87, ALS 11.93,
+        PD 8.07). That is 0.21 better than the best pre-soup run.
+  \item \textbf{But every continuation is worse than the soup itself} (10.84 on Dev-1000, 12.92
+        on full Dev). Further training walks away from the averaged point. The continuations are
+        \emph{ingredients} for the next soup, not replacements.
+  \item Adding global speed perturbation back to half shares (s8) did not help (11.40 raw
+        against 11.02 for s3). Natural shares with augmentation (s9) landed between them, at
+        11.27 / 11.61.
+\end{itemize}
+
+\paragraph{Fine-tuning a soup gives back its gain.} With $\lambda=0.005$, s4 reached 13.38 on full
+Dev against 12.92 for the soup it started from, a cost of 0.46. From 95901 the same penalty had
+cost only 0.07 (97016: 13.45 against 13.38). In absolute terms s4 is still slightly better than
+97016 (13.38 / 13.87 against 13.45 / 14.01) at the same latency (TTFT-stable 1.066 / 0.921 against
+1.067 / 0.928; emission delay 0.5 / 0.3\,s). s4 therefore became the new frontier point at about
+\secs{0.92}. s10 ($\lambda$ 0.0075) reached \secs{1.02} / \textbf{\secs{0.80}} with 13.43 / 13.99.
+At $\lambda=0.01$ (s7, 11.94 / 12.44 on Dev-1000, the same as 97040) the penalty dominates and the
+soup start no longer matters.
+
+\subsection{The second-generation soup (\code{p8b_98276}, t1)}
+
+On 2026-11-23 the gen-2 soup (selected at \ms{560}) was built from 13 candidates: the three soup
+continuations s1--s3, the gen-1 members, the other v8 runs, 92970 and the fresh-from-base 97031.
+It kept five: \textbf{s3, s2, 90502, 96568, 94298}. The fresh run 97031 was rejected (adding it
+gave 11.94 against 11.56), as were s1 and 96477.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Gen-2 soup (\code{p8b_98276}), Dev-1000 \WER{} at \ms{160} / \ms{560}.}
+\label{tab:scal-gen2}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & Selection half & Report half & Dev-1000 \\
+\midrule
+Greedy soup (5) & 12.55 / 11.56 & 10.74 / 10.47 & 11.60 / 10.99 \\
+Uniform soup (13) & 12.60 / 11.83 & \textbf{10.34 / 10.31} & 11.42 / 11.03 \\
+Best single (s3) & 12.74 / 11.74 & 10.73 / 10.37 & 11.68 / 11.02 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The gen-2 soup scored \textbf{10.99} on Dev-1000, \emph{no better than gen-1} (10.84), and 10.47
+on the held-out half against gen-1's 10.25. On \textbf{full Dev} it scored \textbf{12.86} at
+\ms{560} (CP 21.59, DS 18.18, stroke 13.83, ALS 11.61, PD 7.92) and 13.53 at \ms{160}. That is a
+nominal new best by 0.06 at \ms{560} and the same as gen-1 at \ms{160} (13.52), within noise.
+Its latency (1.352 / 1.197\,s) was also the same as gen-1's.
+
+Table~\ref{tab:scal-gen2} also shows something not visible in the log: on the held-out half, the
+\emph{uniform} gen-2 soup (10.34 / 10.31) beat the greedy one (10.74 / 10.47), and the best single
+model s3 was level with or better than the greedy soup at \ms{560}. Greedy selection on about 500
+utterances is noisy. When the candidates are all close to each other, a greedy soup can overfit
+the selection half.
+
+\subsection{Why re-souping saturates}
+
+The first soup averaged runs whose differences had accumulated over \emph{several generations}
+of independent fine-tuning (36k-step arms with different shares, regularisation and losses). The
+second-generation ingredients were all \emph{16k-step walks from the same averaged point}, with
+small recipe differences. Three effects follow.
+\begin{enumerate}
+  \item \textbf{Little diversity is left to cancel.} Weight averaging removes the run-specific
+        part of each member. Short continuations from one point share most of their trajectory,
+        so their run-specific parts are small and correlated, and averaging them returns close
+        to where they started.
+  \item \textbf{The start is already near the basin's centre.} Continuing to train moves each run
+        away from that centre (every continuation was worse than the soup it started from).
+        Averaging them back roughly undoes the walk without passing the original soup.
+  \item \textbf{Ingredients are scored on the same small selection half.} Small true gains
+        disappear in selection noise, as the uniform-beats-greedy result above shows.
+\end{enumerate}
+The way out was not another soup of the same kind but a \emph{new source of diversity}. That
+turned out to be different training targets (Section~\ref{sec:scal-kd}).
+
+\subsection{A latency soup (\code{p8b_98992}, a4)}
+
+Averaging delay-penalised runs was tried once in this window. Five candidates were used (s4, s10,
+s7, 97016 and 97040), with selection at \ms{160}. Greedy selection kept \textbf{s4, 97016 and s7}.
+\begin{center}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model (\ms{160} / \ms{560}) & Report half & Dev-1000 & Full Dev \\
+\midrule
+Latency soup (greedy, 3) & 11.33 / 11.12 & 11.80 / 11.60 & 13.84 / 13.29 \\
+Uniform (5) & 11.44 / 10.93 & 11.90 / 11.51 & -- \\
+Best single s4 & \textbf{11.19} / 10.54 & 11.87 / 11.38 & 13.87 / 13.38 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\textbf{There was no real gain from souping delay-penalised models.} Note that the members mix two
+starting points: s4 and s7 come from the soup, while 97016 comes from 95901.
+
+% ---------------------------------------------------------------------------------------------
+\section{Distillation from the Cohere Transcribe teacher}\label{sec:scal-kd}
+
+\subsection{Setting up the experiment}
+
+The distillation series (the ``a'' runs) was designed as a clean comparison against \textbf{s3}:
+every run started from the \emph{gen-1 soup}, used s3's recipe (half shares, augmentation on all
+five groups, LR $5\times10^{-5}$, 16,000 steps) and changed only the \emph{targets}. s3's scores,
+11.02 / 11.68 on Dev-1000 and 13.08 on full Dev, are the reference for every a-run. Because
+the runs share an initialisation, they can also be souped together.
+
+\paragraph{The teacher data.} The fine-tuned Cohere Transcribe 2B model transcribed the training
+audio. After filtering, \code{train_v4_cohere_flac.jsonl} held \textbf{222,083 teacher
+transcripts (357.5\,h)}. Outputs that hit the length cap, outputs with bad characters, and rows
+that disagreed with the human reference by more than 50\% were dropped. Against the human
+references the teacher scores 4.28\% \WER{} on Train. The teacher rows are transcripts of
+\emph{the same clips} that already appear in the human manifest, so a mix of the two shows each
+clip twice, with two labels.
+
+\paragraph{Mix budgets in practice.} The ratios in the run names are \code{--mix} hour budgets.
+The actual hours, read from each run's \code{summary.json}, are:
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Name & Budget (human : teacher) & Actual hours (human + teacher + Libri) \\
+\midrule
+a7, a12 & 700 : 300 & 604.58 + 300.0 + 100 \\
+a8 & 500 : 500 & 500.0 + 356.62 + 100 \\
+a14 & 500 : 500 & 500.0 + 321.98 + 100 \\
+\bottomrule
+\end{tabular}
+\end{center}
+Because the human budget (700\,h) exceeds the 604.58\,h available, ``700 : 300'' means \emph{all}
+human rows plus 300\,h of teacher rows. ``500 : 500'' means 500\,h of human rows plus \emph{all}
+teacher rows, since the teacher set is smaller than 500\,h.
+
+\subsection{A detour through fluent targets (a6--a9)}
+
+While preparing the distillation runs, the log noted (2026-11-23) that \textbf{the training
+targets were \code{refs[0]}, the disfluency-preserving reference}. 11.1\% of training rows differ
+from the fluent \code{refs[1]}: DS 17.4\%, stroke 17.3\% and CP 12.8\%. Examples include fragments
+such as ``fi t d'' and ``w when''. Since the scorer takes the better of the two references,
+fragments are never required. The hypothesis was that fragments are hard, unrewarded targets,
+and that fluent targets would remove them. A fluent manifest \code{train_v4_fluent_flac.jsonl}
+was built (296,082 rows, 32,327 texts changed). The first distillation runs used it:
+\begin{itemize}
+  \item \textbf{a6} (98636): fluent human targets only. This is the control for the teacher.
+  \item \textbf{a7} (98740): fluent human 700 : Cohere 300.
+  \item \textbf{a8} (98853): fluent human 500 : Cohere 500, a dose step.
+  \item \textbf{a9} (99000): a7 + delay penalty $\lambda=0.0075$, aiming at both targets in one run.
+\end{itemize}
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Fluent-target runs (from the gen-1 soup, s3 recipe, 16k steps). Dev-1000.}
+\label{tab:scal-fluent}
+\begin{tabularx}{\linewidth}{@{}l l X c c c c c c c c@{}}
+\toprule
+Run & Job & Targets & W & 160 & 560 & CP & DS & St & ALS & PD \\
+\midrule
+s3 & 97995 & verbatim human (reference) & EMA & 11.68 & 11.02 & 18.04 & 16.32 & 12.82 & 9.98 & 7.11 \\
+\midrule
+a6 & 98636 & fluent human & EMA & 12.20 & 11.79 & 20.01 & 17.98 & 15.51 & 9.64 & 7.66 \\
+a7 & 98740 & fluent 700 : Cohere 300 & raw & 11.75 & 11.46 & 19.29 & 16.51 & 14.59 & 9.25 & 7.88 \\
+a8 & 98853 & fluent 500 : Cohere 500 & raw & 11.90 & 11.39 & 19.38 & 17.82 & 12.98 & 8.94 & 7.65 \\
+a9 & 99000 & a7 + $\lambda$ 0.0075 & EMA & 12.39 & 11.99 & 19.71 & 17.20 & 16.18 & 10.30 & 8.00 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{a6 is clearly worse}: 11.79 against 11.02 at \ms{560} and 12.20 against 11.68 at
+\ms{160}, with the same initialisation and recipe. Stroke suffered most (15.51 against 12.82), and
+stroke is one of the groups with the most fluent/verbatim differences.
+
+\begin{pitfallbox}[Correction: the fluent hypothesis was wrong]
+Reading the changed rows showed that \code{refs[1]} does not only drop fragments. It deletes
+\emph{spoken} repetitions, self-corrections and fillers:
+\begin{itemize}
+  \item ``area call area excuse me call area code'' $\to$ ``call area code''
+  \item ``pizza stuffed crust pizza'' $\to$ ``stuffed crust pizza''
+  \item ``dim the light dim the dining room lights'' $\to$ ``dim the dining room lights''
+\end{itemize}
+On the 32k changed rows the fluent text is 2.2 words shorter on average. Training on it teaches
+the acoustic model \emph{to drop real speech}, which is the deletion error that already
+dominates. Meanwhile the scorer accepts verbatim output. Verbatim \code{refs[0]} therefore stays
+the training target.
+
+There was also earlier evidence that had been overlooked. An earlier 50/50-recipe experiment
+(P1 69565 against 64744) had already found that training on the disfluency-free reference was
+worse (18.6 / 17.9 against 18.2 / 17.0 at \ms{160} / \ms{560}). The summary table carried the
+note ``keep ref 1''. \emph{Check the findings log before re-testing a hypothesis.}
+\end{pitfallbox}
+
+The fluent detour still produced one clean measurement. a7 and a6 differ \emph{only} by the
+teacher rows. a7 beats a6 by 0.33 at \ms{560} (11.46 against 11.79) and 0.45 at \ms{160}
+(11.75 against 12.20): \textbf{the teacher transcripts help by about 0.35--0.45 on top of the
+same targets}. A heavier dose (a8) gave no further gain within noise (11.39 / 11.90 against
+11.46 / 11.75). The teacher, though, also writes most of the disfluent utterances fluently:
+9,891 of its transcripts are closer to the fluent reference and 4,129 closer to the verbatim one.
+a7--a9 were therefore confounded. a10 (fluent + natural shares, job 99027, cancelled after
+30 minutes) and a11 (fluent, LR $10^{-4}$, dequeued) were stopped.
+
+\subsection{Verbatim distillation (a12--a17)}
+
+The fix was \code{train_v4_cohere_verb_flac.jsonl}, the teacher set with \emph{every utterance
+whose two references differ removed} (206,032 rows, 322\,h). On the remaining rows the verbatim
+and fluent references agree, so the teacher's tendency to write fluent text cannot conflict with
+a verbatim target. The new series:
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Verbatim distillation runs (from the gen-1 soup, 16k steps). Full Dev at \ms{560} /
+\ms{160}. ``KD'' = verbatim human + verbatim-filtered Cohere teacher rows.}
+\label{tab:scal-kdverb}
+\begin{tabularx}{\linewidth}{@{}l l X c c c c c c c c c@{}}
+\toprule
+Run & Job & Recipe & W & 160 & 560 & CP & DS & St & ALS & PD & Full \\
+\midrule
+s3 & 97995 & reference (no teacher) & EMA & 11.68 & 11.02 & 18.04 & 16.32 & 12.82 & 9.98 & 7.11 & 13.08 / -- \\
+\midrule
+a12 & 99040 & s3 + teacher, 700 : 300 & raw & 11.54 & 11.03 & 18.69 & 16.60 & 12.90 & 9.28 & 7.18 & -- \\
+a14 & 99073 & s3 + teacher, 500 : 500 & raw & \textbf{11.36} & 10.96 & 17.59 & 16.34 & 11.08 & 9.37 & 7.67 & -- \\
+a15 & 99126 & a12 + natural shares & EMA & 11.70 & \textbf{10.82} & 17.38 & 17.07 & 13.51 & 9.19 & 7.17 & -- \\
+a16 & 99162 & a12 + SpecAug 1/5 & raw & 11.57 & 10.92 & 18.34 & 16.32 & 12.29 & 9.11 & 7.31 & -- \\
+a17 & 99191 & a12 at LR $10^{-4}$ & EMA & 11.65 & 11.18 & 17.85 & 16.57 & 13.81 & 9.37 & 7.78 & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{a12, the clean test.} At 11.03 / 11.54 against s3's 11.02 / 11.68, a12 was the same at
+\ms{560} and 0.14 better at \ms{160}. Mid-run it had led clearly (11.60 against 11.85 at step
+7,500), but the lead narrowed by the end. The log's verdict (2026-11-24): \emph{sequence-level
+KD from the 2B teacher is at best a small gain here}.
+
+\paragraph{a14, more teacher.} With all of the verbatim teacher rows and 500\,h of human rows,
+a14 reached 10.96 / 11.36: \textbf{the best single run so far at both settings}. Its stroke score
+(11.08) and CP score (17.59) were among the best seen. On verbatim targets, a larger teacher share
+helps, which is the opposite of the fluent case (a8 against a7). a15 (natural shares) was the
+best single run at \ms{560} (10.82) but only average at \ms{160} (11.70). a16 (SpecAugment 1/5)
+reached 10.92 / 11.57, and a17 (LR $10^{-4}$) 11.18 / 11.65.
+
+\subsection{The third-generation soup b1 (\code{p8b_99147}): new best}
+
+b1 waited for the first distillation runs and then soup-selected \textbf{at \ms{160}}, the
+deployed setting, over 12 candidates: a6, a7, a8, a9, a12 and the soup continuations s1, s2, s3,
+s5, s6, s8, s9. Its trace:
+
+\begin{table}[htbp]
+\centering\footnotesize
+\caption{Greedy trace of b1 (\code{p8b_99147}), selection half at \ms{160}.}
+\label{tab:scal-b1trace}
+\begin{tabular}{@{}r l l c c c@{}}
+\toprule
+\# & Job & Run & Alone & Soup with it & Kept \\
+\midrule
+1 & 98097 & s1 anneal & 12.22 & 12.22 & yes \\
+2 & 98398 & s9 natural shares & 12.47 & 12.95 & no \\
+3 & 99040 & a12 verbatim KD & 12.60 & 12.25 & no \\
+4 & 98740 & a7 fluent + teacher & 12.61 & 12.20 & yes \\
+5 & 97995 & s3 half shares & 12.74 & 12.16 & yes \\
+6 & 98853 & a8 fluent + more teacher & 12.79 & 12.07 & yes \\
+7 & 98098 & s2 targeted aug & 12.91 & 12.07 & yes \\
+8 & 99000 & a9 a7 + $\lambda$ 0.0075 & 12.95 & 12.28 & no \\
+9 & 98164 & s6 SpecAug 1/5 & 13.02 & 12.53 & no \\
+10 & 98636 & a6 fluent only & 13.03 & \textbf{12.04} & yes \\
+11 & 98282 & s8 half shares + speed & 13.13 & 12.18 & no \\
+12 & 98153 & s5 LR $10^{-4}$ & 13.53 & 12.37 & no \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Members: s1, a7, s3, a8, s2, a6.} Three of the six are teacher or fluent-target runs, and
+a6, the \emph{worst} single model of the group, was accepted last and improved the soup. The
+teacher and fluent runs were trained towards \emph{different targets}, so their weights differ
+from the s-runs in ways that averaging can use. That is exactly the diversity the gen-2 soup
+lacked.
+
+\begin{table}[htbp]
+\centering\small
+\caption{b1 against the earlier soups. Dev-1000 and report half at \ms{160} / \ms{560}; full Dev
+per etiology at \ms{560} (upper row) and \ms{160} (lower row).}
+\label{tab:scal-b1}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Soup & Report half & Dev-1000 & Full Dev \\
+\midrule
+gen-1 \code{p8b_96722} & 10.68 / 10.25 & 11.60 / 10.84 & 13.52 / 12.92 \\
+gen-2 \code{p8b_98276} & 10.74 / 10.47 & 11.60 / 10.99 & 13.53 / 12.86 \\
+\textbf{gen-3 b1 \code{p8b_99147}} & \textbf{10.49 / 10.30} & \textbf{11.22 / 10.70} & \textbf{13.23 / 12.69} \\
+\bottomrule
+\end{tabular}
+
+\vspace{6pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+b1 full Dev & \WER{} & CP & DS & Stroke & ALS & PD \\
+\midrule
+\ms{560} & \textbf{12.69} & 21.68 & 17.58 & 13.18 & 11.73 & 7.68 \\
+\ms{160} & \textbf{13.23} & 22.47 & 18.30 & 13.94 & 12.22 & 8.08 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{b1 is the best model of this chapter}: full Dev \textbf{12.69} at \ms{560} and
+\textbf{13.23} at \ms{160}. That is 0.29 better than the earlier soups at the deployed setting
+(13.52 / 13.53) and 0.17 better than gen-2 at \ms{560}. DS improved most (18.18 $\to$ 17.58).
+Its latency is unchanged (TTFT-stable \secs{1.35} / \secs{1.19}) because no member carries a delay
+penalty.
+
+\paragraph{c1 (\code{p8b_99278}): the verbatim-KD runs do not enter.} The gen-4 soup c1 offered
+a12--a17 (including a13 and the best single run a14) alongside b1's members, again selected at
+\ms{160}. It selected \textbf{exactly b1's six members}: each verbatim-KD run, added after s1,
+made the selection half worse (a14: 12.57 against 12.22). The desktop runner was changed to skip
+soups whose member set equals an earlier soup's, which saved a redundant 3-hour full-Dev run.
+
+\paragraph{c2 (\code{p8b_99589}): a KD-only soup.} Greedy selection over a12 and a14--a17 kept
+\textbf{a14, a17, a12}: 10.90 / 11.28 on Dev-1000 (\ms{560} / \ms{160}), and on full Dev
+\textbf{12.76 / 13.33} with latency 1.35 / 1.20\,s. That is close to b1 but not better. On its
+report half, the uniform version (10.09 / 10.47) again edged out the greedy one (10.18 / 10.67).
+
+\subsection{Distillation plus the delay penalty}
+
+The distillation recipe was then combined with the delay penalty, aiming at a model that is both
+fast and accurate. The first attempt, a13 (99057), is a12 with $\lambda=0.0075$, started from
+the gen-1 soup.
+
+\begin{table}[htbp]
+\centering\footnotesize\setlength{\tabcolsep}{3pt}
+\caption{Distillation + delay penalty. ``gen-1'' / ``b1'' = starting soup. Full Dev at
+\ms{560} / \ms{160}; TTFT-stable median at \ms{560} / \ms{160}.}
+\label{tab:scal-kddelay}
+\begin{tabularx}{\linewidth}{@{}l l l X c c c c c@{}}
+\toprule
+Run & Job & Start & Recipe & W & 160 & 560 & Full Dev & TTFT-stable \\
+\midrule
+s10 & 98455 & gen-1 & no teacher, $\lambda$ 0.0075 & EMA & 12.02 & 11.56 & 13.43 / 13.99 & 1.02 / 0.80 \\
+\midrule
+a13 & 99057 & gen-1 & a12 + $\lambda$ 0.0075 & raw & \textbf{11.60} & 11.48 & 13.16 / 13.75 & 0.948 / 0.743 \\
+a22 & 99280 & gen-1 & a14 + $\lambda$ 0.0075 & raw & 11.82 & 11.19 & \textbf{13.13 / 13.69} & 0.96 / \textbf{0.74} \\
+a23 & 99701 & gen-1 & a16 + $\lambda$ 0.0075 & raw & 12.13 & 11.31 & -- & -- \\
+a24 & 99702 & gen-1 & a13 at $\lambda$ 0.01 & EMA & 12.26 & 11.89 & -- & -- \\
+a25 & 99513 & gen-1 & a13 + natural shares & EMA & 11.96 & 11.08 & -- & -- \\
+\midrule
+a18 & 99203 & b1 & a12 + $\lambda$ 0.0075 & raw & 11.90 & 11.40 & -- & -- \\
+a19 & 99236 & b1 & a12 + $\lambda$ 0.01 & raw & 12.35 & 11.45 & -- & -- \\
+a20 & 99241 & b1 & a14 recipe (no penalty) & raw & 11.73 & 11.03 & -- & -- \\
+a21 & 99271 & b1 & a14 + $\lambda$ 0.0075 & raw & 12.04 & 11.34 & -- & -- \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The log quotes a20 at 10.91 at \ms{560} (EMA) and a22 at 11.11 (EMA) with 11.82--11.86 at \ms{160}.
+The table shows the saved raw weights.
+
+\paragraph{a13: the teacher pays for the penalty.} At \ms{160}, a13 (11.60) is almost as accurate
+as a12 \emph{without} the penalty (11.54), and better than s10, which uses the same $\lambda$ from
+the same soup without teacher data (about 11.97 at \ms{160} on its in-training curve, as the log notes; its final saved weights
+score 12.02). On full
+Dev, a13 scored 13.16 / 13.75, the most accurate delay-penalised model so far at both settings.
+Its latency of \textbf{\secs{0.743}} at \ms{160} matches the fastest earlier model (97040,
+\secs{0.73}) with \textbf{0.77 lower \WER{}} (13.75 against 14.52). \emph{With the penalty, the
+teacher data recovers most of its accuracy cost.}
+
+\paragraph{a22: the best fast model.} The a14 recipe with $\lambda=0.0075$ reached full Dev
+\textbf{13.13 / 13.69} at TTFT-stable \secs{0.96} / \textbf{\secs{0.74}}, slightly better than
+a13 at the same latency. It is the new best low-latency model, about \secs{0.04} from the
+\secs{0.70} target.
+
+\paragraph{Starting from b1 does not help.} a18 (b1 + KD + $\lambda$ 0.0075) reached 11.90 at
+\ms{160} against a13's 11.60 from the gen-1 soup. a20 (a14 recipe from b1) reached 11.73 against
+a14's 11.36, and a21 reached 12.04 against a13's 11.60. \emph{Runs from b1 consistently trail
+runs from the gen-1 soup.} This is the same effect as s4: fine-tuning a soup gives its gain back,
+and a better soup has more to give back.
+
+\paragraph{The other penalised ingredients.} a23 (a16 recipe + $\lambda$ 0.0075) and a24 (a13
+recipe at $\lambda$ 0.01) were killed by a node failure 5.6 and 3.9 hours in (gnode004,
+NODE\_FAIL, jobs 99339 and 99413). They resumed from their checkpoints as 99701 and 99702.
+Neither beat a13 at \ms{160} (12.13 and 12.26). a25 (natural shares) reached 11.08 / 11.96.
+
+\paragraph{c3 (\code{p8b_99963}): a latency soup of KD runs.} Over eight delay-penalised
+gen-1-soup descendants (a13, a22, a23, a24, a9, s4, s10 and s7), selection at \ms{160} kept
+\textbf{a13, a22 and s7}. c3 scored 11.55 at \ms{160} and 11.34 at \ms{560}, against 11.60 and 11.48 for a13
+alone, a small gain. Including s7 ($\lambda$ 0.01) might
+lower the latency. Its full-Dev and latency measurements were still running at the end of this
+chapter's window.
+
+% ---------------------------------------------------------------------------------------------
+\section{Longer training and training only at \ms{160}}\label{sec:scal-longer}
+
+Two more recipe levers were queued at the very end of the window (2026-11-24).
+
+\paragraph{d1: does longer training on teacher data keep helping?} d1 (job 99980) is a14's recipe
+(verbatim 500 : Cohere 500 from the gen-1 soup) run for \textbf{40,000 steps instead of 16,000}.
+It started when the queue ran dry. Its result arrived the next day, just after this chapter's
+window. It is included here because it closes the question: Dev-1000 \textbf{10.86 / 11.66}
+(\ms{560} / \ms{160}, EMA) against 10.96 / 11.36 for a14 (raw; 11.05 / 11.40 with EMA, as the
+log compares). Longer training improved \ms{560} slightly but made the deployed \ms{160} setting
+\emph{worse}. Training on teacher data for longer does not help where it matters. This is
+consistent with the rest of the chapter: the 114M model fits the training set easily, and more
+steps mainly increase the fit gap.
+
+\paragraph{a28--a30: train only at the deployed context.} Every run so far had trained on two
+attention contexts, \code{70,1} (\ms{160}) and \code{70,6} (\ms{560}), sampled with equal
+probability (\code{--train-contexts "70,0;70,1"} is the code default; this project used
+\code{70,1;70,6}). Yet only \ms{160} is deployed. Three runs were queued with
+\code{--train-contexts 70,1} alone: a28 (a14 recipe), a29 (a13 recipe, $\lambda$ 0.0075) and a30
+(a14 recipe, $\lambda$ 0.005). NeMo only warns when such a model is evaluated at another context.
+Their results fall outside this chapter.
+
+% ---------------------------------------------------------------------------------------------
+\section{Operations that shaped the experiments}\label{sec:scal-ops}
+
+Chapter~\ref{ch:infra} describes the infrastructure. Several events in this window changed
+\emph{which} experiments ran and when, so they are recorded here briefly.
+\begin{itemize}
+  \item \textbf{2026-11-20/21: model-store quota.} The private model repository reached its
+        storage limit. New models fell back to local copies, the cluster home quota filled up,
+        and every queued job (q07--q11, q13) failed at start because it could not find its base
+        model. The GPUs sat idle overnight. Models (never data) moved to a public model
+        repository, and the runs were re-queued as r1--r7.
+  \item \textbf{2026-11-22: about 10 GPU-hours idle.} The watchdog alerted only when queued
+        entries were waiting, not when the queue was empty. An \code{IDLE_EMPTY} alert was added,
+        and the queue is now kept ahead of the GPUs.
+  \item \textbf{2026-11-22: soups invisible to evaluation.} The desktop runner and the results
+        site knew only \code{p1_*} runs, so \code{p8b} soups were never scored on full Dev until
+        both were extended.
+  \item \textbf{2026-11-22: CUDA-graph decoder crash.} This killed s1/s2 (see above). The fix was
+        \code{safe_decoding()}, which is used by p1, p8b, p1f and p1g.
+  \item \textbf{2026-11-23: queue order.} Entries start in alphabetical order, so the new
+        ingredients s8/s9 would have run before the short soup t1. They were renamed u1/u2. The
+        naming rule from then on: soups and urgent evaluations sort before training
+        ingredients, and z-names mark the lowest priority.
+  \item \textbf{2026-11-24: node failure.} The failure on gnode004 is described above. The
+        resume checkpoints (at most 3 hours old) limited the loss.
+\end{itemize}
+
+% ---------------------------------------------------------------------------------------------
+\section{Consolidated results}\label{sec:scal-summary}
+
+\subsection{Every full-Dev result in this chapter}
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}l l l c c c@{}}
+\caption{All full-Dev \WER{} results from 2026-11-20 to 2026-11-24 (greedy RNN-T). TTFT-stable
+is the median on the 114-utterance latency subset; dashes mean not measured in the window.}
+\label{tab:scal-fulldev}\\
+\toprule
+Model & Job & Kind & Full @560 & Full @160 & TTFT-st.\ (s) \\
+\midrule
+\endfirsthead
+\toprule
+Model & Job & Kind & Full @560 & Full @160 & TTFT-st.\ (s) \\
+\midrule
+\endhead
+v3 rebalanced & 81513 & single & 14.15 & 14.95 & -- \\
+v4 light reg. & 90503 & single & 13.57 & -- & 1.35 / 1.23 \\
+v5 combo & 92970 & single & 13.40 & -- & -- \\
+v5 CTC 0.5 & 92971 & single & 13.40 & -- & -- \\
+v6 speed & 94271 & single & 13.50 & -- & -- \\
+v7 anneal & 95901 & single & 13.38 & -- & -- \\
+v7 24 layers & 95899 & single & 13.38 & -- & -- \\
+v8 targeted aug & 96316 & single & 13.31 & -- & -- \\
+v8 aug all & 96477 & single & 13.34 & -- & -- \\
+v8 half shares & 96568 & single & 13.29 & -- & -- \\
+r12 $\lambda$ 0.005 & 97016 & single & 13.45 & 14.01 & 1.067 / 0.928 \\
+r14 $\lambda$ 0.01 & 97040 & single & 14.02 & 14.52 & -- / 0.732 \\
+\midrule
+gen-1 soup & \code{p8b_96722} & soup & 12.92 & 13.52 & -- / 1.19 \\
+s3 half shares & 97995 & single & 13.08 & -- & 1.364 / 1.185 \\
+gen-2 soup & \code{p8b_98276} & soup & 12.86 & 13.53 & 1.352 / 1.197 \\
+s4 $\lambda$ 0.005 & 98137 & single & 13.38 & 13.87 & 1.066 / 0.921 \\
+s10 $\lambda$ 0.0075 & 98455 & single & 13.43 & 13.99 & 1.02 / 0.80 \\
+s7 $\lambda$ 0.01 & 98168 & single & 13.85 & 14.37 & -- \\
+latency soup a4 & \code{p8b_98992} & soup & 13.29 & 13.84 & -- \\
+\midrule
+\textbf{gen-3 soup b1} & \code{p8b_99147} & soup & \textbf{12.69} & \textbf{13.23} & 1.35 / 1.19 \\
+KD soup c2 & \code{p8b_99589} & soup & 12.76 & 13.33 & 1.35 / 1.20 \\
+a13 KD + $\lambda$ 0.0075 & 99057 & single & 13.16 & 13.75 & 0.948 / 0.743 \\
+\textbf{a22 KD + $\lambda$ 0.0075} & 99280 & single & 13.13 & \textbf{13.69} & 0.96 / \textbf{0.74} \\
+\bottomrule
+\end{longtable}}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=14pt, width=0.95\linewidth, height=6.2cm,
+  ymin=12, ymax=14.5,
+  ylabel={Full-Dev \WER{} @ \ms{560}},
+  symbolic x coords={v3,v4,v5,v7,v8,gen1,s3,gen2,b1},
+  xticklabels={v3,v4,v5,v7,v8,gen-1,s3,gen-2,b1},
+  xtick=data, nodes near coords, nodes near coords style={font=\scriptsize},
+  every node near coord/.append style={/pgf/number format/fixed,/pgf/number format/precision=2,/pgf/number format/fixed zerofill},
+  ymajorgrids, grid style={gray!25},
+  enlarge x limits=0.07]
+\addplot[fill=accent!60, draw=accent] coordinates {
+  (v3,14.15) (v4,13.57) (v5,13.40) (v7,13.38) (v8,13.29)
+  (gen1,12.92) (s3,13.08) (gen2,12.86) (b1,12.69)};
+\end{axis}
+\end{tikzpicture}
+\caption{Best full-Dev \WER{} at \ms{560} along the chapter: single-model generations (v3 81513,
+v4 90503, v5 92970, v7 95901, v8 96568), the gen-1 soup, the best soup continuation s3, and the
+gen-2 and gen-3 soups. After v4 the single-model generations gained about 0.1--0.2 each, and the
+soups made the largest steps.}
+\label{fig:scal-progress}
+\end{figure}
+
+\subsection{The latency/accuracy frontier at the end of the window}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.95\linewidth, height=7.5cm,
+  xlabel={TTFT-stable median at \ms{160} (s)},
+  ylabel={Full-Dev \WER{} @ \ms{160}},
+  xmin=0.65, xmax=1.30, ymin=13.0, ymax=14.7,
+  grid=both, grid style={gray!20},
+  legend pos=north east, legend style={font=\footnotesize}]
+\addplot[only marks, mark=*, color=gray] coordinates {
+  (0.928,14.01) (0.732,14.52)};
+\addlegendentry{from 95901 (no teacher)}
+\addplot[only marks, mark=square*, color=note] coordinates {
+  (0.921,13.87) (0.80,13.99) (1.197,13.53) (1.19,13.52)};
+\addlegendentry{gen-1 soup and its continuations}
+\addplot[only marks, mark=triangle*, mark size=3pt, color=good] coordinates {
+  (0.743,13.75) (0.74,13.69) (1.19,13.23) (1.20,13.33)};
+\addlegendentry{teacher (KD) runs and soups}
+\node[anchor=west, font=\scriptsize] at (axis cs:0.935,14.01) {97016 $\lambda$ .005};
+\node[anchor=west, font=\scriptsize] at (axis cs:0.745,14.52) {97040 $\lambda$ .01};
+\node[anchor=west, font=\scriptsize] at (axis cs:0.93,13.84) {s4};
+\node[anchor=west, font=\scriptsize] at (axis cs:0.81,14.04) {s10};
+\node[anchor=south, font=\scriptsize] at (axis cs:0.74,13.77) {a13};
+\node[anchor=north, font=\scriptsize] at (axis cs:0.74,13.66) {a22};
+\node[anchor=east, font=\scriptsize] at (axis cs:1.18,13.53) {gen-1 / gen-2};
+\node[anchor=east, font=\scriptsize] at (axis cs:1.18,13.23) {b1};
+\node[anchor=west, font=\scriptsize] at (axis cs:1.21,13.33) {c2};
+\end{axis}
+\end{tikzpicture}
+\caption{Accuracy against latency at the deployed \ms{160} setting (full Dev). The teacher
+runs (triangles) dominate: b1 is the most accurate model, and a22/a13 are as fast as the
+$\lambda=0.01$ run 97040 but about 0.8 \WER{} better.}
+\label{fig:scal-frontier}
+\end{figure}
+
+\subsection{Etiology balance}
+
+The project's goal is not only a low average but \emph{similar} error rates across the five
+disorders. Table~\ref{tab:scal-macro} computes, from the full-Dev per-etiology figures above, the
+macro average (mean of the five etiology \WER{}s) and the ratio between the worst (CP) and the best
+(PD) etiology.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Full-Dev per-etiology \WER{} at \ms{560}, with macro average and worst/best ratio
+(both computed here from the logged per-etiology values).}
+\label{tab:scal-macro}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Model & CP & DS & Stroke & ALS & PD & Macro & CP/PD \\
+\midrule
+v3 81513 & 24.34 & 20.21 & 15.45 & 12.68 & 8.46 & 16.23 & 2.88 \\
+v4 90503 & 22.96 & 19.07 & 14.08 & 12.46 & 8.28 & 15.37 & 2.77 \\
+v5 92970 & 22.36 & 18.53 & 13.96 & 12.29 & 8.40 & 15.11 & 2.66 \\
+v7 95901 & 22.25 & 18.48 & 13.97 & 12.34 & 8.38 & 15.08 & 2.66 \\
+gen-1 soup & 21.54 & 18.19 & 13.74 & 11.81 & 7.99 & 14.65 & 2.70 \\
+s3 & 22.00 & 18.29 & 13.87 & 11.93 & 8.07 & 14.83 & 2.73 \\
+gen-2 soup & 21.59 & 18.18 & 13.83 & 11.61 & 7.92 & 14.63 & 2.73 \\
+s4 ($\lambda$ 0.005) & 22.37 & 18.48 & 13.87 & 12.21 & 8.40 & 15.07 & 2.66 \\
+\textbf{b1} & 21.68 & \textbf{17.58} & \textbf{13.18} & 11.73 & \textbf{7.68} & \textbf{14.37} & 2.82 \\
+\midrule
+gen-1 soup @\ms{160} & 22.56 & 18.90 & 14.80 & 12.21 & 8.43 & 15.38 & 2.68 \\
+b1 @\ms{160} & 22.47 & 18.30 & 13.94 & 12.22 & 8.08 & 15.00 & 2.78 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=7pt, width=0.95\linewidth, height=6cm,
+  ymin=0, ymax=26, ylabel={Full-Dev \WER{} @ \ms{560}},
+  symbolic x coords={CP,DS,Stroke,ALS,PD}, xtick=data,
+  legend style={at={(0.98,0.97)}, anchor=north east, font=\footnotesize},
+  ymajorgrids, grid style={gray!25}, enlarge x limits=0.12]
+\addplot[fill=gray!50, draw=gray] coordinates {(CP,24.34) (DS,20.21) (Stroke,15.45) (ALS,12.68) (PD,8.46)};
+\addplot[fill=note!50, draw=note] coordinates {(CP,22.96) (DS,19.07) (Stroke,14.08) (ALS,12.46) (PD,8.28)};
+\addplot[fill=accent!50, draw=accent] coordinates {(CP,21.54) (DS,18.19) (Stroke,13.74) (ALS,11.81) (PD,7.99)};
+\addplot[fill=good!60, draw=good] coordinates {(CP,21.68) (DS,17.58) (Stroke,13.18) (ALS,11.73) (PD,7.68)};
+\legend{v3 81513, v4 90503, gen-1 soup, b1}
+\end{axis}
+\end{tikzpicture}
+\caption{Per-etiology full-Dev \WER{} at \ms{560}. Every etiology improved, but in proportion:
+the CP/PD ratio stayed between about 2.7 and 2.9.}
+\label{fig:scal-etiology}
+\end{figure}
+
+The macro average fell by almost two points (16.23 $\to$ 14.37) and every etiology improved. The
+\emph{balance} did not improve, though: CP stayed at 2.7--2.9 times PD. The recipe changes in this
+chapter (shares, augmentation, soups, a teacher) lift all groups roughly in proportion. Group
+shares in particular did not shift the balance. Halving the CP/DS oversampling did not make CP
+worse, and doubling it in v4/v5 did not make CP catch up. Section~\ref{sec:scal-anatomy}
+suggests why: the imbalance lies in a minority of very severe \emph{speakers}, and resampling
+the same speakers cannot create the speaker variety that generalisation to new CP and DS
+speakers needs.
+
+% ---------------------------------------------------------------------------------------------
+\section{Lessons}\label{sec:scal-lessons}
+
+\begin{lessonbox}[1. Single-run fine-tuning plateaus early]
+From v4 to v8 each generation of continued fine-tuning gave about 0.1--0.2 full-Dev \WER{}
+(13.57 $\to$ 13.40 $\to$ 13.38 $\to$ 13.29), while the training-speaker \WER{} fell steeply
+(13.7 $\to$ 8.56). Lower Train error was not translating into lower Dev error. The gain from v4
+to v5 came entirely from sentences that also occur in Train.
+\end{lessonbox}
+
+\begin{lessonbox}[2. Averaging weights beats choosing weights]
+A greedy soup of six existing runs gave $-0.37$ on full Dev for zero extra training, more than
+three recipe generations together. Model soups need a shared ancestor, real diversity between the
+members, and a held-out split for selection. Runs that failed on their own (the phoneme-CTC run,
+the fluent-target run) were useful members.
+\end{lessonbox}
+
+\begin{lessonbox}[3. Soups saturate unless the diversity is new]
+Continuing from a soup and re-souping gave nothing (12.92 $\to$ 12.86, within noise). The next
+real gain (b1, 12.69) came from members trained on \emph{different targets}. Fine-tuning a soup
+also gives back part of its gain (s4, a18, a20, a21), and the better the soup, the more it gives
+back.
+\end{lessonbox}
+
+\begin{lessonbox}[4. Distillation helps a little alone, and a lot where it matters]
+Sequence-level KD from the 2B teacher was worth about 0.35--0.45 on top of identical targets and
+gave the best single run (a14). Its largest effects came indirectly: as soup diversity (b1), and
+by paying back most of the accuracy cost of the delay penalty (a13, a22: \secs{0.74} at 13.69).
+\end{lessonbox}
+
+\begin{lessonbox}[5. Train on what was said]
+Fluent references delete spoken words. Training on them taught the model to delete, which is the
+error class it already over-produces. The scorer accepts verbatim output. Before testing a
+hypothesis, check the findings log: this one had already been tested and rejected.
+\end{lessonbox}
+
+\begin{lessonbox}[6. Treat augmentation as a dose, per group]
+Global speed perturbation hurt (v3) or helped only stroke (v6). Targeted per-group augmentation
+with lazy per-draw choices was neutral to slightly positive, and it let the oversampling be
+halved without any loss. Depth (24 layers), an SSM mixer, a phoneme loss, TORGO, label cleaning
+and a fresh fine-tune from the base model did not move full Dev.
+\end{lessonbox}
+
+\begin{keybox}
+\begin{itemize}
+  \item \textbf{Best accuracy:} gen-3 soup b1 (\code{p8b_99147}), full Dev \textbf{12.69} at
+        \ms{560} and \textbf{13.23} at \ms{160} (from 14.15 / 14.95 for v3), with TTFT-stable
+        \secs{1.35} / \secs{1.19}.
+  \item \textbf{Best fast model:} a22 (99280, verbatim + Cohere KD, $\lambda=0.0075$), full Dev
+        13.13 / \textbf{13.69} at TTFT-stable \secs{0.96} / \textbf{\secs{0.74}}. a13 is close
+        (13.16 / 13.75 at \secs{0.743}).
+  \item \textbf{Best single trained model without a penalty:} s3 (97995), full Dev 13.08. On
+        Dev-1000 the best are a14 (10.96 / 11.36) and a15 (10.82 at \ms{560}).
+  \item Continued fine-tuning plateaued at about 0.2 per generation. The limit is speaker
+        generalisation (fit gap 8.56 against 11.40), not capacity or label noise.
+  \item After v4, greedy weight soups gave the largest steps ($-0.37$, then $-0.17$). Re-souping
+        continuations of a soup saturates. New diversity (different targets) restarts the gains.
+  \item Delay penalty: $\lambda=0.005$ costs about 0.07 from a single model but 0.46 from a soup.
+        Teacher data recovers most of that cost at $\lambda=0.0075$.
+  \item Verbatim targets, not fluent ones. Half CP/DS shares are as good as double. Every
+        etiology improved, but the CP/PD ratio stayed at about 2.7--2.9.
+  \item Always compare full Dev with full Dev. Dev-1000 is about 2 points lower, and its two
+        speaker halves differ from each other by 1--2 points.
+\end{itemize}
+\end{keybox}

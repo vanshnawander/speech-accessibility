@@ -1,0 +1,1058 @@
+\chapter{The Task: Speech Accessibility, SAPC and What We Measure}\label{ch:task}
+\chaptermark{The Task}
+
+This book documents an attempt to build a \emph{small speech recognizer that runs in real
+time on an ordinary CPU} and that works well for people whose speech is affected by a
+neurological or developmental condition. Before any model, optimizer or data recipe can be
+discussed, three questions need precise answers:
+\begin{enumerate}
+  \item \textbf{Whose speech is this, and why is it hard?} (Section~\ref{sec:task-dysarthria})
+  \item \textbf{What data and what rules does the challenge provide?}
+        (Sections~\ref{sec:task-sap}--\ref{sec:task-tracks})
+  \item \textbf{How exactly are accuracy and latency measured, and what numbers are we aiming
+        for?} (Sections~\ref{sec:task-wer}--\ref{sec:task-targets})
+\end{enumerate}
+The chapter answers them in that order, in the style of a textbook: each concept is explained
+first, then the concrete decisions the project took, with the numbers recorded in the project
+logs. Every later chapter relies on the definitions fixed here, so it is worth reading
+carefully even if the general ideas (word error rate, streaming) are familiar: several of the
+details, such as \emph{best-of-two-references} scoring and the exact definition of
+\emph{TTFT-stable}, are specific to this challenge and change what a ``good'' model is.
+
+\section*{Notation used throughout the book}
+\addcontentsline{toc}{section}{Notation used throughout the book}
+
+Table~\ref{tab:task-notation} collects the symbols and abbreviations. They are introduced
+properly in the sections that follow; the table is here for later reference.
+
+{\small
+\begin{longtable}{@{}p{0.24\textwidth}p{0.70\textwidth}@{}}
+\caption{Notation and abbreviations.}\label{tab:task-notation}\\
+\toprule
+\textbf{Symbol / term} & \textbf{Meaning} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Symbol / term} & \textbf{Meaning} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+$u$ & one utterance (one recording, one Dev manifest row) \\
+$h_u$ & the model's hypothesis for $u$, after the official normalizer \\
+$r_u^{(1)}, r_u^{(2)}$ & the two normalized references of $u$: with disfluencies (verbatim) and without
+  disfluencies (fluent) \\
+$S, D, I$ & substitutions, deletions, insertions in a minimum-edit alignment \\
+$C$ & correctly recognized (matched) words \\
+$N$ & number of reference words ($N = S + D + C$) \\
+$\mathrm{ed}(h, r)$ & Levenshtein (edit) distance between token sequences $h$ and $r$ \\
+$e_u$, $n_u$ & errors and reference length counted for $u$ after reference choice and clipping \\
+\WER{}, \CER{} & word and character error rate, in \% \\
+macro-\WER{} & unweighted mean of the five per-etiology \WER{}s \\
+worst/best ratio & highest per-etiology \WER{} divided by the lowest \\
+PD, ALS, CP, DS & Parkinson's disease, amyotrophic lateral sclerosis, cerebral palsy, Down syndrome \\
+SAP, SAPC2 & Speech Accessibility Project; its second challenge (the template's name) \\
+\fulldev{} & all 47,929 Dev recordings (124 speakers, 106.62\,h) \\
+\devk{} & historical subset: the first 1,000 Dev recordings by SHA-256 order \\
+\code{Dev_streaming.csv} & official 123-recording latency subset with MFA speech-onset times \\
+MFA & Montreal Forced Aligner, used to time-stamp the speech onset \\
+$t_{\text{send}}$ & wall-clock time the first audio chunk is sent (\code{audio_send_start_time}) \\
+$t_{\text{onset}}$ & MFA speech start within the file, in seconds (\code{mfa_speech_start}) \\
+$t_{\text{first}}$ & time of the first non-empty partial result \\
+$t_{\text{stable}}$ & earliest time after which the first word no longer changes \\
+$t_{\text{end}}$ & oracle audio end, $t_{\text{send}} + $ audio duration (\code{audio_end_oracle_time}) \\
+$t_{\text{final}}$ & time the final transcript is visible (\code{final_visible_time}) \\
+\TTFT{} & time to first text: $t_{\text{first}} - (t_{\text{send}} + t_{\text{onset}})$ \\
+\TTFT{}-stable & time to a stable first word: $t_{\text{stable}} - (t_{\text{send}} + t_{\text{onset}})$ \\
+TTLT & time to last text: $t_{\text{final}} - t_{\text{end}}$ \\
+$L_{\text{Pareto}}$ & challenge latency score: (median \TTFT{}-stable $+$ median TTLT)$/2$ \\
+chunk & 100\,ms of 16\,kHz mono float32 audio (1,600 samples) handed to the model \\
+lookahead & right context a streaming encoder waits for (e.g.\ 160\,ms or 560\,ms) \\
+RTF & real-time factor: compute time divided by audio duration \\
+greedy & decoding that takes the single best token at each step (no beam search) \\
+\end{longtable}
+}
+
+%=====================================================================
+\section{Speech accessibility and dysarthria}\label{sec:task-dysarthria}
+%=====================================================================
+
+\subsection{What automatic speech recognition promises, and to whom}
+
+Automatic speech recognition (ASR) turns an audio waveform into text. For most people it is
+now a convenience: dictating a message, asking a phone assistant to set a timer, captioning a
+video. The Speech Accessibility Project paper that introduces our data set opens with a
+stronger claim: accessibility is a human right, and ASR has become a gateway to public
+services, work and education, ``but it is not uniformly available to all: many people with
+disabilities are unable to use ASR because their disability includes dysarthria''
+(Hasegawa-Johnson et al., 2024, p.~4162). For a person whose hands are also affected by the same
+condition, a voice interface may be the most practical interface there is; it is exactly
+these users for whom commercial recognizers work worst.
+
+\subsection{Dysarthria: the concept}
+
+\textbf{Dysarthria} is a motor speech disorder: the muscles and the motor control used for
+breathing, voicing, articulation and prosody do not work as they normally would, so speech is
+produced differently even though the speaker knows exactly what they want to say. Speech-language
+pathologists distinguish several types (the SAP paper lists flaccid, spastic, ataxic,
+hypokinetic and hyperkinetic dysarthria) and describe a recording along perceptual
+dimensions such as naturalness, monoloudness, monopitch, imprecise consonants, breathy voice,
+repeated phonemes and irregular articulatory breakdowns. The SAP rates 30 read sentences per
+participant on the 38 dimensions of Darley et al., with a few modifications (``Naturalness''
+instead of ``Bizarreness'', plus impaired loudness control, impaired emphasis, impaired pitch
+control, slow rate, and ``Other'').
+
+The paper's own analysis of its first (Parkinson's) data package gives a feel for the range.
+Only 320 rated recordings received a Naturalness rating of 1 (``within normal limits''), and no
+participant was rated normal on all of their productions. On Monoloudness and Monopitch,
+18\% of waveforms were rated normal, 25\% mild, 53\% moderate and 3\% severe; on
+Intelligibility, 76\% were rated normal, 14\% mild, 8\% moderate and 1.5\% severe. In other words,
+many recordings are perfectly intelligible to a human listener and still sound unusual, and a
+small tail is very hard to understand. Both facts matter for ASR: the first means that a
+recognizer trained on typical speech is miscalibrated for almost everyone, and the second
+means that a fraction of the errors may be irreducible.
+
+The SAP is described as collecting speech ``from people with speech and/or language
+disabilities''. Not every condition in the data produces dysarthria in the strict clinical
+sense, and the project recruits by \emph{etiology} (the underlying condition) rather than by
+dysarthria type, because, as the paper notes, ``people with speech, voice, and language
+disorders are rarely familiar with these labels''. Throughout this book the word
+\emph{dysarthric} is used loosely for all of the atypical speech in the corpus, and results are
+broken down by etiology.
+
+\subsection{The five etiologies}
+
+The challenge data label every speaker with one of five etiologies. Table~\ref{tab:task-etiologies}
+summarizes them. The first column of descriptions is general background; the remaining columns
+are measurements from this project on the \fulldev{} set (Section~\ref{sec:task-fulldev}) and on
+the local Train copy.
+
+\begin{table}[htbp]
+\centering\small
+\caption{The five etiologies. Dev speakers and Train hours (clips of at most 60\,s) are from
+the project's etiology analysis; the WER column is the v2 streaming model (RNN-T, 160\,ms,
+greedy, \fulldev{}), the first model for which the per-etiology breakdown was tracked.}
+\label{tab:task-etiologies}
+\begin{tabularx}{\textwidth}{@{}l X r r r r@{}}
+\toprule
+\textbf{Etiology} & \textbf{Background (speech)} & \textbf{Dev spk.} & \textbf{Train h} & \textbf{Train share} & \textbf{WER} \\
+\midrule
+Parkinson's (PD) & Progressive neurological disease; hypokinetic dysarthria is the most common
+  type (quiet, monotone, imprecise speech); atypical parkinsonism can add spastic or ataxic features & 35 & 196.7 & 34.2\% & 9.7 \\
+ALS & Progressive motor-neuron disease; speech can range from near-typical to severely impaired & 29 & 119.0 & 20.7\% & 14.8 \\
+Stroke & Acquired brain injury; speech effects depend on the site and size of the lesion & 12 & 59.3 & 10.3\% & 18.3 \\
+Down syndrome (DS) & Genetic developmental condition; speech and language differences from childhood;
+  SAP prompts for DS participants are shorter and simpler & 20 & 87.6 & 15.2\% & 23.5 \\
+Cerebral palsy (CP) & Movement disorder present from early life; speech motor control is often affected
+  throughout the speaker's life & 28 & 112.1 & 19.5\% & 28.6 \\
+\midrule
+\multicolumn{2}{@{}l}{\textbf{Total / macro-average}} & 124 & & & 19.0 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Two observations from the project's analysis are worth stating at the outset, because they
+shape the whole book:
+\begin{itemize}
+  \item \textbf{Different etiologies fail differently.} For ALS and stroke the \emph{typical}
+    speaker is recognized well and a few severe speakers drive the average (ALS: median speaker
+    WER 8.2\%, but five speakers above 30\% carry 47\% of ALS errors). For cerebral palsy and
+    Down syndrome the typical speaker is hard (median speaker WER 27.8\% and 21.6\%; 13 of the 28
+    CP Dev speakers are above 30\% WER).
+  \item \textbf{The easiest etiology has the most training audio.} Parkinson's speakers make up
+    34.2\% of Train hours and have the lowest error; the worst/best WER ratio in
+    Table~\ref{tab:task-etiologies} is 2.9.
+\end{itemize}
+
+\subsection{Why ASR struggles with this speech}\label{sec:task-why-hard}
+
+There are several reasons, and the project ran into each of them.
+
+\paragraph{Too little data, for too long.} Modern ASR is data-hungry. The SAP paper traces the
+history of dysarthric ASR through three small corpora: Nemours (74 sentences from each of 10
+male speakers), UA-Speech (765 isolated words from each of 19 speakers with CP) and TORGO
+(sentences and words from seven speakers with CP or ALS). The best published UA-Speech word error
+rate fell from 69.2\% (2008) to 17.8\% (2023), a factor of about three, while over the same period
+error rates on typical speech fell by a factor of about five. The paper attributes part of
+the gap to the absence of large, shareable dysarthric data. Before the SAP the largest suitable
+English corpus was UA-Speech, 22\,h from 16 speakers; by contrast LibriSpeech offers 960\,h from
+1,100 speakers. (Of these older corpora, only TORGO was freely downloadable for this project; it
+was later added as a small external data source, 2.99\,h from 8 speakers.)
+
+\paragraph{Mismatch with typical-speech models.} A recognizer trained on audiobooks learns what
+phonemes ``usually'' sound like and how fast people usually speak. The SAP paper's abstract
+reports a baseline recognizer with 3.4\% WER on typical speakers that had 36.3\% WER on the
+Parkinson's test speech; fine-tuning reduced this to 23.7\%. In its full table, a wav2vec~2.0 model
+fine-tuned on 960\,h of LibriSpeech scored 38.76\% on all test data, and the same model fine-tuned
+on 151\,h of SAP training speech 18.72\%. Off-the-shelf models in this project showed the same
+pattern: the large Cohere Transcribe model ($\sim$2B parameters) scored 18.86\% WER zero-shot on
+\fulldev{}, and dropped to 8.41\% after fine-tuning on SAP data.
+
+\paragraph{Speaker variability and a heavy tail.} Because the test speakers are never seen in
+training (Section~\ref{sec:task-sap}), the model must generalize to new voices with their own
+pattern of impairment. Errors concentrate on a few speakers and utterances: for the large Cohere
+model the worst 10\% of speakers carry 30\% of its errors at 55--83\% WER, and for one of the
+project's streaming models utterances above 50\% WER hold 40\% of all errors (53\% for CP).
+
+\paragraph{Failure modes of the decoder.} The way a recognizer fails depends on its decoder.
+An autoregressive model such as Moonshine Tiny tends to \emph{loop}, producing runaway
+transcripts (9.0\% of its errors on \fulldev{}); a transducer (RNN-T) emits ``blank'' when unsure,
+so its failure mode is \emph{deletions} and empty outputs (904 empty outputs for the first large
+streaming model, 304 of them from one speaker). Chapter~\ref{ch:pilots} returns to this.
+
+\paragraph{Slow speech and streaming.} A streaming recognizer must commit to words while the
+speaker is still talking. With slow dysarthric speech the first word simply takes longer to say,
+which puts a floor under any first-word latency (Section~\ref{sec:task-latency-anatomy}).
+
+%=====================================================================
+\section{The Speech Accessibility Project and its data}\label{sec:task-sap}
+%=====================================================================
+
+\subsection{The project}
+
+The Speech Accessibility Project (SAP), run from the University of Illinois with industry
+partners, collects, curates and distributes transcribed U.S.\ English speech from people with
+speech and/or language disabilities. Its design follows four criteria from the literature:
+(1) a large amount of speech from many participants, (2) participant voices similar to those of
+future users, (3) privacy protected while enabling both research and commercial use, and
+(4) severity annotations. Participants record at home through a web portal, using their own
+computer, phone or assistive device; each potential participant is screened by a mentor, a
+speech-language pathologist.
+
+\paragraph{Prompts.} Participants read or respond to prompts of three kinds
+(Table~\ref{tab:task-prompts}): \emph{digital assistant commands} (read), \emph{sentences from
+novels} (read), and \emph{spontaneous speech prompts} (``Please explain the steps to mail a
+letter''). Prompt sets exist at different reading levels; for example, prompts designed for
+participants with Down syndrome are shorter, with simpler vocabulary.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Examples of SAP prompts, from Table~1 of the SAP paper.}\label{tab:task-prompts}
+\begin{tabularx}{\textwidth}{@{}l X X@{}}
+\toprule
+\textbf{Prompt type} & \textbf{Longer prompts (e.g.\ Parkinson's)} & \textbf{Shorter prompts (e.g.\ Down syndrome)} \\
+\midrule
+Assistant command & Add meat for grilling, precut vegetables, teriyaki sauce, and bamboo skewers to the shopping list. & Add meat and vegetables for grilling to shopping list. \\
+Novel sentence & ``Oh, I'm not going to call you Stubby Toes anymore!'' laughed Sister. & (none) \\
+Spontaneous & Please explain the steps to change a tire on a car. & Explain how to search something on the internet. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Transcription.} All utterances are transcribed by people experienced in listening to
+dysarthric speech. Spontaneous speech is transcribed verbatim. Transcripts of read speech start
+from the prompt text and are then edited so that they match what the participant actually
+said, including repetitions, false starts and fillers (Section~\ref{sec:task-refs}).
+
+\paragraph{Speaker-independent splits.} The SAP aims at ``speaker-independent, out-of-the-box
+ASR'', so the training, development (Dev) and test speakers never overlap. Each participant is
+assigned one of 10 prompt lists; in the paper's first data package, List~5 readers form the Dev
+set (10\% of participants), Lists~9--10 the test set (20\%), and the rest the training set (70\%).
+Some Dev and test texts therefore never appear in training. Within Dev and test, about 42\% of
+utterances are \emph{unshared} (assistant commands unique to the participant's list, 31\%, and
+spontaneous speech, 11\%), and about 58\% are \emph{shared} prompts also read by other speakers.
+This matters for language modeling: the project measured that 54\% of \devk{} utterances
+(31\% of its words) are verbatim Train sentences.
+
+\subsection{The challenge data as used in this project}
+
+The challenge (called \emph{SAPC2} in its template code) distributes Train and Dev; the test
+sets are held back for the organizers' evaluation. Audio is 16\,kHz mono WAV; each speaker has a
+JSON file whose \code{Files} entries link a \code{Filename} to its human transcript in
+\code{Prompt.Transcript}. The official preprocessing turns these into a manifest CSV with the
+columns \code{id}, \code{speaker}, \code{etiology}, \code{audio_filepath}, \code{duration},
+\code{text} (the raw transcript) and the two normalized references
+\code{norm_text_with_disfluency} and \code{norm_text_without_disfluency}.
+Table~\ref{tab:task-sizes} lists the sizes.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Data sizes. ``Local'' is the copy on the project's own machines.}\label{tab:task-sizes}
+\begin{tabularx}{\textwidth}{@{}X r r r@{}}
+\toprule
+\textbf{Split} & \textbf{Recordings} & \textbf{Speakers} & \textbf{Hours} \\
+\midrule
+Train, official reference (manifest report) & 336,075 & 875 & \\
+Train, full copy used on Modal & 336,071 & 875 & 742.7 \\
+Train, local copy (subset) & 297,781 & 775 & 653.6 \\
+\textbf{Dev (complete everywhere)} & \textbf{47,929} & \textbf{124} & \textbf{106.62} \\
+\devk{} (subset of Dev) & 1,000 & & \\
+\code{Dev_streaming.csv} (latency subset of Dev) & 123 & & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+A few details of these numbers recur later:
+\begin{itemize}
+  \item The local Train copy holds 775 of the 875 official Train speakers. All the streaming
+    work in this book trains on that local copy (plus external data in later chapters).
+  \item Train and Dev speaker sets were checked to be disjoint (empty intersection of speaker
+    names).
+  \item One project README described Dev as 47.9 hours; the independent audit recomputed
+    106.62\,h from the manifest. 106.6\,h is the correct figure.
+  \item When the Train manifest was rebuilt with digits and long clips allowed
+    (Section~\ref{sec:task-data-pitfalls}), 635.3 of the 653.6 local hours were kept; the
+    2.8\% excluded were 15\,h of clips longer than 90\,s and 3.2\,h of references containing
+    unknown-word markup.
+\end{itemize}
+
+\subsection{Raw transcripts, markup, and the two references}\label{sec:task-refs}
+
+A raw SAP transcript is not plain text. Annotators mark what happened in the recording:
+\begin{itemize}
+  \item \texttt{[\ldots]} marks bracketed material that is not part of the target utterance:
+    non-speech events such as \texttt{[laughs]}, or the prompt text written before a spontaneous
+    answer.
+  \item \texttt{(\ldots)} marks \textbf{disfluencies}: repeated words, false starts, cut-off
+    partial words (\texttt{(w-)}), and fillers. A label prefix such as \texttt{(ss: Well)} is also
+    possible.
+  \item \texttt{\{w: \ldots\}} and \texttt{\{u: \ldots\}} mark unintelligible or uncertain words;
+    the normalizer turns them into the special token \texttt{UNK}.
+  \item A leading \texttt{\#dis} line and line breaks are removed when the manifest is built.
+\end{itemize}
+
+From every raw transcript the official normalizer produces \textbf{two references}:
+$r^{(1)}$ \emph{with disfluencies} (parenthesized words kept; ``verbatim'') and $r^{(2)}$
+\emph{without disfluencies} (parenthesized words removed, unless they carry a label prefix;
+``fluent''). Real Dev examples:
+
+\noindent{\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Raw transcript} & $r^{(1)}$ (verbatim) & $r^{(2)}$ (fluent) \\
+\midrule
+(Who) Who won the gold medal in the men's figure skating in the 1952 Winter Olympics? &
+who who won the gold medal \ldots{} 1952 winter olympics &
+who won the gold medal \ldots{} 1952 winter olympics \\
+Troops came first, company after company, (w-) each with a band leading. &
+troops came 1st company after company w each with a band leading &
+troops came 1st company after company each with a band leading \\
+(ss: Well) How many people live in (Maryland) Maryland? &
+well how many people live in maryland maryland &
+well how many people live in maryland \\
+\bottomrule
+\end{tabularx}
+}
+
+On \fulldev{}, 5,649 of the 47,929 rows have $r^{(1)} \neq r^{(2)}$. A hypothesis is scored
+against whichever of the two it matches better (Section~\ref{sec:task-bestref}), so a model may
+transcribe either verbatim or fluently without penalty.
+
+\begin{pitfallbox}[Pitfall: ``fluent'' does not just mean ``without fragments'']
+It is tempting to train on the fluent reference $r^{(2)}$, on the theory that it only removes
+cut-off fragments such as ``w''. The project tried this twice and it was worse both times
+(Chapter~\ref{ch:pilots}). The reason, found by reading the changed rows: $r^{(2)}$ also deletes
+\emph{spoken} repetitions, self-corrections and fillers (``area call area excuse me call area
+code'' $\rightarrow$ ``call area code''; on average 2.2 fewer words on the 32k changed
+rows). Training on it teaches the acoustic model to drop real speech, while the scorer already
+accepts verbatim output. \textbf{The verbatim reference $r^{(1)}$ remains the training target.}
+\end{pitfallbox}
+
+\subsection{Data pitfalls found along the way}\label{sec:task-data-pitfalls}
+
+Three properties of the data cost the project real accuracy before they were understood; they
+are listed here because they are properties of the task, not of any model.
+\begin{enumerate}
+  \item \textbf{Numbers.} The normalizer writes numbers as digits (``six thirty'' becomes
+    \texttt{630}, while a reference written ``6:30'' becomes \texttt{6 30}). References with
+    digits are 24\% of Dev reference words. An early training manifest silently dropped every
+    Train reference containing digits (144\,h, 43,687 utterances: reminders, times, phone numbers,
+    doses), and the model's tokenizer had no digit symbols.
+  \item \textbf{Long recordings.} Dev contains clips well beyond 20\,s (spontaneous answers).
+    An early 20\,s training cap dropped 79\,h of 20--60\,s clips and 15\,h above 60\,s.
+  \item \textbf{Corrupted references.} 743 Train references (2.3\,h, CP 426 / DS 317) still
+    contain annotators' word timestamps (``ts 2.897 3.416 how 4.122 4.673 do \ldots''). Dev has
+    none. They entered training once digits were allowed and had to be excluded explicitly.
+\end{enumerate}
+The lesson the project drew was to make the data pipeline \emph{refuse} silent losses: the
+manifest builder now writes an audit of excluded hours by reason and refuses to write if more
+than 5\% of Train audio would be excluded (Chapter~\ref{ch:infra}).
+
+%=====================================================================
+\section{The challenge tracks}\label{sec:task-tracks}
+%=====================================================================
+
+The SAPC2 template defines two tracks that share the accuracy scoring but differ in what the
+submitted program must do (Table~\ref{tab:task-tracks}).
+
+\begin{table}[htbp]
+\centering\small
+\caption{The two challenge tracks.}\label{tab:task-tracks}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.15\textwidth} >{\raggedright\arraybackslash}p{0.33\textwidth} >{\raggedright\arraybackslash}X >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Track} & \textbf{Interface} & \textbf{Evaluation hardware} & \textbf{Requirement} \\
+\midrule
+1: unconstrained ASR & \code{Model.predict(wav_path)}, returns \code{str} & GPU (the template states one A100 80\,GB) & transcribe a whole WAV file \\
+2: streaming ASR & five methods: \code{__init__}, \code{set_partial_callback}, \code{reset}, \code{accept_chunk}, \code{input_finished} & CPU only & consume 100\,ms chunks, emit partial results, finish promptly \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Track 1: accuracy without constraints}
+
+Track~1 is the conventional benchmark: any model, any size, one whole recording at a time on a
+GPU. The project submitted a fine-tuned Cohere Transcribe model ($\sim$2B parameters) to it; that
+work and its lessons are the subject of Chapter~\ref{ch:large}. In this book Track~1 models
+matter mainly as \emph{teachers} and as an upper reference for what is achievable.
+
+\subsection{Track 2: streaming on a CPU}
+
+Track~2, the focus of this book, asks for a recognizer that listens as the audio arrives. The
+submission is a zip file with a root-level \code{model.py} defining a class named exactly
+\code{Model}:
+
+\begin{lstlisting}[language=Python]
+class Model:
+    def __init__(self): ...                     # load weights once
+    def set_partial_callback(self, callback): ...  # callback(text: str)
+    def reset(self): ...                        # new audio file
+    def accept_chunk(self, audio_chunk) -> str: ...  # 1,600 float32 samples
+    def input_finished(self) -> str: ...        # flush, return final text
+\end{lstlisting}
+
+\paragraph{Two passes over the audio.} The ingestion program evaluates every file twice:
+\begin{enumerate}
+  \item \textbf{Pass~1, batch (accuracy).} Several worker processes in parallel; within a
+    worker, chunks are fed sequentially \emph{as fast as possible}, and the partial callback
+    is a no-op. The final transcripts from this pass are scored for WER and CER.
+  \item \textbf{Pass~2, streaming (latency).} A two-thread real-time simulation. An
+    \emph{audio sender} thread puts one 100\,ms chunk on a queue and then sleeps 100\,ms; a
+    \emph{decoder} thread calls \code{accept_chunk} and \code{input_finished} and the model
+    reports partial transcripts through the callback, each one time-stamped. All model methods
+    run on the decoder thread, so the model need not be thread-safe.
+\end{enumerate}
+
+\paragraph{Runtime.} Submissions run in the Docker image \code{xiuwenz2/sapc2-runtime:latest}
+(PyTorch 2.5.0+cu124 pre-installed, but only CPUs available). An optional \code{setup.sh} runs
+before the model is loaded and an optional \code{requirements.txt} is installed after it; the
+starting kit recommends creating a clean virtual environment in \code{setup.sh}. Dataset paths
+must not be hard-coded. The \textbf{time limit is 15,000 seconds per submission}, and the project
+worked on the basis (confirmed by the user, recorded in the Moonshine Tiny CPU notes) that the
+evaluator provides four workers/cores. The project pinned the official evaluator to SAPC-template
+commit \code{43a5e5f} for all its latency measurements.
+
+\paragraph{How Track~2 is ranked.} According to the official policy as recorded in the project's
+packaging notes, the \textbf{primary accuracy metric for Track~2 is CER}, with WER also reported;
+latency is a separate axis, and submissions are compared on the accuracy--latency Pareto front
+using
+\begin{equation}\label{eq:task-pareto}
+  L_{\text{Pareto}} = \frac{\operatorname{median}(\text{\TTFT{}-stable}) + \operatorname{median}(\text{TTLT})}{2}.
+\end{equation}
+No hard latency cap is stated. Two \textbf{rejection checks} apply: the final transcripts from
+the batch pass and the streaming pass must match (after normalization), and the model must not
+emit a stable first word before speech has started. (The project's own packaging check enforces
+the second as ``early stable first-word emissions on at most 5\% of scored streaming
+recordings''.) The second check exists to stop a model from ``guessing'' a first word before
+hearing it, which would otherwise produce a negative latency.
+
+\begin{notebox}[Note: CER is primary for ranking; WER is the project's headline]
+Although the challenge ranks Track~2 by CER, this book quotes WER first, because the project's
+targets were set in WER and WER is the more familiar unit. Every evaluation in the project
+records both (CER is in every \code{summary.json}), and the two move together almost always;
+when they do not (for example, a model that fills deletions with wrong words lowers CER more
+than WER), the book says so.
+\end{notebox}
+
+%=====================================================================
+\section{Measuring accuracy: WER, CER and the SAPC scorer}\label{sec:task-wer}
+%=====================================================================
+
+\subsection{Edit distance and word error rate}
+
+Word error rate compares a hypothesis word sequence $h$ with a reference word sequence $r$. The
+two are \emph{aligned} so that the number of edit operations turning $r$ into $h$ is as small as
+possible. Each aligned position is one of: a correct word ($C$), a substitution ($S$, a reference
+word replaced by a different word), a deletion ($D$, a reference word missing from $h$) or an
+insertion ($I$, an extra word in $h$). The minimum number of edits is the Levenshtein distance
+$\mathrm{ed}(h, r) = S + D + I$, computed by dynamic programming. With $N = S + D + C$ reference
+words,
+\begin{equation}\label{eq:task-wer}
+  \WER{} = \frac{S + D + I}{N} \times 100\%.
+\end{equation}
+Because insertions are counted but are not part of $N$, a single utterance's WER can exceed
+100\%. \textbf{Character error rate (CER)} is the same computation over characters, \emph{including
+spaces}, instead of words. CER gives partial credit to near-misses (``chicken'' for ``kitchen''
+is one word error but only four character edits out of seven letters), which makes it more
+forgiving of near-miss words.
+
+\begin{lessonbox}[Worked example 1: WER and CER of one utterance]
+Reference $r$ = \texttt{turn on the kitchen lights} ($N = 5$ words, 26 characters including the
+four spaces).
+\begin{center}\small
+\begin{tabular}{@{}lll@{}}
+\toprule
+\textbf{Hypothesis} & \textbf{Alignment} & \textbf{WER} \\
+\midrule
+\texttt{turn on the kitchen light} & $S$ = 1 (lights$\rightarrow$light) & $1/5 = 20\%$ \\
+\texttt{turn on the chicken lights} & $S$ = 1 (kitchen$\rightarrow$chicken) & $1/5 = 20\%$ \\
+\texttt{turn on kitchen lights please} & $D$ = 1 (the), $I$ = 1 (please) & $2/5 = 40\%$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+For the second hypothesis, CER $= 4/26 = 15.4\%$: the character edit distance between
+``kitchen'' and ``chicken'' is 4, and everything else matches. For the first it is $1/26$
+(one deleted ``s'').
+\end{lessonbox}
+
+\subsection{The SAPC normalizer}
+
+WER is only meaningful if hypothesis and reference are written in the same conventions.
+``Dr.\ Smith'', ``doctor Smith'' and ``Doctor smith'' should not count as different. Every
+hypothesis and both references therefore pass through the official \code{EnglishTextNormalizer}
+before scoring. Its main steps, in order, are:
+\begin{enumerate}
+  \item merge uppercase abbreviations and disambiguate ``st'' (saint/street) before lowercasing;
+  \item lowercase, and expand contractions such as ``it's'' $\rightarrow$ ``it is'' and
+    ``couldn't'' $\rightarrow$ ``could not'';
+  \item for references only: apply the markup rules of Section~\ref{sec:task-refs}: brackets
+    are removed, the unintelligible-word markers \texttt{\{w:\ldots\}} and
+    \texttt{\{u:\ldots\}} become \texttt{UNK}, and parentheses are kept for $r^{(1)}$ or
+    removed for $r^{(2)}$;
+  \item delete the fillers \emph{hmm, mm, mhm, mmm, uh, um} everywhere;
+  \item remove quotation marks, punctuation and diacritics (keeping symbols needed for numbers
+    such as \texttt{.\,\%\,\$});
+  \item standardize numbers (spelled-out numbers become digits) and British/American spellings.
+\end{enumerate}
+Hypotheses are additionally truncated to 512 words and 64 characters per word, so a runaway
+output cannot blow up the alignment. Table~\ref{tab:task-norm} shows the effect on a few inputs
+(computed with the vendored normalizer).
+
+\begin{table}[htbp]
+\centering\small
+\caption{What the official normalizer does to some inputs.}\label{tab:task-norm}
+\begin{tabularx}{\textwidth}{@{}X X@{}}
+\toprule
+\textbf{Input} & \textbf{Normalized} \\
+\midrule
+\texttt{Uh I want uh tea please} & \texttt{i want tea please} \\
+\texttt{Doctor Smith lives on Main St.} & \texttt{doctor smith lives on main street} \\
+\texttt{It's twenty-five percent} & \texttt{it is 25\%} \\
+\texttt{Set an alarm for 6:30 am.} & \texttt{set an alarm for 6 30 am} \\
+\texttt{set an alarm for six thirty a m} & \texttt{set an alarm for 630 am} \\
+\texttt{Troops came first, company after company} & \texttt{troops came 1st company after company} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{pitfallbox}[Pitfall: the number merge]
+The last two rows of Table~\ref{tab:task-norm} differ: a reference typed as ``6:30'' becomes
+\texttt{6 30}, but a hypothesis that spells the time out becomes \texttt{630}. Against the
+reference \texttt{remind me at 6 30 to take 2 pills} (9 words), the hypothesis ``Remind me at six
+thirty to take two pills.'' normalizes to \texttt{remind me at 630 to take 2 pills} and scores
+2 errors (one substitution, one deletion), $2/9 = 22.2\%$ WER, although a human would call it
+perfect. Writing the digits (``6:30'') scores 0. With digits in 24\% of Dev reference words, a
+model that cannot write digits pays for this on a large scale (Chapter~\ref{ch:pilots}).
+\end{pitfallbox}
+
+\subsection{Best-of-two-references scoring, clipping and ties}\label{sec:task-bestref}
+
+The SAPC scorer adds three rules to plain WER. For each utterance $u$ with normalized hypothesis
+$h_u$:
+\begin{enumerate}
+  \item \textbf{Clip} each reference's error count at its length:
+    $e_u^{(k)} = \min\bigl(\mathrm{ed}(h_u, r_u^{(k)}),\ |r_u^{(k)}|\bigr)$ for $k = 1, 2$.
+    An utterance can therefore contribute at most 100\% WER; a runaway hypothesis cannot dominate
+    the corpus score.
+  \item \textbf{Choose the better reference} by \emph{rate}: the pair
+    $(e_u, n_u) = (e_u^{(k)}, |r_u^{(k)}|)$ with the lower $e_u^{(k)}/|r_u^{(k)}|$.
+  \item \textbf{Average ties}: if both rates are equal, take
+    $e_u = \tfrac12(e_u^{(1)} + e_u^{(2)})$ and $n_u = \tfrac12(|r_u^{(1)}| + |r_u^{(2)}|)$.
+\end{enumerate}
+The corpus score is then \emph{micro-averaged} over utterances, i.e.\ errors and lengths are
+summed before dividing:
+\begin{equation}\label{eq:task-corpuswer}
+  \WER{}_{\text{corpus}} = 100\% \times \frac{\sum_u e_u}{\sum_u n_u}.
+\end{equation}
+CER is computed the same way over characters, choosing its reference independently of the WER
+choice. Note a subtle consequence of rule~2: \emph{the denominator depends on the system}. Two
+systems scored on the same Dev set may divide by slightly different totals, because they pick
+different references on the 5,649 rows where the references differ.
+
+\begin{lessonbox}[Worked example 2: best-of-references scoring with clipping and ties]
+Raw transcript: \texttt{(Turn) Turn on the (k-) kitchen lights.} The normalizer produces
+\begin{align*}
+r^{(1)} &= \texttt{turn turn on the k kitchen lights}\quad (7\text{ words}),\\
+r^{(2)} &= \texttt{turn on the kitchen lights}\quad (5\text{ words}).
+\end{align*}
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Hypothesis} & \textbf{vs $r^{(1)}$} & \textbf{vs $r^{(2)}$} & \textbf{counted $(e_u, n_u)$} \\
+\midrule
+(a) \texttt{turn turn on the kitchen lights} & $1/7 = 14.3\%$ & $1/5 = 20\%$ & $(1, 7)$ \\
+(b) \texttt{turn on the chicken lights} & $3/7 = 42.9\%$ & $1/5 = 20\%$ & $(1, 5)$ \\
+(c) empty output & $7/7$ & $5/5$ & tie: $(6, 6)$ \\
+(d) a 15-word runaway transcript & clipped $7/7$ & clipped $5/5$ & tie: $(6, 6)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+(a) is verbatim, so it is scored against $r^{(1)}$; (b) is fluent, so against $r^{(2)}$. The
+empty output (c) and the runaway (d) both hit 100\% on each reference and are averaged. If a
+corpus consisted of utterances (a), (b) and (c), its WER would be
+$(1 + 1 + 6)/(7 + 5 + 6) = 8/18 = 44.4\%$, the word-weighted (micro) average, not the mean of the
+three per-utterance rates.
+\end{lessonbox}
+
+\paragraph{Unknown words.} The official scorer aligns with NIST SCTK \code{sclite} and treats
+\texttt{UNK} in the reference specially: a substitution of a reference \texttt{UNK} counts as
+correct, and a deleted \texttt{UNK} is dropped from the reference; an inserted hypothesis
+\texttt{UNK} is also dropped. So nothing is lost or gained by guessing an unintelligible word.
+
+\subsection{Official scorer and the project's quick scorer}
+
+The official pipeline (\code{evaluate.sh}) normalizes, writes \code{.trn} files, runs SCTK
+\code{sclite} and applies the min-two-references rule to its alignments. It is slow and needs
+SCTK installed, so the project uses a \emph{quick scorer} for day-to-day work: the same
+normalizer and the same clipping and tie rules, with a fast Levenshtein distance instead of
+\code{sclite} alignment and no special \texttt{UNK} handling. On archived Moonshine Tiny predictions
+it read 18.97\% where SCTK reported 18.92\%; the measured gap on \devk{} is about 0.05 points.
+The streaming pilots call it through \code{pilots/scoring.py}:
+
+\begin{lstlisting}[language=Python]
+def score(rows, hypotheses):
+    w_err = w_len = c_err = c_len = 0.0
+    for row, raw in zip(rows, hypotheses):
+        hyp = normalize_hypothesis(raw or '')
+        we, wl = best_reference_errors(hyp, row['refs'])
+        ce, cl = best_reference_errors(hyp, row['refs'], characters=True)
+        w_err += we; w_len += wl; c_err += ce; c_len += cl
+    return {'wer': 100 * w_err / max(w_len, 1), 'cer': 100 * c_err / max(c_len, 1)}
+\end{lstlisting}
+(simplified; the real function also returns per-utterance rows with the etiology, which
+\code{by_group} sums into per-etiology WER and CER.)
+
+\begin{pitfallbox}[Pitfall: silent mis-pairing]
+The independent audit of the Moonshine code found that its quick scorer silently accepted two
+reference rows with only one hypothesis, reported two recordings and scored only the paired one:
+Python's \code{zip} stops at the shorter list. A scorer must check that every manifest ID has
+exactly one hypothesis before computing a number.
+\end{pitfallbox}
+
+\subsection{Per-etiology metrics: macro-average, worst etiology, ratio}
+
+Since 2026-11-15 the project also requires that WER and CER be \emph{similar across the five
+etiologies}. Three summary numbers track this, always on \fulldev{} with greedy decoding:
+\begin{align}
+  \text{macro-\WER{}} &= \tfrac15\bigl(\WER{}_{\text{PD}} + \WER{}_{\text{ALS}} + \WER{}_{\text{stroke}}
+     + \WER{}_{\text{DS}} + \WER{}_{\text{CP}}\bigr),\\
+  \text{worst etiology} &= \max_g \WER{}_g, \qquad
+  \text{worst/best ratio} = \frac{\max_g \WER{}_g}{\min_g \WER{}_g},
+\end{align}
+where each $\WER{}_g$ is itself a micro-average (Equation~\ref{eq:task-corpuswer}) over the
+utterances of etiology $g$. The macro-average gives each etiology equal weight regardless of how
+many Dev words it has, so it is not dominated by the 35 Parkinson's speakers. For the v2 model in
+Table~\ref{tab:task-etiologies}, the overall (micro) WER is 16.5\% but the macro-WER is 19.0\%
+($= (9.7 + 14.8 + 18.3 + 23.5 + 28.6)/5$), the worst etiology is CP at 28.6\%, and the ratio is
+2.9. A model can lower the overall WER by improving Parkinson's speakers further while the
+macro-WER and the worst etiology barely move; tracking all three prevents that from passing as
+progress.
+
+%=====================================================================
+\section{Measuring latency in Track 2}\label{sec:task-latency}
+%=====================================================================
+
+\subsection{Streaming concepts}
+
+A \textbf{streaming} recognizer produces text while audio is still arriving, rather than after
+the whole recording is available. Three ideas recur:
+\begin{itemize}
+  \item \textbf{Chunks and partials.} The harness delivers audio in 100\,ms chunks. After each
+    chunk the model may report a \emph{partial} transcript of everything heard so far; partials
+    may be revised later (``ten'' may become ``turn'').
+  \item \textbf{Lookahead.} Many streaming encoders process audio in their own chunks and wait for
+    a little \emph{right context} before committing to a frame. The project's streaming models
+    run at 160\,ms or 560\,ms lookahead; more lookahead usually means better accuracy and a later
+    first word (Chapter~\ref{ch:latency}).
+  \item \textbf{Real-time factor (RTF).} Compute time divided by audio duration. An RTF below 1
+    means the model keeps up with real time on the given hardware; it also determines whether
+    the whole test set fits in the 15,000\,s budget.
+\end{itemize}
+A model that waits for the end of the recording and then transcribes it is \emph{not} streaming,
+even if it is wrapped in the five-method interface. The Moonshine Tiny package, for example,
+emitted partials only every two seconds over 20-second bounded windows; it satisfied the
+interface but its first stable word came late (Section~\ref{sec:task-baselines}).
+
+\subsection{What the harness records}
+
+In the streaming pass, the harness logs every partial callback with a wall-clock time stamp and
+records four times per file (Figure~\ref{fig:task-timeline}):
+\begin{itemize}
+  \item $t_{\text{send}}$ (\code{audio_send_start_time}): when the first chunk was sent;
+  \item $t_{\text{first}}$ (\code{first_partial_time}): the first callback (the scorer actually uses
+    the first \emph{non-empty} partial);
+  \item $t_{\text{end}} = t_{\text{send}} + \text{audio duration}$ (\code{audio_end_oracle_time}):
+    when the audio would end if sent exactly in real time;
+  \item $t_{\text{final}}$ (\code{final_visible_time}): when both threads have finished and the
+    final transcript is available; it is also appended as the last event, carrying the final text.
+\end{itemize}
+
+\paragraph{Speech onset from forced alignment.} Recordings start with some silence, and a model
+cannot be blamed for not transcribing before the speaker begins. Latency is therefore measured
+from the \emph{speech onset}, $t_{\text{send}} + t_{\text{onset}}$, where $t_{\text{onset}}$
+(\code{mfa_speech_start}) comes from the Montreal Forced Aligner. Computing it requires a
+special manifest, \code{Dev_streaming.csv}, built by the template's stage~4: keep 3--30\,s
+recordings, run WebRTC voice activity detection, align with MFA, filter out recordings where the
+alignment and VAD disagree or the tail gap is unusual, then sample one recording per speaker. The
+result has \textbf{123 recordings}, and every latency number in this book is measured on them.
+
+\subsection{TTFT, TTFT-stable and TTLT}
+
+With the speech onset $T_0 = t_{\text{send}} + t_{\text{onset}}$, the official
+\code{compute_latency.py} defines, per recording:
+\begin{align}
+  \TTFT{} &= t_{\text{first}} - T_0, \label{eq:task-ttft}\\
+  \TTFT{}\text{-stable} &= t_{\text{stable}} - T_0, \label{eq:task-ttfts}\\
+  \text{TTLT} &= t_{\text{final}} - t_{\text{end}}, \label{eq:task-ttlt}
+\end{align}
+and reports the median, p90 and p95 of each over the files.
+
+\textbf{TTFT} (time to first text) is easy to game: a model can emit any word early. Its
+official definition uses the first \emph{non-empty} partial (or the last event if all partials are
+empty).
+
+\textbf{TTFT-stable} fixes this. Let $w^\ast$ be the first word of the final transcript. Walk
+\emph{backwards} from the final event through the partials; as long as a partial's first word
+equals $w^\ast$, move $t_{\text{stable}}$ back to that partial's time; stop at the first partial
+whose first word differs (an empty partial also differs). Formally, if the events are
+$(t_1, x_1), \ldots, (t_K, x_K)$ with $x_K$ the final text,
+\[
+  t_{\text{stable}} = t_j, \quad j = \min\{\, i : \mathrm{first}(x_m) = \mathrm{first}(x_K)\ \text{for all } m \ge i \,\}.
+\]
+So $t_{\text{stable}}$ is the moment from which the first word never changed again. A model that
+flip-flops on its first word is charged for the last flip. If the final transcript is empty,
+$t_{\text{stable}}$ falls back to the time of the last event.
+
+\textbf{TTLT} (time to last text) measures how long after the audio ends the user waits for the
+final transcript. It includes the model's work in \code{input_finished} (flushing any buffered
+audio) and the harness's own overhead: the sender sleeps 100\,ms after \emph{every} chunk,
+including the last, and $t_{\text{final}}$ is stamped only after both threads join. Negative
+TTLT values are discarded.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[x=5cm,y=1cm,font=\small]
+  % speech region (below the axis)
+  \fill[accent!15] (0.40,-0.95) rectangle (2.40,-0.55);
+  \node[font=\footnotesize] at (1.40,-0.75) {speech, from MFA onset 0.40\,s};
+  % time axis
+  \draw[->,thick] (0,0) -- (2.85,0) node[right] {$t$ (s)};
+  \foreach \x in {0,0.5,1,1.5,2,2.5} \draw (\x,0.08) -- (\x,-0.08) node[below,font=\footnotesize] {\x};
+  % markers
+  \draw[dashed,accent] (0.40,-1.0) -- (0.40,3.0) node[above] {$T_0$};
+  \draw[dashed,gray] (2.50,-1.0) -- (2.50,3.0) node[above left=-2pt] {$t_{\text{end}}$};
+  \draw[dashed,good] (2.65,-1.0) -- (2.65,3.0) node[above right=-2pt] {$t_{\text{final}}$};
+  % partial events
+  \foreach \t/\txt/\yy in {0.50/{``''}/0.6, 0.70/{``ten''}/1.15, 0.90/{``turn''}/0.6, 1.10/{``turn on''}/1.15, 1.50/{``turn on the''}/0.6, 2.10/{``turn on the kitchen''}/1.15}
+    { \fill (\t,0) circle (1.6pt); \draw[gray] (\t,0) -- (\t,\yy); \node[above,font=\footnotesize] at (\t,\yy) {\txt}; }
+  % brackets
+  \draw[<->,bad,thick] (0.40,1.95) -- (0.70,1.95) node[midway,above] {TTFT};
+  \draw[<->,good,thick] (0.40,2.55) -- (0.90,2.55) node[midway,above] {TTFT-stable};
+  \draw[<->,note,thick] (2.50,-1.35) -- (2.65,-1.35) node[midway,below] {TTLT};
+\end{tikzpicture}
+\caption{Timeline of Worked example 3 (times relative to $t_{\text{send}}$). Dots are partial
+callbacks; the final transcript ``turn on the kitchen lights'' becomes visible at 2.65\,s.}
+\label{fig:task-timeline}
+\end{figure}
+
+\begin{lessonbox}[Worked example 3: the three latencies of one recording]
+A 2.50\,s recording of ``turn on the kitchen lights'' has its MFA speech onset at 0.40\,s. Times
+relative to $t_{\text{send}}$:
+\begin{center}\small
+\begin{tabular}{@{}rll@{}}
+\toprule
+\textbf{Time (s)} & \textbf{Event} & \textbf{First word} \\
+\midrule
+0.50 & partial \texttt{""} & (none) \\
+0.70 & partial \texttt{"ten"} & ten \\
+0.90 & partial \texttt{"turn"} & turn \\
+1.10 & partial \texttt{"turn on"} & turn \\
+1.50 & partial \texttt{"turn on the"} & turn \\
+2.10 & partial \texttt{"turn on the kitchen"} & turn \\
+2.65 & final \texttt{"turn on the kitchen lights"} & turn \\
+\bottomrule
+\end{tabular}
+\end{center}
+\begin{itemize}
+  \item \TTFT{}: the first non-empty partial is at 0.70\,s, so \TTFT{} $= 0.70 - 0.40 = 0.30$\,s.
+  \item \TTFT{}-stable: scanning back from the final event, ``turn'' holds at 2.10, 1.50, 1.10 and
+    0.90\,s; at 0.70\,s the first word is ``ten'', so the scan stops. $t_{\text{stable}} = 0.90$\,s
+    and \TTFT{}-stable $= 0.90 - 0.40 = 0.50$\,s. The wrong early guess ``ten'' bought nothing.
+  \item TTLT $= 2.65 - 2.50 = 0.15$\,s.
+  \item Had this been the median file, $L_{\text{Pareto}} = (0.50 + 0.15)/2 = 0.325$\,s.
+\end{itemize}
+If the model had emitted ``turn'' at 0.30\,s, before the onset, its \TTFT{}-stable would be
+negative: that is an \emph{early stable emission}, which the rejection check catches.
+\end{lessonbox}
+
+\subsection{Where the first-word latency comes from}\label{sec:task-latency-anatomy}
+
+\TTFT{}-stable is not only a property of the model. The project decomposed the median
+\TTFT{}-stable of one of its streaming models (a 160\,ms lookahead model, measured on the 123
+files) into four parts: \emph{speaking time} until the first word is complete (0.395\,s, the same
+for every model and unavoidable), \emph{chunk wait} (about 0.08\,s at 160\,ms), \emph{compute} per
+step (about 0.05\,s), and \emph{emission delay}, the time the model holds back its first stable
+token (0.20\,s for that model). Only the last two are under the model's control. The early plan
+hoped for a first stable word 200\,ms after onset; as the plan itself noted, ``a word can't be
+recognized before enough of it has been spoken'', so with slow dysarthric speech such a number
+is out of reach for many utterances, and the project instead measures and minimizes the
+distribution. Chapter~\ref{ch:latency} develops this decomposition.
+
+\subsection{The compute budget}
+
+Accuracy is scored on the batch pass over the whole hidden test set, which must finish, together
+with the streaming pass and setup, within 15,000\,s. A quick feasibility estimate for a
+Dev-sized test set (106.6\,h $= 383{,}760$\,s of audio) with four workers is
+\begin{equation}
+  T_{\text{total}} \approx \frac{106.6 \times 3600\,\text{s} \times \text{RTF}_{\text{batch}}}{4}.
+\end{equation}
+For a 114M-parameter streaming model in PyTorch fp32 on the project laptop's CPU, one thread per
+worker, the measured batch RTFs gave:
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Setting} & \textbf{Batch RTF} & \textbf{Estimated total} & \textbf{Within 15,000\,s?} \\
+\midrule
+RNN-T, 160\,ms & 0.457 & $\sim$43,900\,s & no \\
+CTC, 160\,ms & 0.408 & $\sim$39,200\,s & no \\
+RNN-T, 560\,ms & 0.163 & $\sim$15,600\,s & no (just over) \\
+CTC, 560\,ms & 0.138 & $\sim$13,200\,s & yes, little margin \\
+\bottomrule
+\end{tabular}
+\end{center}
+For comparison, the Moonshine Tiny ONNX fp32 package completed the full Dev accuracy pass plus
+the 123 paced streaming recordings and setup in 11,287.20\,s on four cores. The budget is
+therefore a real constraint on model size and on the lookahead setting, and it is the reason
+CPU inference optimization is part of the task (Chapter~\ref{ch:latency}). The hosted evaluator
+may use different CPU hardware, so all such estimates carry a margin of uncertainty.
+
+%=====================================================================
+\section{Full Dev versus Dev-1000}\label{sec:task-fulldev}
+%=====================================================================
+
+\subsection{Two evaluation sets}
+
+The public Dev set is the only labelled data with speakers disjoint from Train, so it serves both
+for choosing checkpoints and for reporting results. Two versions are used:
+\begin{itemize}
+  \item \textbf{\fulldev{}}: all 47,929 Dev recordings, 124 speakers, 106.62\,h.
+  \item \textbf{\devk{}}: a historical subset, the first 1,000 Dev recordings in SHA-256 order. By duration it contains 91 clips up to 3\,s, 639 of 3--8\,s, 222 of 8--20\,s and 48
+    over 20\,s.
+\end{itemize}
+\devk{} exists because \fulldev{} is expensive: decoding 106.6\,h with a streaming model takes
+hours on a GPU and longer on a CPU. The project's training cluster therefore evaluates \devk{}
+during training for checkpoint selection, while \fulldev{} evaluation runs on a separate
+machine (the CPU desktop, see Chapter~\ref{ch:infra}).
+
+\subsection{Why \fulldev{} is the reporting standard}
+
+\devk{} is systematically easier and noisier than \fulldev{}, and selecting on it is
+optimistic. The evidence:
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}X c c c@{}}
+\toprule
+\textbf{Model (greedy)} & \textbf{\devk{} WER} & \textbf{\fulldev{} WER} & \textbf{Gap} \\
+\midrule
+Large streaming model, 50/50 data, RNN-T 160\,ms & 18.2 & 20.1 & $+1.9$ \\
+v3 rebalanced, RNN-T 560\,ms & 11.84 & 14.15 & $+2.3$ \\
+Small Moonshine ladder students (m24 \ldots{} m2s) & & & $+1$ to $+3$ \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\begin{itemize}
+  \item \textbf{The gap is not constant.} It differs between models (1--3 points), so a
+    \devk{} improvement does not translate into a fixed \fulldev{} improvement.
+  \item \textbf{Selection optimism.} The independent audit warned that ``repeatedly choosing the
+    best of many \devk{} evaluations creates selection optimism''. The project saw it happen with
+    the large Cohere model: a continued-training checkpoint that was better on \devk{} (7.37\% vs
+    7.58\%) was \emph{worse} on \fulldev{} under the same decoding, so the subset gain was
+    selection noise and the earlier checkpoint was submitted (Chapter~\ref{ch:large}).
+  \item \textbf{Coverage.} With 1,000 utterances, a single etiology may be represented by a
+    handful of speakers, so per-etiology numbers on \devk{} are especially noisy (the audit called
+    its per-group \devk{} figures ``small-subset diagnostics, not reliable estimates'').
+\end{itemize}
+
+\begin{keybox}[Reporting policy]
+\begin{itemize}
+  \item Every headline WER/CER in this book is on the \textbf{\fulldev{}} (47,929 utterances,
+    106.6\,h), with \textbf{greedy} decoding.
+  \item \devk{} numbers appear only where \fulldev{} is missing (typically checkpoint selection
+    during training), and are always labelled \devk{}.
+  \item Latency numbers are on the 123-recording \code{Dev_streaming.csv}, with the official
+    harness, and are labelled with the lookahead and CPU setting.
+  \item Models trained on synthetic speech generated with Dev speakers' voices
+    (Chapter~\ref{ch:synthetic}) are labelled \textbf{``Dev seen''}, because Dev is no longer an
+    entirely unseen test for them.
+\end{itemize}
+\end{keybox}
+
+%=====================================================================
+\section{Reference baselines}\label{sec:task-baselines}
+%=====================================================================
+
+Several existing models give a sense of scale. Table~\ref{tab:task-baselines} lists the numbers
+recorded in the project's sources. They come from different stages of the project and not all
+were measured under identical conditions; the ``Notes'' column says how each was obtained.
+
+\begin{table}[htbp]
+\centering\small
+\caption{Reference points from the project's sources (\fulldev{} unless noted).}\label{tab:task-baselines}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{0.30\textwidth} r r r >{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Model} & \textbf{Params} & \textbf{WER} & \textbf{CER} & \textbf{Notes} \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Track~1-style (GPU, whole recordings)}}\\
+Cohere Transcribe, fine-tuned & $\sim$2B & 8.41 & 5.60 & LoRA epoch 3, merged; SCTK; best model of the project, used as teacher \\
+Cohere Transcribe, zero-shot & $\sim$2B & 18.86 & 12.84 & SCTK \\
+Granite Speech 5.0, zero-shot & 2.3B & 22.12 & 15.22 & greedy, quick scorer \\
+Parakeet (refinement) & 0.6B & 13.12 & 8.99 & Track~1 (GPU) reference \\
+Parakeet (earlier, official) & 0.6B & 14.09 & & non-streaming; ``official full Dev'' \\
+\midrule
+\multicolumn{5}{@{}l}{\emph{Small or streaming-capable models}}\\
+Moonshine Tiny SFT + SOAP + RL & 27.1M & 18.62 & 12.8 & greedy; not truly streaming \\
+Moonshine Tiny SFT, epoch 5, ONNX on CPU & 27.1M & 20.10 & 14.05 & official SCTK, four CPU workers \\
+Moonshine Streaming Medium & $\sim$245M & 17.88 & 12.49 & as listed in the Moonshine plan \\
+Nemotron streaming 0.6B (base) & 0.6B & 25.12 & 18.39 & 123 streaming files only, CPU, quick scorer \\
+5M CTC package & 5M & 53.31 & 34.71 & a 1,000-utterance Dev subset only \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Latency references.} Two Track~2 packages measured with the official harness on the
+123 streaming files define the latency scale; the Nemotron row is the project's own earlier CPU
+probe on the same files (median \TTFT{} from MFA onset and median TTLT only):
+\begin{center}\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Package} & \textbf{\TTFT{} p50} & \textbf{\TTFT{}-stable p50} & \textbf{TTLT p50} & $L_{\text{Pareto}}$ \\
+\midrule
+Moonshine Tiny (ONNX) & \ms{613.54} & \ms{1,720.08} & \ms{170.65} & \ms{945.37} \\
+5M CTC & \ms{594.98} & \ms{697.96} & \ms{59.43} & \ms{378.69} \\
+Nemotron 0.6B base (probe) & \secs{2.125} & & \secs{0.414} & \\
+\bottomrule
+\end{tabular}
+\end{center}
+The first two packages illustrate the trade-off the challenge ranks: the Moonshine Tiny package is far
+more accurate but its first word stabilizes late (it emits partials only every two seconds); the
+5M CTC package is fast but at 53\% \devk{} WER barely usable. The project's target is a model with
+both properties.
+
+Figure~\ref{fig:task-etio-baseline} shows why the etiology-balance objective was added: the
+strongest small baseline (Moonshine Tiny RL) and the first strong streaming model (v2) both have
+CP and DS error rates roughly two to three times their Parkinson's rate.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  ybar, bar width=11pt, width=0.92\textwidth, height=6.2cm,
+  ymin=0, ymax=38, ylabel={\fulldev{} WER (\%), greedy},
+  symbolic x coords={PD,ALS,Stroke,DS,CP}, xtick=data,
+  nodes near coords, nodes near coords style={font=\scriptsize,rotate=90,anchor=west},
+  legend style={at={(0.5,-0.14)},anchor=north,font=\small,legend columns=1},
+  enlarge x limits=0.15]
+\addplot[fill=gray!50,draw=gray] coordinates {(PD,13.7) (ALS,15.7) (Stroke,17.9) (DS,25.6) (CP,29.3)};
+\addplot[fill=accent!70,draw=accent] coordinates {(PD,9.7) (ALS,14.8) (Stroke,18.3) (DS,23.5) (CP,28.6)};
+\legend{Moonshine Tiny RL (overall 18.7), v2 streaming RNN-T 160\,ms (overall 16.5)}
+\end{axis}
+\end{tikzpicture}
+\caption{Per-etiology \fulldev{} WER of two baselines. Macro-averages: 20.4\% (Moonshine Tiny RL)
+and 19.0\% (v2).}\label{fig:task-etio-baseline}
+\end{figure}
+
+\begin{notebox}[Note on a quoted baseline]
+The project's original target statement quoted Moonshine Tiny SFT+RL at 16.7\% on \fulldev{}.
+That figure was obtained with beam search (beam 4); its greedy counterpart is 18.62\%. Under the
+greedy-only policy (Section~\ref{sec:task-targets}), 18.62\% is the comparable number and is the
+one used in this book.
+\end{notebox}
+
+%=====================================================================
+\section{The project's targets}\label{sec:task-targets}
+%=====================================================================
+
+The goals were not fixed at the start; they sharpened as the project learned what was
+achievable. Table~\ref{tab:task-targets} traces them.
+
+\begin{table}[htbp]
+\centering\small
+\caption{How the targets evolved.}\label{tab:task-targets}
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+\textbf{When} & \textbf{Target or rule} \\
+\midrule
+Moonshine phase (Oct 2026) & Push Moonshine Tiny (27.1M) from about 18.8\% \devk{} WER toward 10\%, then make it fast on CPU, first stable word as early as possible (aspiration: 200\,ms). \\
+Audit, 22 Oct 2026 & Use 14\%, 12\%, then below 10\% as quality milestones, ``not forecast outcomes''. \\
+2026-11-05 & Dev WER under 15\%, ideally under 12\%, for a \emph{CPU streaming} model, using all available data; then inference optimization. \\
+2026-11-10 & \textbf{Greedy decoding only.} Beam search is out of scope for all comparisons. \\
+2026-11-15 & \textbf{Etiology balance:} similar WER/CER across the five etiologies; track per-etiology WER/CER, macro-average, worst etiology and worst/best ratio on \fulldev{}. \\
+2026-11-19 & \textbf{\fulldev{} WER below 10\%, roughly equal across all five etiologies.} \\
+Latency (Nov 2026) & \textbf{Median \TTFT{}-stable below 0.70\,s} on the official harness, at a lookahead usable within the CPU budget. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+In summary, the final target has four parts, all of which must hold at once:
+\begin{enumerate}
+  \item \textbf{Accuracy:} \fulldev{} WER below 10\%.
+  \item \textbf{Balance:} roughly equal WER across PD, ALS, stroke, DS and CP, judged by the
+    macro-average, the worst etiology and the worst/best ratio. At the time the target was set,
+    the best model (v3) stood at 14.15\% \fulldev{} WER with CP 24.3, DS 20.2, stroke 15.5,
+    ALS 12.7 and PD 8.5, so the hardest etiologies needed to improve far more than the overall
+    number.
+  \item \textbf{Latency:} median \TTFT{}-stable below 0.70\,s on the 123 streaming files; this is
+    about the 698\,ms first-word latency of the fast 5M CTC package, but required at far higher
+    accuracy.
+  \item \textbf{Deployment:} greedy decoding, CPU only, the official five-method interface, the
+    batch and streaming passes agreeing, no early emissions, and the test set within
+    15,000\,s.
+\end{enumerate}
+
+\paragraph{Why greedy only?} Beam search usually buys a little accuracy at a large CPU cost, and
+on the large Cohere model it bought essentially nothing (\devk{} greedy 7.35\%, beam~4 7.33\%,
+beam~8 7.57\%). For a CPU streaming model the cost matters more than the gain: every hypothesis
+kept in the beam multiplies decoder work per chunk, which pushes against both the per-chunk
+real-time margin and the 15,000\,s budget. Fixing greedy decoding also keeps comparisons honest:
+an improvement must come from the model, not from a more expensive search.
+
+\paragraph{Is 10\% realistic?} The project's own planning documents were candid: when the
+target was first written, the only model under 10\% was Cohere at $\sim$2B parameters, 75 times
+the size of Moonshine Tiny, and the audit noted that reaching 10\% from the best small model then
+available required ``about 42.9\% relative error reduction''. The target is a direction; the
+standing chapter (Chapter~\ref{ch:standing}) reports how close the project came.
+
+\section*{Where to go from here}
+
+Chapter~\ref{ch:large} covers the large Track~1 models that became teachers;
+Chapter~\ref{ch:infra} the compute and evaluation infrastructure (including how \fulldev{} is
+decoded on a CPU desktop); Chapter~\ref{ch:pilots} the streaming pilots that found the right
+architecture and fixed the data problems listed in Section~\ref{sec:task-data-pitfalls};
+Chapter~\ref{ch:scaling} the scaling of data and training; Chapter~\ref{ch:latency} the latency
+work against the 0.70\,s target; Chapter~\ref{ch:synthetic} synthetic speech for the hardest
+etiologies; and Chapter~\ref{ch:standing} where everything stands.
+
+\begin{keybox}[Key takeaways]
+\begin{itemize}
+  \item The task: recognize speech from people with Parkinson's disease, ALS, stroke, Down
+    syndrome and cerebral palsy, \emph{speaker-independently}, with a small model streaming in
+    real time on a CPU (SAPC2 Track~2).
+  \item Data: Train 875 speakers (local copy 775 speakers, 297,781 recordings, 653.6\,h);
+    Dev 124 speakers, 47,929 recordings, 106.62\,h. Etiologies are unevenly represented
+    (PD 34.2\% of Train hours) and the hardest ones (CP, DS) are hard for the typical speaker.
+  \item Every recording has two normalized references, verbatim and fluent; the scorer takes the
+    better one per utterance, clips errors at the reference length, averages ties, and sums
+    errors and lengths over the corpus. Train on the verbatim reference.
+  \item The official normalizer decides what counts as an error: fillers vanish, contractions
+    expand, numbers become digits. Models must be able to write digits.
+  \item Track~2 feeds 100\,ms chunks twice: a batch pass for accuracy (CER primary, WER
+    reported) and a real-time pass for latency. $L_{\text{Pareto}}$ is the mean of median
+    \TTFT{}-stable and median TTLT; batch and streaming outputs must agree and no stable word may
+    precede the MFA speech onset. Everything must fit in 15,000\,s on CPUs.
+  \item \TTFT{}-stable is measured from the MFA speech onset to the moment the first word stops
+    changing; it has an unavoidable floor (about 0.4\,s of speaking time in the median).
+  \item Report on \fulldev{} with greedy decoding; \devk{} is 1--3 points optimistic and noisy and
+    is used only for selection, labelled as such.
+  \item Targets: \fulldev{} WER below 10\%, balanced across etiologies (macro, worst,
+    worst/best ratio), median \TTFT{}-stable below 0.70\,s, greedy, CPU. Reference points:
+    Moonshine Tiny RL 18.62\% greedy; fine-tuned Cohere ($\sim$2B, GPU) 8.41\%.
+\end{itemize}
+\end{keybox}

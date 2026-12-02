@@ -1,0 +1,82 @@
+\chapter{Full-Dev Leaderboard}\label{app:leaderboard}
+Every model that was evaluated on the full SAPC Dev set (47{,}929 utterances, greedy RNN-T decoding, true cache-aware streaming), sorted by \WER{} at \ms{160}. Generated automatically from \code{results/fulldev_*/summary.json} and \code{results/track2_latency_*/latency.summary.json}; ``-- means not evaluated. $\lambda$ is the RNN-T delay penalty (for soups: the set of member penalties; 0 = no penalty). TTFT is the median TTFT-stable in the Track~2 harness.
+
+{\scriptsize\setlength{\tabcolsep}{3pt}
+\begin{longtable}{@{}llp{2.9cm}>{\raggedright\arraybackslash}p{1.3cm}rrrrrrrrr@{}}
+\toprule
+& & & & \multicolumn{3}{c}{\WER{} \%} & \multicolumn{3}{c}{\CER{} \%} & \multicolumn{3}{c}{TTFT (s)}\\
+\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}
+Name & Job & Recipe & $\lambda$ & 160 & 560 & 80 & 160 & 560 & 80 & 160 & 560 & 80\\
+\midrule
+\endhead
+b1 & p8b\_\allowbreak\{\}99147 & soup of 12 (greedy) & 0/0.0075 & 13.23 & 12.69 & -- & 9.42 & 9.06 & -- & 1.192 & 1.351 & --\\
+c1 & p8b\_\allowbreak\{\}99278 & soup of 12 (greedy) & 0/0.0075 & 13.23 & 12.69 & -- & 9.42 & 9.06 & -- & 1.192 & 1.351 & --\\
+c2 & p8b\_\allowbreak\{\}99589 & soup of 5 (greedy) & 0 & 13.33 & 12.76 & -- & 9.13 & 8.76 & -- & 1.198 & 1.346 & --\\
+c12 & p8b\_\allowbreak\{\}110590 & soup of 12 (uniform\_\allowbreak\{\}soup) & 0.0075 & 13.43 & 12.93 & -- & 9.18 & 8.86 & -- & 0.755 & 0.961 & 0.803\\
+c5 & p8b\_\allowbreak\{\}100646 & soup of 10 (uniform\_\allowbreak\{\}soup) & 0.005/0.0075/0.01 & 13.45 & 12.90 & -- & 9.18 & 8.85 & -- & 0.762 & 0.989 & --\\
+c6 & p8b\_\allowbreak\{\}101222 & soup of 13 (uniform\_\allowbreak\{\}soup) & 0.005/0.0075/0.01 & 13.45 & 12.91 & -- & 9.18 & 8.85 & -- & 0.771 & 0.973 & --\\
+c11 & p8b\_\allowbreak\{\}109986 & soup of 8 (uniform\_\allowbreak\{\}soup) & 0.0075 & 13.45 & 12.93 & -- & 9.17 & 8.85 & -- & 0.751 & 0.960 & 0.808\\
+c13 & p8b\_\allowbreak\{\}111454 & soup of 16 (uniform\_\allowbreak\{\}soup) & 0.005/0.0075/0.01 & 13.45 & 12.93 & -- & 9.19 & 8.86 & -- & 0.764 & 0.971 & 0.808\\
+soup & p8b\_\allowbreak\{\}96722 & soup of 14 (greedy) &  & 13.52 & 12.92 & -- & 9.23 & 8.83 & -- & 1.193 & 1.350 & --\\
+t1 & p8b\_\allowbreak\{\}98276 & soup of 13 (greedy) & 0 & 13.53 & 12.86 & -- & 9.27 & 8.80 & -- & 1.197 & 1.352 & --\\
+a72 & 110616 & a72\_\allowbreak\{\}a61\_\allowbreak\{\}delay005 & 0.005 & 13.53 & 12.99 & -- & 9.30 & 8.95 & -- & 0.875 & 1.062 & 0.871\\
+c9 & p8b\_\allowbreak\{\}105034 & soup of 4 (uniform\_\allowbreak\{\}soup) & 0.0075 & 13.54 & 12.99 & -- & 9.25 & 8.90 & -- & 0.752 & 0.961 & 0.814\\
+a30 & 100264 & a30\_\allowbreak\{\}soup\_\allowbreak\{\}kd\_\allowbreak\{\}heavy\_\allowbreak\{\}delay005\_\allowbreak\{\}ctx160 & 0.005 & 13.54 & 13.03 & -- & 9.27 & 8.96 & -- & 0.846 & 1.047 & --\\
+a58 & 105040 & a58\_\allowbreak\{\}a48\_\allowbreak\{\}synth\_\allowbreak\{\}cpds4 & 0.0075 & 13.56 & 13.07 & -- & 9.30 & 9.00 & -- & 0.772 & 0.988 & 0.804\\
+a26 & 99834 & a26\_\allowbreak\{\}soup\_\allowbreak\{\}verbatim\_\allowbreak\{\}cohere\_\allowbreak\{\}heavy\_\allowbreak\{\}delay005 & 0.005 & 13.58 & 13.03 & -- & 9.27 & 8.94 & -- & 0.838 & 1.053 & --\\
+a31 & 100376 & a31\_\allowbreak\{\}soup\_\allowbreak\{\}kd\_\allowbreak\{\}heavy\_\allowbreak\{\}delay\_\allowbreak\{\}ctx160 & 0.0075 & 13.60 & 13.03 & -- & 9.33 & 8.99 & -- & 0.782 & 1.033 & --\\
+a29 & 100209 & a29\_\allowbreak\{\}soup\_\allowbreak\{\}kd\_\allowbreak\{\}delay\_\allowbreak\{\}ctx160 & 0.0075 & 13.61 & 13.13 & -- & 9.37 & 9.09 & -- & 0.791 & 1.008 & --\\
+c10 & p8b\_\allowbreak\{\}105070 & soup of 14 (uniform\_\allowbreak\{\}soup) & 0.005/0.0075/0.01/0.0125 & 13.62 & 13.09 & -- & 9.33 & 9.01 & -- & 0.739 & 0.941 & --\\
+a54 & 104803 & a54\_\allowbreak\{\}a48\_\allowbreak\{\}synth\_\allowbreak\{\}cp & 0.0075 & 13.62 & 13.14 & -- & 9.32 & 9.05 & -- & 0.765 & 0.971 & 0.810\\
+a48 & 103485 & a48\_\allowbreak\{\}a22\_\allowbreak\{\}ctx80 & 0.0075 & 13.63 & 13.09 & -- & 9.31 & 8.99 & -- & 0.752 & 0.948 & 0.809\\
+a61 & 108771 & a61\_\allowbreak\{\}a48\_\allowbreak\{\}synth\_\allowbreak\{\}cpdsst6 & 0.0075 & 13.63 & 13.11 & -- & 9.38 & 9.02 & -- & 0.781 & 0.978 & 0.832\\
+a37 & 100958 & a37\_\allowbreak\{\}rep\_\allowbreak\{\}a31 & 0.0075 & 13.66 & 13.09 & -- & 9.39 & 9.04 & -- & 0.793 & 1.023 & --\\
+a25 & 99513 & a25\_\allowbreak\{\}soup\_\allowbreak\{\}verbatim\_\allowbreak\{\}cohere\_\allowbreak\{\}natural\_\allowbreak\{\}delay & 0.0075 & 13.67 & 13.15 & -- & 9.38 & 9.07 & -- & 0.743 & 0.959 & --\\
+c3 & p8b\_\allowbreak\{\}99963 & soup of 8 (greedy) & 0.005/0.0075/0.01 & 13.68 & 13.12 & -- & 9.34 & 9.02 & -- & 0.739 & 0.936 & --\\
+a35 & 100691 & a35\_\allowbreak\{\}rep2\_\allowbreak\{\}a22 & 0.0075 & 13.69 & 13.10 & -- & 9.36 & 8.99 & -- & 0.771 & 0.955 & --\\
+a22 & 99280 & a22\_\allowbreak\{\}soup\_\allowbreak\{\}verbatim\_\allowbreak\{\}cohere\_\allowbreak\{\}heavy\_\allowbreak\{\}delay & 0.0075 & 13.69 & 13.13 & -- & 9.33 & 8.99 & -- & 0.744 & 0.956 & --\\
+a52 & 104553 & a52\_\allowbreak\{\}rep\_\allowbreak\{\}a48 & 0.0075 & 13.70 & 13.24 & -- & 9.38 & 9.09 & -- & 0.764 & 0.961 & 0.789\\
+a40 & 102580 & a40\_\allowbreak\{\}a22\_\allowbreak\{\}specaug & 0.0075 & 13.71 & 13.10 & -- & 9.41 & 9.01 & -- & 0.796 & 1.020 & --\\
+a38 & 101156 & a38\_\allowbreak\{\}rep3\_\allowbreak\{\}a22 & 0.0075 & 13.72 & 13.18 & -- & 9.43 & 9.10 & -- & 0.762 & 0.946 & --\\
+a49 & 103579 & a49\_\allowbreak\{\}a13\_\allowbreak\{\}ctx80 & 0.0075 & 13.72 & 13.19 & -- & 9.44 & 9.09 & -- & 0.771 & 0.978 & 0.826\\
+a51 & 104140 & a51\_\allowbreak\{\}rep4\_\allowbreak\{\}a22 & 0.0075 & 13.74 & 13.15 & -- & 9.44 & 9.09 & -- & 0.748 & 0.972 & --\\
+a18 & 99203 & a18\_\allowbreak\{\}b1\_\allowbreak\{\}verbatim\_\allowbreak\{\}cohere\_\allowbreak\{\}delay & 0.0075 & 13.75 & 13.15 & -- & 9.49 & 9.13 & -- & 0.773 & 0.979 & --\\
+a13 & 99057 & a13\_\allowbreak\{\}soup\_\allowbreak\{\}verbatim\_\allowbreak\{\}cohere\_\allowbreak\{\}delay & 0.0075 & 13.75 & 13.16 & -- & 9.44 & 9.08 & -- & 0.743 & 0.948 & --\\
+a39 & 101270 & a39\_\allowbreak\{\}a22\_\allowbreak\{\}natural & 0.0075 & 13.75 & 13.21 & -- & 9.42 & 9.10 & -- & 0.791 & 1.002 & --\\
+a21 & 99271 & a21\_\allowbreak\{\}b1\_\allowbreak\{\}verbatim\_\allowbreak\{\}cohere\_\allowbreak\{\}heavy\_\allowbreak\{\}delay & 0.0075 & 13.77 & 13.15 & -- & 9.45 & 9.07 & -- & 0.744 & 0.936 & --\\
+a4 & p8b\_\allowbreak\{\}98992 & soup of 5 (greedy) & 0.005/0.0075/0.01 & 13.84 & 13.29 & -- & 9.40 & 9.09 & -- & 0.844 & 1.046 & --\\
+s4 & 98137 & s4\_\allowbreak\{\}soup\_\allowbreak\{\}delay005 & 0.005 & 13.87 & 13.38 & -- & 9.50 & 9.20 & -- & 0.921 & 1.066 & --\\
+a23 & 99701 & a23\_\allowbreak\{\}soup\_\allowbreak\{\}verbatim\_\allowbreak\{\}cohere\_\allowbreak\{\}specaug\_\allowbreak\{\}delay & 0.0075 & 13.92 & 13.38 & -- & 9.65 & 9.33 & -- & 0.842 & 1.044 & --\\
+s10 & 98455 & s10\_\allowbreak\{\}soup\_\allowbreak\{\}delay0075 & 0.0075 & 13.99 & 13.43 & -- & 9.55 & 9.20 & -- & 0.801 & 1.022 & --\\
+v9 & 97016 & v9\_\allowbreak\{\}delay005 & 0.005 & 14.01 & 13.45 & -- & 9.53 & 9.16 & -- & 0.928 & 1.067 & --\\
+s7 & 98168 & s7\_\allowbreak\{\}soup\_\allowbreak\{\}delay010 & 0.01 & 14.37 & 13.85 & -- & 9.94 & 9.65 & -- & 0.738 & 0.937 & --\\
+a59 & 105076 & a59\_\allowbreak\{\}c5\_\allowbreak\{\}ft\_\allowbreak\{\}delay0125 & 0.0125 & 14.37 & 13.95 & -- & 10.08 & 9.88 & -- & 0.704 & 0.906 & --\\
+v9 & 97040 & v9\_\allowbreak\{\}delay010 & 0.01 & 14.52 & 14.02 & -- & 10.03 & 9.72 & -- & 0.732 & 0.936 & --\\
+c15 & p8b\_\allowbreak\{\}111753 & soup of 10 (uniform\_\allowbreak\{\}soup) & 0.0125 & 14.72 & 14.20 & -- & 10.50 & 10.19 & -- & 0.645 & 0.893 & 0.710\\
+c8 & p8b\_\allowbreak\{\}103538 & soup of 4 (uniform\_\allowbreak\{\}soup) & 0.0125 & 14.80 & 14.21 & -- & 10.54 & 10.18 & -- & 0.638 & 0.887 & --\\
+a63 & 108781 & a63\_\allowbreak\{\}a58\_\allowbreak\{\}delay0125 & 0.0125 & 14.90 & 14.39 & -- & 10.62 & 10.33 & -- & 0.641 & 0.909 & 0.687\\
+v3b & v3b & v3b &  & 14.95 & 14.15 & -- & 10.50 & 9.90 & -- & -- & -- & --\\
+c7 & p8b\_\allowbreak\{\}103500 & soup of 5 (uniform\_\allowbreak\{\}soup) & 0.0125 & 14.95 & 14.45 & -- & 10.72 & 10.44 & -- & 0.634 & 0.887 & --\\
+large\_\allowbreak\{\}v2 & large\_\allowbreak\{\}v2 & large v2 &  & 16.50 & 15.59 & -- & 11.56 & 10.93 & -- & -- & -- & --\\
+large\_\allowbreak\{\}all & large\_\allowbreak\{\}all & large all-data model &  & 17.80 & 16.89 & -- & 12.34 & 11.71 & -- & -- & -- & --\\
+large\_\allowbreak\{\}mix50 & large\_\allowbreak\{\}mix50 & large 50/50 model &  & 20.08 & 19.04 & -- & 13.89 & 13.21 & -- & -- & -- & --\\
+s3 & 97995 & s3\_\allowbreak\{\}soup\_\allowbreak\{\}halfshares & 0 & -- & 13.08 & -- & -- & 9.01 & -- & 1.185 & 1.364 & --\\
+v8 & 96568 & v8\_\allowbreak\{\}aug\_\allowbreak\{\}halfshares &  & -- & 13.29 & -- & -- & 9.14 & -- & -- & 1.350 & --\\
+v8 & 96316 & v8\_\allowbreak\{\}groupaug &  & -- & 13.31 & -- & -- & 9.16 & -- & -- & 1.356 & --\\
+v8 & 96477 & v8\_\allowbreak\{\}groupaug\_\allowbreak\{\}all &  & -- & 13.34 & -- & -- & 9.16 & -- & -- & 1.363 & --\\
+v7 & 95900 & v7\_\allowbreak\{\}phonectc &  & -- & 13.37 & -- & -- & 9.21 & -- & -- & 1.355 & --\\
+grow24 & 95899 & grow24 &  & -- & 13.38 & -- & -- & 9.15 & -- & -- & 1.377 & --\\
+v7 & 95901 & v7\_\allowbreak\{\}anneal &  & -- & 13.38 & -- & -- & 9.23 & -- & -- & 1.355 & --\\
+v5 & 92971 & v5\_\allowbreak\{\}ctc &  & -- & 13.40 & -- & -- & 9.30 & -- & -- & 1.365 & --\\
+v5 & 92970 & v5\_\allowbreak\{\}combo &  & -- & 13.40 & -- & -- & 9.22 & -- & -- & 1.365 & --\\
+v5 & 94298 & v5\_\allowbreak\{\}control &  & -- & 13.43 & -- & -- & 9.33 & -- & -- & 1.366 & --\\
+v6 & 94286 & v6\_\allowbreak\{\}torgo\_\allowbreak\{\}speed &  & -- & 13.45 & -- & -- & 9.42 & -- & -- & 1.395 & --\\
+v6 & 94271 & v6\_\allowbreak\{\}speed &  & -- & 13.50 & -- & -- & 9.39 & -- & -- & 1.364 & --\\
+v6 & 94263 & v6\_\allowbreak\{\}torgo &  & -- & 13.53 & -- & -- & 9.41 & -- & -- & 1.366 & --\\
+v4b & 90503 & v4bl &  & -- & 13.57 & -- & -- & 9.46 & -- & 1.227 & 1.352 & --\\
+a19 & 99236 & a19\_\allowbreak\{\}b1\_\allowbreak\{\}verbatim\_\allowbreak\{\}cohere\_\allowbreak\{\}delay010 & 0.01 & -- & 13.58 & -- & -- & 9.50 & -- & 0.728 & 0.925 & --\\
+v5 & 92973 & v5\_\allowbreak\{\}reg025 &  & -- & 13.62 & -- & -- & 9.38 & -- & -- & 1.322 & --\\
+v4b & 90502 & v4b &  & -- & 13.67 & -- & -- & 9.53 & -- & -- & 1.351 & --\\
+c16 & p8b\_\allowbreak\{\}111796 & soup of 5 (uniform\_\allowbreak\{\}soup) & 0.0125 & -- & 14.13 & -- & -- & 10.09 & -- & -- & -- & --\\
+\bottomrule
+\end{longtable}}

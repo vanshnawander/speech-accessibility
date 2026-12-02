@@ -1,0 +1,1273 @@
+\chapter{Chasing Latency: Delay Penalties, Latency Soups and the Accuracy--Latency Frontier}\label{ch:latency}
+\chaptermark{Chasing Latency}
+
+By late November 2026 the project had two kinds of good model. The \emph{accuracy} family, built
+around the no-penalty soup b1 (\code{p8b_99147}), reached \pct{13.23} \WER{} on the \fulldev{} set at
+\ms{160}, but its median time to the first stable word was \secs{1.19}. The \emph{latency} family,
+trained with an RNN-T delay penalty, was much faster (a22: \secs{0.744}; a13: \secs{0.743}) but about
+half a point less accurate (\pct{13.69} and \pct{13.75}). The project target for Track~2 was a median
+\TTFT{}-stable below \secs{0.70} at \ms{160} chunks, without giving up the accuracy the soups had won.
+
+This chapter follows the eight days from 2026-11-25 to 2026-12-02 in which that trade-off was attacked
+from every side. It starts with the concepts needed to read the numbers: what the Track~2 harness
+measures, where the first-word latency of a streaming transducer comes from, and how a delay penalty
+moves it. It then goes through the experiments in roughly the order they were run: the uniform
+latency soup c5 (which became the published model), a CPU optimisation probe, stronger delay
+penalties and their soups (c7, c8), \ms{80} chunks (a48, a49, c9), fine-tuning a soup (a59, a60, a66),
+mixed-$\lambda$ soups (c10, c18), soups that include synthetic-speech runs (c11--c17), and finally the
+public release of c5. The chapter closes with the accuracy--latency frontier that all these points
+trace out, and with the operational incidents that interrupted the work.
+
+\begin{notebox}[{How to read the numbers in this chapter}]
+Every \WER{} and \CER{} is greedy RNN-T decoding, chunk by chunk, with the SAPC normaliser and each
+utterance scored against its best reference. Four evaluation sets appear, and they are never mixed in
+one comparison:
+\begin{itemize}
+  \item \textbf{\fulldev{}}: all 47,929 Dev utterances (106.6 hours of audio). This is the number that decides. It is evaluated on the desktop CPU runner.
+  \item \textbf{\devk{} subset}: 1,000 Dev utterances scored on the GPU cluster right after training.
+        It is noisy (seed-to-seed spread of about $\pm 0.2$ on this subset, see
+        Section~\ref{sec:lat-synth}) and is always labelled as such.
+  \item \textbf{Selection half / held-out half of \devk{}}: the soup script splits the \devk{} speakers
+        into two halves by a hash; it chooses members on one half and reports on the other.
+  \item \textbf{Latency set}: the 114 Dev recordings of the official Track~2 streaming manifest
+        (\code{Dev_streaming.csv}), streamed in real time through the official harness.
+\end{itemize}
+Chunk sizes are written as the right context: \ms{160} is \code{[70, 1]}, \ms{560} is \code{[70, 6]} and
+\ms{80} is \code{[70, 0]} (left context 70 frames of \ms{80}, i.e.\ \secs{5.6}). Result directories use
+the suffix \code{_r1} for \ms{160}, no suffix for \ms{560} and \code{_r0} for \ms{80}.
+\end{notebox}
+
+\section{Measuring latency in Track 2}\label{sec:lat-measure}
+
+\subsection{The streaming harness}
+
+Track~2 of the SAPC is a CPU streaming track. The official runtime (a Docker image provided by the
+organisers) feeds each recording to the submission in pieces of \ms{100} (1,600 samples at 16\,kHz),
+paced in real time: piece $i$, which carries audio up to $(i+1)\times\secs{0.1}$, is sent at time
+$i\times\secs{0.1}$ after the first send. After every piece the model may return a \emph{partial}
+transcript; at the end of the input it returns the final transcript. Two passes are run: a batch pass
+(as fast as possible) and a paced real-time pass, and the rules require that the final transcripts of
+the two passes agree and that no stable first word appears before speech onset.
+
+Our desktop runner (\code{tools/fulldev_runner.py}) wraps exactly this harness: it starts the official
+image with \code{--cpus=4} and four model threads, points it at the submission wrapper
+\code{submission/nemo_track2} with the model to test and the right context to use, runs
+\code{local_decode.py} over the 114 recordings of \code{Dev_streaming.csv}, and then runs the
+official latency evaluation script, which writes \code{latency.summary.json}.
+
+\subsection{TTFT, TTFT-stable and TTLT}
+
+Each recording in the latency set carries a forced-alignment (MFA) speech onset
+$t_{\text{speech}}$, measured from the start of the audio. Let $t_0$ be the moment the harness sends the
+first audio piece. The evaluator then defines, per recording,
+\begin{align}
+  \TTFT{} &= t_{\text{first non-empty partial}} - (t_0 + t_{\text{speech}}),\\
+  \TTFT{}\text{-stable} &= t_{\text{first stable partial}} - (t_0 + t_{\text{speech}}),\\
+  \text{TTLT} &= t_{\text{final transcript visible}} - t_{\text{audio end}},
+\end{align}
+where these are the evaluator's own definitions as recorded in each \code{latency.summary.json}
+(if a recording never produces a qualifying partial, the final transcript is used instead).
+
+\begin{itemize}
+  \item \textbf{\TTFT{}} (time to first token) asks: how long after the speaker starts talking does
+        \emph{anything} appear on screen?
+  \item \textbf{\TTFT{}-stable} asks the stricter question: how long until the first word that will
+        never be revised appears? A model that flashes a wrong guess early and corrects it later gets
+        a good \TTFT{} but no credit in \TTFT{}-stable. This is the quantity that matters for a user
+        reading live captions, and it is the one Track~2 uses.
+  \item \textbf{TTLT} (time to last token) asks: after the audio ends, how long until the final
+        transcript is visible?
+\end{itemize}
+
+The Track~2 latency axis combines the two medians into one number, the Pareto latency
+$\bigl(\text{median }\TTFT{}\text{-stable} + \text{median TTLT}\bigr)/2$. For a cache-aware model
+TTLT is almost constant: the wrapper flushes the tail of the audio as soon as input ends, so TTLT is
+essentially the compute time of the last step. Every model in this chapter has a median TTLT between
+\secs{0.108} and \secs{0.112} at \ms{160} (c5: \secs{0.110}). The ranking on the latency axis is
+therefore decided by \TTFT{}-stable alone, and the rest of the chapter reports the median
+\TTFT{}-stable on the 114 recordings. For illustration, c5 at \ms{160} has a Pareto latency of
+$(0.762+0.110)/2 = \secs{0.436}$.
+
+\begin{notebox}[{\TTFT{} versus \TTFT{}-stable in practice}]
+For our models the two are close: c5 has a median \TTFT{} of \secs{0.745} and a median
+\TTFT{}-stable of \secs{0.762} at \ms{160}; c7 has \secs{0.612} and \secs{0.634}. The first partial word
+is rarely revised, so a gain in one is a gain in the other. The p90 is roughly twice the median
+(c5: \secs{1.53}), because a few recordings start with long or very unclear words.
+\end{notebox}
+
+\subsection{Why \ms{160} is the operating point}
+
+The model can be run at several chunk sizes because it was trained with multiple look-aheads. At
+\ms{560} accuracy is better (c5: \pct{12.90} versus \pct{13.45}), but \TTFT{}-stable is \secs{0.989}
+instead of \secs{0.762}. All comparisons of latency in this chapter are therefore made at
+\ms{160}, and \ms{560} numbers are given alongside for completeness. \ms{80} chunks were added as a
+third mode during this period (Section~\ref{sec:lat-80ms}).
+
+\section{The anatomy of first-word latency}\label{sec:lat-anatomy}
+
+Before any lever can be chosen it helps to know where the \secs{0.76} goes. The analysis tool
+\code{tools/latency_anatomy.py}
+decomposes the \TTFT{}-stable of every recording of a harness run into
+four parts, using the MFA word alignment of the first word and the exact chunk schedule of the
+submission wrapper.
+
+\subsection{The four components}
+
+Let $w_1$ be the first word, with MFA start $s_1$ and end $e_1$, and let $t_{\text{speech}}$ be the
+speech onset. The chunk schedule says that step $k$ of the streaming encoder needs
+$n_k = c_0 + k\,c_1$ complete feature frames ($c_0$ frames for the first step, $c_1$ for every later
+one; \ms{10} hop). Frame $t$ needs audio up to sample $160t + 256$, so step $k$ can run once the
+piece containing sample $(n_k-1)\cdot 160 + 256$ has arrived, at time
+\begin{equation}
+  b_k = \left(\left\lceil \frac{(n_k - 1)\cdot 160 + 256}{1600} \right\rceil - 1\right)\times\secs{0.1}.
+\end{equation}
+For the three chunk modes the schedules are $(c_0,c_1) = (9,16)$ at \ms{160}, $(49,56)$ at \ms{560} and
+$(1,8)$ at \ms{80}. With $k_{\min}$ the first step whose audio covers the end of $w_1$, and $k^\star$
+the step at which the stable first word actually appears, the anatomy is
+\begin{align}
+  \text{speak}   &= e_1 - t_{\text{speech}} &&\text{(the speaker is still saying the word)}\\
+  \text{chunk}   &= b_{k_{\min}} - e_1       &&\text{(waiting for the chunk that contains the word end)}\\
+  \text{emit}    &= b_{k^\star} - b_{k_{\min}} &&\text{(extra chunks the transducer waits before committing)}\\
+  \text{compute} &= t_{\text{stable}} - b_{k^\star} &&\text{(CPU time of the step(s) and queueing)}
+\end{align}
+and the four add up to \TTFT{}-stable for each recording.
+
+\begin{itemize}
+  \item \textbf{Speak} is a property of the recording, not the model. On the 114 recordings its median is
+        \secs{0.395} for every model. A word-level metric cannot beat it unless the model guesses the
+        word before the speaker has finished it.
+  \item \textbf{Chunk} depends only on the chunk mode and on the \ms{100} piece size of the harness.
+  \item \textbf{Emit} is the model's own hesitation: how many more chunks of evidence it wants before
+        it outputs a non-blank symbol for the first word.
+  \item \textbf{Compute} is the time the CPU needs for the step.
+\end{itemize}
+
+Because $b_k$ is quantised to the \ms{100} pieces, the emit component takes values on a grid of
+about \secs{0.1}, which is why its medians below are round numbers. Also note that the median of a sum
+is not the sum of the medians: for c5 at \ms{160} the component medians add to
+$0.395+0.08+0.20+0.05 = \secs{0.725}$, while the median \TTFT{}-stable is \secs{0.762}. The anatomy tool
+applies its own first-word stability rule, so its total can differ by a few milliseconds from the
+official summary (c7 at \ms{160}: \secs{0.622} in the anatomy, \secs{0.634} official); the chapter
+always quotes the official value as ``\TTFT{}-stable'' and uses the anatomy only for the split.
+
+\subsection{What the anatomy shows}
+
+Table~\ref{tab:lat-anatomy} and Figure~\ref{fig:lat-anatomy} give the median components for the models
+that matter in this chapter.
+
+\begin{table}[htbp]
+\centering
+\caption{Median latency components (seconds) on the 114 latency recordings, from
+\code{results/study/latency_anatomy_*.json}. ``Official'' is the median \TTFT{}-stable from
+\code{latency.summary.json}. $\lambda$ is the RNN-T delay penalty of the run or soup members.}
+\label{tab:lat-anatomy}
+\small
+\begin{tabular}{llcccccc}
+\toprule
+Model & Chunk & $\lambda$ & Speak & Chunk & Emit & Compute & Official \\
+\midrule
+b1 (no penalty soup)  & \ms{160} & 0       & 0.395 & 0.08 & 0.60 & 0.050 & 1.192 \\
+a72                   & \ms{160} & 0.005   & 0.395 & 0.08 & 0.30 & 0.050 & 0.875 \\
+a26                   & \ms{160} & 0.005   & 0.395 & 0.08 & 0.30 & 0.050 & 0.838 \\
+c5                    & \ms{560} & 0.0075* & 0.395 & 0.25 & 0.00 & 0.052 & 0.989 \\
+c5                    & \ms{160} & 0.0075* & 0.395 & 0.08 & 0.20 & 0.050 & 0.762 \\
+a48                   & \ms{160} & 0.0075  & 0.395 & 0.08 & 0.20 & 0.049 & 0.752 \\
+a48                   & \ms{80}  & 0.0075  & 0.395 & 0.05 & 0.25 & 0.052 & 0.809 \\
+c9                    & \ms{80}  & 0.0075  & 0.395 & 0.05 & 0.30 & 0.051 & 0.814 \\
+a59 (c5 fine-tune)    & \ms{160} & 0.0125  & 0.395 & 0.08 & 0.10 & 0.048 & 0.704 \\
+c7                    & \ms{160} & 0.0125  & 0.395 & 0.08 & 0.10 & 0.047 & 0.634 \\
+a63                   & \ms{160} & 0.0125  & 0.395 & 0.08 & 0.10 & 0.047 & 0.641 \\
+c15                   & \ms{160} & 0.0125  & 0.395 & 0.08 & 0.10 & 0.047 & 0.645 \\
+c15                   & \ms{80}  & 0.0125  & 0.395 & 0.05 & 0.10 & 0.050 & 0.710 \\
+\bottomrule
+\end{tabular}
+\par\smallskip
+{\footnotesize *c5 averages ten runs with $\lambda$ between 0.005 and 0.01, mostly 0.0075.}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked, width=0.92\textwidth, height=8.2cm, bar width=8pt,
+  xmin=0, xmax=1.25, xlabel={median component (s)},
+  ytick={1,...,9}, y dir=reverse,
+  yticklabels={{b1, 160 ms},{a72, 160 ms},{c5, 560 ms},{c5, 160 ms},{a48, 160 ms},{a48, 80 ms},{a59, 160 ms},{c7, 160 ms},{c15, 80 ms}},
+  yticklabel style={font=\small},
+  legend style={at={(0.5,-0.16)},anchor=north,legend columns=4,font=\small},
+  enlarge y limits=0.08,
+]
+\addplot[fill=gray!45, draw=gray!70] coordinates {(0.395,1) (0.395,2) (0.395,3) (0.395,4) (0.395,5) (0.395,6) (0.395,7) (0.395,8) (0.395,9)};
+\addplot[fill=accent!45, draw=accent] coordinates {(0.08,1) (0.08,2) (0.25,3) (0.08,4) (0.08,5) (0.05,6) (0.08,7) (0.08,8) (0.05,9)};
+\addplot[fill=bad!45, draw=bad] coordinates {(0.60,1) (0.30,2) (0.0,3) (0.20,4) (0.20,5) (0.25,6) (0.10,7) (0.10,8) (0.10,9)};
+\addplot[fill=good!45, draw=good] coordinates {(0.050,1) (0.050,2) (0.052,3) (0.050,4) (0.049,5) (0.052,6) (0.048,7) (0.047,8) (0.050,9)};
+\legend{speak, chunk wait, emit, compute}
+\end{axis}
+\end{tikzpicture}
+\caption{Where the first-word latency goes (component medians, 114 latency recordings). The grey
+``speak'' bar is the same for every model; the only bar that changes a lot between models is the red
+emission delay.}
+\label{fig:lat-anatomy}
+\end{figure}
+
+Four observations from this table organise the rest of the chapter.
+
+\begin{enumerate}
+  \item \textbf{About \secs{0.40} is not ours to win.} The speaker needs a median \secs{0.395} to say
+        the first word. With a \secs{0.70} target, everything the system does (waiting, emitting,
+        computing) must fit into roughly \secs{0.30}.
+  \item \textbf{Compute is small.} One streaming step takes about \secs{0.05} with four threads.
+        Making the CPU twice as fast would save about \secs{0.025} of \TTFT{}-stable. Speed-ups matter
+        for the compute budget of the track (Section~\ref{sec:lat-cpu}), not for first-word latency.
+  \item \textbf{Chunk wait and emit trade against each other.} At \ms{560} the chunk wait is
+        \secs{0.25} and the median emit is zero: the look-ahead already contains enough of the next
+        word, so the model commits in the same chunk. At \ms{160} the chunk wait drops to \secs{0.08},
+        but the model now waits on its own (emit \secs{0.20} for c5). The total moves much less than the
+        look-ahead does, which is why \ms{560} costs only about \secs{0.23} of \TTFT{}-stable for c5.
+  \item \textbf{Emit is the only big lever.} It falls from \secs{0.60} (no penalty) to \secs{0.30}
+        ($\lambda=0.005$), \secs{0.20} ($\lambda=0.0075$) and \secs{0.10} ($\lambda=0.0125$). The only
+        models below \secs{0.70} are the ones whose median emit is \secs{0.10}.
+\end{enumerate}
+
+\begin{notebox}[{Latency is also unequal across disorders}]
+The anatomy breaks the medians down by etiology (small groups: 33 PD, 27 ALS, 24 CP, 19 DS and 11 stroke
+recordings). For c5 at \ms{160} the median \TTFT{}-stable is \secs{0.578} for PD but \secs{1.000} for CP
+(emit \secs{0.1} versus \secs{0.4}); DS \secs{0.875}, ALS \secs{0.801}, stroke \secs{0.722}. The
+stronger penalty of c7 narrows the gap (PD \secs{0.539}, CP \secs{0.783}). The emission delay is
+longest exactly where the speech is hardest to recognise, which is a reminder that latency, like
+\WER{}, should be tracked per etiology.
+\end{notebox}
+
+\section{The RNN-T delay penalty}\label{sec:lat-delay}
+
+\subsection{Why a transducer waits}
+
+An RNN-T model scores an output sequence $y_{1:U}$ for an input of $T$ encoder frames by summing over
+all \emph{alignments}: monotone paths through a $T\times(U+1)$ lattice in which, at each frame, the
+model either emits the next label or emits blank and moves to the next frame. Training maximises
+\begin{equation}
+  \log P(y\mid x) = \log \sum_{a\in\mathcal{A}(x,y)} \prod_{(t,u)\in a} p(a_{t,u}\mid t,u).
+\end{equation}
+Nothing in this objective says \emph{when} a label must be emitted. An alignment that emits the
+first word three chunks late is as good, as far as the loss is concerned, as one that emits it on
+time, and the late one has seen more acoustic evidence. A model trained to minimise this loss under
+uncertainty therefore drifts toward late emission, and dysarthric speech, with slow and ambiguous
+articulation, gives it every reason to wait. That is the \secs{0.60} median emit of the no-penalty
+soup b1.
+
+\subsection{The delay-penalised transducer}
+
+The fix used here is the delay-penalised transducer of Kang et al.\ (2022), implemented in
+\code{pilots/p1_adapt.py} as a drop-in replacement for NeMo's RNN-T loss (\code{TorchaudioRNNTLoss}),
+in the same way as the k2 toolkit applies it. Before the loss is computed, the log-probability of every
+\emph{non-blank} symbol at frame $t$ of utterance $b$ is shifted by a term that is linear in time:
+\begin{equation}
+  \log p'(k\mid t,u) = \log p(k\mid t,u) + \lambda\left(\frac{T_b - 1}{2} - t\right)
+  \qquad\text{for } k\neq\varnothing,
+\end{equation}
+while the blank log-probability is left unchanged. The centre $(T_b-1)/2$ is each utterance's own
+midpoint. Along any single alignment that emits the $U$ labels at frames $t_1,\dots,t_U$, the total
+bonus is
+\begin{equation}
+  \lambda \sum_{u=1}^{U}\left(\frac{T_b-1}{2} - t_u\right)
+  = \lambda U \left(\frac{T_b-1}{2} - \bar t\right),
+  \qquad \bar t = \frac{1}{U}\sum_u t_u,
+\end{equation}
+so alignments whose labels come earlier than the utterance midpoint on average are rewarded and later
+ones are penalised, in proportion to $\lambda$. The gradient of the modified loss shifts probability
+mass toward the early alignments, and at inference the model commits sooner.
+
+The project's own log explains why this was needed at all: NeMo's original numba loss would have
+applied FastEmit (with $\lambda = 0.005$ in the base configuration), but numba could not compile it in
+our environment, and torchaudio's loss has no FastEmit, so without the delay term nothing rewarded early
+emission. With $\lambda=0$ the replacement loss is the plain RNN-T loss.
+
+\subsection{Why it costs accuracy}
+
+The penalty buys earlier emission by making the model commit with less right context. Where the
+evidence in the current chunk is enough (a clear word, a typical speaker), committing early is free.
+Where it is not (an ambiguous onset, a slow or distorted first syllable), the model must now choose
+between an early guess and paying the penalty, and some early guesses are wrong. The cost therefore
+grows with $\lambda$ and is largest for the hardest speech. Table~\ref{tab:lat-lambda} collects
+the dose--response measured in this period and the one before it.
+
+\begin{table}[htbp]
+\centering
+\caption{Delay-penalty dose--response. Left block: \devk{} subset \WER{} at \ms{160} for two recipes
+that were run at several $\lambda$. Right block: \fulldev{} \WER{} and median \TTFT{}-stable at
+\ms{160} for single runs (and the b1 soup as the no-penalty reference).}
+\label{tab:lat-lambda}
+\small
+\begin{tabular}{lcc@{\qquad}lccc}
+\toprule
+\multicolumn{3}{c}{\devk{} subset, \ms{160}} & \multicolumn{4}{c}{\fulldev{}, \ms{160}} \\
+\cmidrule(r){1-3}\cmidrule(l){4-7}
+Run & $\lambda$ & \WER{} & Model & $\lambda$ & \WER{} & \TTFT{}-st. (s) \\
+\midrule
+a22 & 0.0075 & 11.82 & b1 (soup)        & 0      & 13.23 & 1.192 \\
+a50 & 0.01   & 12.31 & a72              & 0.005  & 13.53 & 0.875 \\
+a42 & 0.0125 & 12.54 & a26              & 0.005  & 13.58 & 0.838 \\
+\addlinespace
+a72 & 0.005  & 11.67 & a30              & 0.005  & 13.54 & 0.846 \\
+a61 & 0.0075 & 11.67 & a22              & 0.0075 & 13.69 & 0.744 \\
+a74 & 0.01   & 12.43 & a13              & 0.0075 & 13.75 & 0.743 \\
+a79 & 0.0125 & 12.66 & a48              & 0.0075 & 13.63 & 0.752 \\
+\addlinespace
+a60 (c5 f.t.) & 0.02 & 26.6 & a63         & 0.0125 & 14.90 & 0.641 \\
+\bottomrule
+\end{tabular}
+\par\smallskip
+{\footnotesize a22/a50/a42 share the a22 recipe; a72/a61/a74/a79 share the a61 recipe (which adds
+synthetic speech, Section~\ref{sec:lat-synth}). a60 is a short fine-tune of c5 and collapsed
+(26.6 / 27.8 / 29.9 at 160 / 560 / 1120 ms).}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.80\textwidth, height=6.4cm,
+  xlabel={delay penalty $\lambda$}, ylabel={median \TTFT{}-stable at 160 ms (s)},
+  xmin=-0.001, xmax=0.0135, ymin=0.58, ymax=1.25,
+  xtick={0,0.005,0.0075,0.01,0.0125},
+  xticklabels={0,0.005,0.0075,0.01,0.0125},
+  scaled x ticks=false, grid=major, grid style={gray!20},
+]
+\addplot[only marks, mark=*, mark size=2.2pt, color=accent] coordinates {
+  (0,1.192) (0.005,0.875) (0.005,0.838) (0.005,0.846)
+  (0.0075,0.744) (0.0075,0.743) (0.0075,0.752) (0.0075,0.781)
+  (0.01,0.738) (0.01,0.728) (0.0125,0.641)};
+\addplot[dashed, color=gray] coordinates {(0,0.70) (0.0135,0.70)};
+\node[font=\scriptsize, anchor=south west] at (axis cs:0.0002,0.70) {0.70 s target};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.0003,1.192) {b1 (soup, no penalty)};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.0102,0.738) {s7, a19};
+\node[font=\scriptsize, anchor=east] at (axis cs:0.0123,0.641) {a63};
+\end{axis}
+\end{tikzpicture}
+\caption{Median \TTFT{}-stable at \ms{160} against $\lambda$ for single runs (and b1). Points:
+b1; a26, a30, a72 ($\lambda$ 0.005); a13, a22, a48, a61 (0.0075); s7 and a19 (0.01, both measured in
+the previous period); a63 (0.0125). The first small penalty removes about \secs{0.3}; every further
+step removes about \secs{0.1}.}
+\label{fig:lat-lambda}
+\end{figure}
+
+Two regularities stand out. First, \WER{} rises steadily with $\lambda$: on the a22 recipe it goes
+11.82 $\to$ 12.31 $\to$ 12.54 on the \devk{} subset as $\lambda$ goes 0.0075 $\to$ 0.01 $\to$ 0.0125,
+and on the a61 recipe 11.67 $\to$ 11.67 $\to$ 12.43 $\to$ 12.66 from $\lambda=0.005$ to 0.0125. On the
+\fulldev{} set, a63 ($\lambda=0.0125$) is 1.34 points worse at \ms{160} than its $\lambda=0.0075$
+counterpart a58 (\pct{14.90} versus \pct{13.56}). Second, latency falls in a convex way
+(Figure~\ref{fig:lat-lambda}): the first $\lambda=0.005$ removes about \secs{0.3}, the next two
+increments about \secs{0.1} each. The first bit of penalty is almost free; the last bit is expensive.
+And there is a hard ceiling: a60, a fine-tune of c5 at $\lambda=0.02$, collapsed to \pct{26.6} on the
+\devk{} subset at \ms{160}. The lesson the log drew was simply ``do not go above about 0.0125''.
+
+\begin{pitfallbox}[{A strong penalty does not combine with strong masking}]
+a46 (the a22 recipe with SpecAugment at 1/5 strength and $\lambda=0.0125$) reached \pct{14.11} /
+\pct{15.24} (\ms{560} / \ms{160}) on the \devk{} subset, about 2.5 points worse than its four
+$\lambda=0.0125$ siblings, while a40 (the same SpecAugment at $\lambda=0.0075$) had been normal. Heavy
+masking hides the very evidence the penalty forces the model to commit on. A lower learning rate did
+not help at $\lambda=0.0125$ either: a47 (LR $10^{-4}$) reached \pct{13.14} / \pct{13.52}, worse than
+a42 at \pct{12.54} at \ms{160}.
+\end{pitfallbox}
+
+\section{Model soups for latency}\label{sec:lat-soups}
+
+\subsection{Recap: what a soup is}
+
+A model soup averages the weights of several fine-tuned models that share one initialisation, so that
+they lie in the same basin of the loss surface (earlier chapters, from Chapter~\ref{ch:pilots}
+onward, used soups to win most of the project's accuracy). The averaged model is one ordinary network
+with no extra inference cost. The script \code{pilots/p8b_greedy_soup.py} implements two variants:
+\begin{description}
+  \item[Uniform soup.] The plain average of all candidate state dictionaries (floating-point tensors
+        averaged; integer buffers copied from the first member).
+  \item[Greedy soup.] Score every candidate alone on the selection half of \devk{} at \ms{560}, sort by
+        \WER{}, start from the best, and add each next candidate only if the averaged model's \WER{} on
+        the selection half does not get worse.
+\end{description}
+The split into a selection half and a held-out (report) half is done by hashing the speaker ID, so the
+selection never sees the speakers it is judged on. Both soups and the best single member are then
+scored on both halves and on all of \devk{} at every chunk size.
+
+\subsection{Uniform beats greedy for the delay-penalised family}
+
+The first sign that latency soups behave differently came from c4 (\code{p8b_100606}), a soup over the
+nine delay-penalised teacher-data runs available on 2026-11-25. Its greedy selection picked the same
+three members as the earlier c3 soup (a13, a22, s7), but the \emph{uniform} soup of all nine was
+clearly better: on the \devk{} subset \pct{11.38} / \pct{11.11} (\ms{160} / \ms{560}) versus
+\pct{11.55} / \pct{11.34} for greedy, and on the held-out half \pct{10.55} / \pct{10.39} versus
+\pct{11.09} / \pct{10.72}. Greedy selection on roughly 500 utterances is noisy: it rejects a candidate
+whenever adding it makes the selection-half \WER{} tick up by a few hundredths, and so it stops early.
+For the accuracy family the two had been equivalent (c1 uniform versus greedy on the held-out half:
+\pct{10.43} versus \pct{10.49}).
+
+The script was changed the same day: \code{--save greedy} or \code{--save uniform} now chooses which soup
+is written as \code{model.nemo}, and the summary records \code{saved_members} and \code{saved_model}
+so that the full-Dev runner and the website evaluate the soup that was actually saved.
+
+\section{c5: the uniform latency soup}\label{sec:lat-c5}
+
+\subsection{Members}
+
+c5 (\code{p8b_100646}) is the uniform average of the ten delay-penalised knowledge-distillation runs
+that shared the first-generation soup as initialisation (Table~\ref{tab:lat-c5members}). Most were
+trained on SAPC Train with a mixture of verbatim and teacher transcripts and $\lambda = 0.0075$; a26
+and a30 used $\lambda=0.005$, s7 used $\lambda=0.01$, and three were trained only at \ms{160}.
+
+\begin{table}[htbp]
+\centering
+\caption{The ten members of c5 (candidate list of \code{p8b_100646}).}
+\label{tab:lat-c5members}
+\small
+\begin{tabular}{lll}
+\toprule
+Run (job) & Recipe in short & $\lambda$ \\
+\midrule
+a13 (99057)  & a12 (verbatim + teacher transcripts) + delay penalty & 0.0075 \\
+a22 (99280)  & a14 recipe (verbatim 500 : teacher 500) + penalty   & 0.0075 \\
+s7 (98168)   & soup + penalty                                       & 0.01 \\
+a23 (99701)  & a16 recipe + penalty                                 & 0.0075 \\
+a25 (99513)  & a13 + natural etiology shares                        & 0.0075 \\
+a26 (99834)  & a14 recipe + penalty                                 & 0.005 \\
+a27 (99961)  & a13 at LR $10^{-4}$                                  & 0.0075 \\
+a29 (100209) & a13 recipe trained only at \ms{160}                  & 0.0075 \\
+a30 (100264) & a14 recipe + penalty, trained only at \ms{160}       & 0.005 \\
+a31 (100376) & a22 recipe trained only at \ms{160}                  & 0.0075 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Results}
+
+On the \devk{} subset the uniform soup scored \pct{11.33} / \pct{11.15} (\ms{160} / \ms{560}) and on
+the held-out half \pct{10.51} / \pct{10.33}, against \pct{11.55} / \pct{11.34} for its greedy soup
+and \pct{11.60} / \pct{11.48} for its best member a13. The model card summarises this as ``0.27 better
+at \ms{160} than its best member''. The \fulldev{} results (Table~\ref{tab:lat-c5}) confirmed it.
+
+\begin{table}[htbp]
+\centering
+\caption{c5 on the \fulldev{} set (47,929 utterances), greedy RNN-T, with latency on the 114
+recordings. Reference points: b1 (no-penalty soup), a22 and a13 (best single delay-penalised runs).}
+\label{tab:lat-c5}
+\small
+\begin{tabular}{llccccccccc}
+\toprule
+Model & Chunk & \WER{} & \CER{} & CP & DS & Stroke & ALS & PD & \TTFT{}-st. & p90 \\
+\midrule
+c5  & \ms{560} & 12.90 & 8.85 & 21.63 & 18.05 & 13.67 & 11.83 & 7.96 & 0.989 & 1.93 \\
+c5  & \ms{160} & 13.45 & 9.18 & 22.53 & 18.64 & 14.27 & 12.37 & 8.34 & 0.762 & 1.53 \\
+\addlinespace
+b1  & \ms{160} & 13.23 & 9.42 & 22.47 & 18.30 & 13.94 & 12.22 & 8.08 & 1.192 & 2.02 \\
+a22 & \ms{160} & 13.69 & 9.33 & 22.82 & 19.08 & 14.49 & 12.48 & 8.56 & 0.744 & 1.60 \\
+a13 & \ms{160} & 13.75 & 9.44 & 22.81 & 19.05 & 14.30 & 12.74 & 8.62 & 0.743 & 1.60 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+c5 at \ms{560} (\pct{12.90}) is as accurate as the first accuracy soup was (\pct{12.92}) and 0.23
+better than a22. At \ms{160} it is 0.24 better than a22 and only 0.22 behind b1, while being
+\secs{0.43} faster to the first stable word. Its latency is that of its members (\secs{0.762}, against
+\secs{0.738}--\secs{0.846} for the nine members with a latency run), so the soup kept the emission timing
+and added accuracy. The log called it ``the best accuracy--latency trade-off so far''; the remaining
+gap to the \secs{0.70} target was \secs{0.06}.
+
+\begin{lessonbox}[{Why souping helps at $\lambda = 0.0075$}]
+All ten members were trained with similar penalties, so they share the same \emph{timing} behaviour:
+the emission delay is a systematic property of the family, and averaging keeps it. Their
+\emph{errors}, on the other hand, differ from run to run (different data mixtures, learning rates,
+chunk sets), and averaging weights in a shared basin smooths out those run-specific deviations. The
+soup therefore inherits the members' latency and improves on their accuracy, which is exactly what is
+wanted for a frontier point.
+\end{lessonbox}
+
+\subsection{c6: more members of the same recipes}
+
+c6 (\code{p8b_101222}) added three repeats (a32 and a35, repeats of a22; a33, a repeat of a13) to c5's
+ten members. On the \devk{} subset it was slightly worse (\pct{11.54} / \pct{11.20}; held-out half
+\pct{10.87} versus \pct{10.51}), and on the \fulldev{} set it was identical: \pct{12.91} / \pct{13.45}
+(\ms{560} / \ms{160}), \TTFT{}-stable \secs{0.973} / \secs{0.771}. Repeats of existing recipes add
+weight to those recipes rather than new diversity, and in any case a 0.2-point difference on the
+\devk{} subset vanished on the \fulldev{} set. c5 stayed the reference fast model.
+
+\begin{pitfallbox}[{Sorting job IDs as text}]
+The full-Dev runner detects duplicate soups (same members) and evaluates only one of them. It sorted
+soup directories as strings, so \code{p8b_100606} came before \code{p8b_99963}; the newer duplicate c4
+was kept and the original c3 dropped. The runner now sorts by numeric job ID. Any list of job IDs that
+crosses a power of ten will sort wrongly as text.
+\end{pitfallbox}
+
+\section{The CPU optimisation probe}\label{sec:lat-cpu}
+
+The anatomy says compute is only \secs{0.05} of \TTFT{}-stable, but compute still matters for two
+reasons: a step must finish within its chunk to keep up with real time, and Track~2 gives each
+submission a total CPU budget of 15,000\,s. An earlier budget estimate (made with the v2 model on the laptop CPU, one
+thread per worker) found that a Dev-sized test set would need about
+15,600\,s at \ms{560} with the RNN-T head, just over the budget, and concluded that roughly a twofold
+speed-up (INT8 or ONNX Runtime) was required. On 2026-11-25 \code{tools/opt_probe.py} measured the
+options directly on c5.
+
+\subsection{Method}
+
+The probe streams the 114 latency recordings through the real cache-aware loop
+(\ms{100} pieces, NeMo's chunk schedule, \code{conformer_stream_step}) and times every step. For each
+variant it records the mean, median and p90 step time, the real-time factor (wall time over audio
+time) and the \WER{} on those 114 recordings. With about 915 reference words, that \WER{} is noisy
+(roughly $\pm1.5$ points): good enough to separate ``free'' options from ``costly'' ones, not to
+measure small losses. The variants are the number of PyTorch intra-op threads, the attention left
+context (which sets the size of the attention cache; the model was trained with 70 frames only), the
+\ms{560} chunk as a reference, and dynamic INT8 quantisation of every \code{nn.Linear} and the LSTM
+prediction network, without retraining.
+
+\begin{table}[htbp]
+\centering
+\caption{CPU optimisation probe on c5 (\code{results/study/opt_probe.json}): 114 latency recordings,
+4,692 streaming steps at \ms{160} (1,384 at \ms{560}). \WER{} is on the 114 recordings only (noise
+about $\pm1.5$).}
+\label{tab:lat-opt}
+\footnotesize
+\begin{tabular}{lcccccc}
+\toprule
+Variant & Threads & Mean & Median & p90 & RTF & \WER{} (114) \\
+ & & (ms/step) & (ms/step) & (ms/step) & & \\
+\midrule
+Baseline fp32, left 70, \ms{160}   & 4 & 48.73 & 43.35 & 70.95 & 0.322 & 12.79 \\
+fp32                               & 1 & 86.62 & 81.65 & 100.19 & 0.568 & 12.79 \\
+fp32                               & 2 & 61.01 & 55.18 & 94.77 & 0.401 & 12.79 \\
+fp32                               & 8 & 49.78 & 48.90 & 61.31 & 0.328 & 12.79 \\
+\addlinespace
+Left context 40 (\secs{3.2})       & 4 & 39.41 & 39.25 & 50.21 & 0.261 & 13.57 \\
+Left context 20 (\secs{1.6})       & 4 & 28.63 & 27.85 & 34.02 & 0.191 & 16.96 \\
+Left context 10 (\secs{0.8})       & 4 & 24.34 & 23.81 & 26.15 & 0.162 & 20.26 \\
+\addlinespace
+Chunk \ms{560}                     & 4 & 34.75 & 34.22 & 37.61 & 0.068 & 13.46 \\
+\addlinespace
+INT8 dynamic (Linear + LSTM)       & 4 & 28.87 & 26.38 & 38.49 & 0.192 & 14.08 \\
+INT8 dynamic                       & 1 & 41.26 & 39.35 & 49.25 & 0.276 & 14.15 \\
+INT8 dynamic                       & 2 & 33.94 & 30.25 & 41.12 & 0.226 & 14.52 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Reading the probe}
+
+\paragraph{Threads.} Four threads give a mean step of \ms{48.7}, against \ms{86.6} with one thread and
+\ms{61.0} with two; eight threads gain nothing (\ms{49.8}). Four threads is what Track~2 provides, and
+it is the setting of every harness run in this chapter.
+
+\paragraph{Left context.} The attention cache is where most of the work happens. An earlier
+per-component profile of the same 17-layer, 114.8M-parameter architecture (\code{tools/profile_cpu.py},
+job 92970 at \ms{160}, four threads) put \ms{18.5} of a \ms{47.5} mean step in the attention blocks and
+about 1,297M of the 1,492M multiply--adds per step there. Cutting the left context therefore cuts time
+almost proportionally (\ms{39.4}, \ms{28.6}, \ms{24.3} at 40, 20, 10 frames), but the model was never
+trained with a short cache and its \WER{} rises from 12.8 to 13.6, 17.0 and 20.3. Without retraining
+for a shorter context this lever is closed.
+
+\paragraph{INT8.} Dynamic quantisation is the most attractive option: \ms{28.9} per step at four
+threads (\pct{41} faster) and \ms{41.3} at one thread, with \WER{} 14.1 on the 114 recordings, 1.3
+above the baseline and at the edge of the noise. The log marked it as needing a \fulldev{} run before
+it could be trusted.
+
+\paragraph{\ms{560} chunks.} The probe measured a mean \ms{560} step of \ms{34.8}, and since there are 3.4 times fewer
+steps per second of audio, the real-time factor falls to 0.068, almost five times cheaper than at
+\ms{160} (0.322). This is why \ms{560} remains the
+cheap fallback for the compute budget.
+
+\begin{lessonbox}[{Speed and latency are different problems}]
+INT8 would cut the compute component of \TTFT{}-stable from about \secs{0.05} to about \secs{0.03}: at
+most \secs{0.02} of first-word latency. It would, however, nearly halve the CPU budget a full test set
+needs. Speed work belongs to the packaging and budget question; it cannot carry a model from
+\secs{0.76} to \secs{0.70}.
+\end{lessonbox}
+
+\section{Stronger penalty: the $\lambda=0.0125$ family, c7 and c8}\label{sec:lat-c7}
+
+With compute and chunk wait ruled out as levers, the remaining \secs{0.06} had to come from emit. The
+direct approach was a stronger penalty. Five runs were trained at $\lambda=0.0125$ from the same
+initialisation as c5's members (Table~\ref{tab:lat-0125}).
+
+\begin{table}[htbp]
+\centering
+\caption{The $\lambda=0.0125$ runs of 2026-11-26/27, \devk{} subset \WER{} (\ms{560} / \ms{160}).}
+\label{tab:lat-0125}
+\small
+\begin{tabular}{llcc}
+\toprule
+Run (job) & Recipe & \ms{560} & \ms{160} \\
+\midrule
+a42 (102802) & a22 recipe                                    & 11.81 & 12.54 \\
+a43 (102913) & repeat of a42                                 & 11.86 & 12.76 \\
+a44 (103169) & a13 recipe                                    & --    & --    \\
+a45 (103278) & a22 recipe, natural shares                    & 11.88 & 12.99 \\
+a46 (103295) & a22 recipe + SpecAugment 1/5 (outlier)        & 14.11 & 15.24 \\
+a47 (103400) & a13 recipe, LR $10^{-4}$ (not souped)         & 13.14 & 13.52 \\
+\midrule
+\multicolumn{2}{l}{reference a22 ($\lambda=0.0075$)}         & 11.19 & 11.82 \\
+\bottomrule
+\end{tabular}
+\par\smallskip
+{\footnotesize a44's own subset numbers are not reported in the log. a42 versus a22: about +0.7 at \ms{160}, ``the
+usual price of a stronger penalty''.}
+\end{table}
+
+Two uniform soups were made: c7 (\code{p8b_103500}) of all five, and c8 (\code{p8b_103538}) without the
+outlier a46. On the \devk{} subset they scored \pct{12.46} / \pct{12.08} and \pct{12.65} / \pct{12.15}
+(\ms{160} / \ms{560}): the outlier did not hurt the average, and both were 1.1--1.3 points worse at
+\ms{160} than c5 (\pct{11.33}).
+
+\begin{table}[htbp]
+\centering
+\caption{$\lambda=0.0125$ soups on the \fulldev{} set at \ms{160} (with \ms{560} \WER{} in the second
+column), latency on the 114 recordings.}
+\label{tab:lat-c7}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lccccccccc}
+\toprule
+Model & \WER{} 560 & \WER{} 160 & \CER{} 160 & CP & DS & Stroke & ALS & PD & \TTFT{}-st. 160 / 560 \\
+\midrule
+c5 & 12.90 & 13.45 & 9.18  & 22.53 & 18.64 & 14.27 & 12.37 & 8.34 & 0.762 / 0.989 \\
+c7 & 14.45 & 14.95 & 10.72 & 24.67 & 20.18 & 15.83 & 13.84 & 9.52 & 0.634 / 0.887 \\
+c8 & 14.21 & 14.80 & 10.54 & 24.36 & 20.02 & 15.69 & 13.66 & 9.47 & 0.638 / 0.887 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+c7 was the first model under the target: median \TTFT{}-stable \secs{0.634} at \ms{160} (p90
+\secs{1.53}, \TTFT{} \secs{0.612}). c8 followed at \secs{0.638}. The anatomy shows exactly what
+changed: the median emit fell from \secs{0.20} to \secs{0.10}, and nothing else moved. But the price
+was large: about 1.5 \WER{} points on the \fulldev{} set at \ms{160} for \secs{0.13} of latency
+(c7 versus c5), and the price was paid on every etiology (CP +2.1, DS +1.5, stroke +1.6, ALS +1.5,
+PD +1.2).
+
+\subsection{Why souping recovers less at $\lambda=0.0125$}
+
+At $\lambda=0.0075$ the soup gain was large: c5 was 0.27 better than its best member on the \devk{}
+subset and 0.24 better than a22 on the \fulldev{} set. At $\lambda=0.0125$ it was small. c7's
+best member a42 scores \pct{12.54} on the \devk{} subset at \ms{160}; the soup \pct{12.46}, a gain of
+0.08. Later in the period, with more members (Section~\ref{sec:lat-synth}), c14's uniform soup
+(\pct{12.51}) was no better than its best single member a63 (\pct{12.44}), and on the \fulldev{} set c7
+(\pct{14.95}) is no better than the single run a63 (\pct{14.90}).
+
+The log's summary was blunt: ``souping $\lambda=0.0125$ runs does not recover accuracy the way it did
+at $\lambda=0.0075$''. The following reading is our interpretation of that observation rather than
+a measured fact. Weight averaging removes the part of each member's error that is idiosyncratic to
+that run (the variance). The extra error that a strong delay penalty introduces is not idiosyncratic:
+every member is pushed in the same direction, to commit early on the same ambiguous onsets. That is a
+shared bias, and averaging models that share a bias preserves it. The c7 family also had only five
+members (one of them broken) and less recipe diversity than c5's ten, which leaves less variance to
+average away in the first place. Section~\ref{sec:lat-synth} shows that adding more, and more varied,
+members did eventually help a little (c15), consistent with this reading.
+
+\section{\ms{80} chunks: a lever that did not work}\label{sec:lat-80ms}
+
+\subsection{The idea}
+
+If emit cannot be cut cheaply, perhaps the chunk wait can. Cache-aware FastConformer can run with a
+right context of zero frames, \code{[70, 0]}, which gives \ms{80} chunks (chunk schedule $(1,8)$).
+On paper this halves the chunk duration. Because the harness delivers audio in \ms{100} pieces, the
+expected saving in chunk wait is smaller: the anatomy shows a median chunk wait of \secs{0.05} at
+\ms{80} versus \secs{0.08} at \ms{160}, i.e.\ \secs{0.03}.
+
+\subsection{Training and accuracy}
+
+The project's fine-tunes had so far been trained only at right contexts 1 and 6, so a48 (job 103485) repeated the a22 recipe
+with three training contexts, \code{70,0}, \code{70,1} and \code{70,6}. a49 (103579) did the same for
+the a13 recipe, and a52 (104553) and a53 (104785) are their repeats.
+
+\begin{table}[htbp]
+\centering
+\caption{\ms{80}-chunk models. \devk{} subset \WER{} at 80 / 160 / \ms{560}; \fulldev{} \WER{} at
+\ms{560} / \ms{160}; median \TTFT{}-stable at 160 and \ms{80}. (Job 104553 is a52, the replicate of a48;
+some early log rows mislabelled its \fulldev{} numbers as a48's.)}
+\label{tab:lat-80}
+\footnotesize
+\begin{tabular}{lccccc}
+\toprule
+Model (job) & \devk{} 80 / 160 / 560 & \fulldev{} 560 / 160 & \TTFT{}-st. 160 & \TTFT{}-st. 80 \\
+\midrule
+a22 (99280), reference  & -- / 11.82 / 11.19     & 13.13 / 13.69 & 0.744 & -- \\
+a48 (103485)            & 12.28 / 11.92 / 11.04  & 13.09 / 13.63 & 0.752 & 0.809 \\
+a49 (103579)            & 12.44 / 11.96 / 11.29  & 13.19 / 13.72 & 0.771 & 0.826 \\
+a52 (104553)            & 12.18 / 11.84 / 11.17  & 13.24 / 13.70 & 0.764 & 0.789 \\
+a53 (104785)            & 12.33 / 12.08 / 11.42  & --            & --    & --    \\
+c9 = soup of the four   & 11.93 / 11.88 / 11.39  & 12.99 / 13.54 & 0.752 & 0.814 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Training with \ms{80} chunks as well cost nothing at the old contexts: a48 is \pct{13.63} on the
+\fulldev{} set at \ms{160}, slightly better than a22 (\pct{13.69}), and the new \ms{80} mode was only
+about 0.4--0.5 worse than \ms{160} on the \devk{} subset. It looked like a route to the target.
+
+\subsection{Latency: slower, not faster}
+
+When the desktop runner measured the \ms{80} mode, the result was the opposite of the plan: a48's median
+\TTFT{}-stable was \secs{0.809} at \ms{80} against \secs{0.752} at \ms{160} (p90 \secs{1.67} versus
+\secs{1.65}). a49 (\secs{0.826} versus \secs{0.771}), a52 (\secs{0.789} versus \secs{0.764}) and
+the soup c9 (\secs{0.814} versus \secs{0.752}) agreed. The anatomy explains it:
+
+\begin{center}
+\small
+\begin{tabular}{lcccc}
+\toprule
+a48 & Speak & Chunk & Emit & Compute \\
+\midrule
+\ms{160} & 0.395 & 0.08 & 0.20 & 0.049 \\
+\ms{80}  & 0.395 & 0.05 & 0.25 & 0.052 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The chunk wait fell by the expected \secs{0.03}. But with no right context at all, the model held back
+its first stable token longer: median emit \secs{0.25} instead of \secs{0.20}. It is the same
+trade-off seen at \ms{560}, in the other direction. Right context is evidence; take it away and the
+transducer, which still wants the same amount of evidence before committing, waits for it in extra
+chunks instead. The compute per step did not fall either (\secs{0.052} versus \secs{0.049}), and there
+are twice as many steps per second of audio.
+
+The same pattern held for every later model with an \ms{80} measurement: c11 \secs{0.808} versus
+\secs{0.751}, c12 \secs{0.803} versus \secs{0.755}, c13 \secs{0.808} versus \secs{0.764}, a63
+\secs{0.687} versus \secs{0.641} and c15 \secs{0.710} versus \secs{0.645}.
+
+\begin{lessonbox}[{Emission, not chunking, is the binding constraint}]
+Shorter chunks reduce the time the system waits for audio but increase the time the model waits for
+evidence. The total first-word latency is governed by how much evidence the model demands, and the
+only training-time handle on that is the delay penalty. The log closed the \ms{80} route for \TTFT{}
+on 2026-11-28; c9 was still run as a cheap 20-minute check and confirmed it.
+\end{lessonbox}
+
+\begin{pitfallbox}[{An evaluation mode nobody evaluated}]
+For a day the full-Dev runner silently ignored the \ms{80} mode the a48 family was trained for: it only
+ran 560 and \ms{160}. It now also runs Track~2 latency (\code{track2_latency_<job>_r0}) and full Dev at
+\code{70,0} (\code{fulldev_<job>_r0}) for any model trained with \ms{80} chunks, or any soup with such a
+member, and the website labels \code{_r0} results as \ms{80}. When a new mode is added to training,
+check that every evaluator knows about it.
+\end{pitfallbox}
+
+\section{Fine-tuning the soup: a59, a60, a66}\label{sec:lat-finetune}
+
+The next idea was to start from c5 itself and fine-tune it briefly with a stronger penalty, hoping to
+keep most of the soup's accuracy while lowering emit. Two 4,000-step fine-tunes at learning rate
+$2\times10^{-5}$ were run, and later a third with synthetic data.
+
+\begin{table}[htbp]
+\centering
+\caption{Short fine-tunes of c5 (\devk{} subset \WER{}; a59/a60 at 160 / 560 / \ms{1120}, a66 at 160 /
+\ms{560}).}
+\label{tab:lat-ft}
+\footnotesize
+\begin{tabular}{lllc}
+\toprule
+Run (job) & Change & \devk{} subset & \fulldev{} 560 / 160 \\
+\midrule
+c5 (start)    & --                                  & 11.33 / 11.15 (160 / 560) & 12.90 / 13.45 \\
+a59 (105076)  & $\lambda=0.0125$                    & 12.37 / 11.84 / 11.47     & 13.95 / 14.37 \\
+a60 (105087)  & $\lambda=0.02$                      & 26.6 / 27.8 / 29.9        & -- \\
+a66 (109781)  & synthetic CP+DS+stroke 6\%, $\lambda=0.0075$ & 11.86 / 11.40       & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{a59} moved the first stable word earlier: median \TTFT{}-stable \secs{0.704} at
+        \ms{160} (\secs{0.906} at \ms{560}), with the median emit down to \secs{0.10}. It missed the
+        target by \secs{0.004} and cost 0.92 \WER{} on the \fulldev{} set (\pct{14.37} versus
+        \pct{13.45}). The log's rule of thumb from this pair: the penalty trades about \secs{0.06} of
+        latency per \WER{} point.
+  \item \textbf{a60} collapsed (\pct{26.6} at \ms{160}). $\lambda=0.02$ is beyond what this model can
+        absorb, at least from a soup start with a small learning rate.
+  \item \textbf{a66} fine-tuned c5 with synthetic speech at the same $\lambda$ as its members. It was
+        \emph{worse} than c5 (\pct{11.86} / \pct{11.40} versus \pct{11.33} / \pct{11.15}).
+\end{itemize}
+
+\begin{lessonbox}[{Do not fine-tune a soup}]
+Every further fine-tune of the c5 soup lost the soup gain, whatever it changed (a59: penalty; a66: data).
+The same had happened earlier when s4 was trained from a soup. A soup sits at an averaged point between
+several solutions; a few thousand steps of gradient descent move it back toward a single solution and
+undo the averaging. New ingredients (penalty, data) must go into the members \emph{before} souping.
+\end{lessonbox}
+
+\section{Mixed-$\lambda$ soups: c10 and c18}\label{sec:lat-mixed}
+
+If souping preserves the members' shared timing, what happens when the members have \emph{different}
+timing? c10 (\code{p8b_105070}) averaged c5's ten members ($\lambda\approx0.0075$) with c8's four
+($\lambda=0.0125$), all descended from the same initialisation.
+
+\begin{itemize}
+  \item Greedy selection again picked c5's first three members (\pct{12.05} on the selection half), so
+        only the uniform soup was informative. On the \devk{} subset it scored \pct{11.80} at \ms{160}.
+  \item \fulldev{}: \pct{13.09} / \pct{13.62} (\ms{560} / \ms{160}); at \ms{160} CP 22.83, DS 18.71,
+        stroke 14.43, ALS 12.55, PD 8.45.
+  \item Latency: \secs{0.941} / \secs{0.739}.
+\end{itemize}
+
+c10 landed between its parents on both axes: \secs{0.023} faster than c5 and 0.17 \WER{} worse. For a
+rough comparison, a weight-proportional mix of the two parents (10 parts c5, 4 parts c8) would sit at
+$\frac{10\cdot0.762+4\cdot0.638}{14}\approx\secs{0.727}$ and
+$\frac{10\cdot13.45+4\cdot14.80}{14}\approx\pct{13.84}$; c10 is more accurate than that line and a
+little slower. Weight averaging across penalties gives an intermediate model, not a better one, and it
+stayed above \secs{0.70}.
+
+c18 (\code{p8b_112041}), at the very end of the period, tried the same idea with a greedy soup over
+$\lambda=0.01$ and $\lambda=0.0125$ members (a74, a82 at 0.01, plus c16's five). Greedy kept a82,
+a74, a78 and a42. On the \devk{} subset it scored \pct{12.60} / \pct{12.11} / \pct{11.52}
+(80 / 160 / \ms{560}), \CER{} 8.01 at \ms{160}, against \pct{12.29} for c16. Its \fulldev{} and
+latency measurements were still queued when this chapter's period ended; whether it reaches
+\secs{0.70} with better accuracy than c16 is left to Chapter~\ref{ch:standing}.
+
+\section{Soups with synthetic-speech members}\label{sec:lat-synth}
+
+In parallel with the latency work, per-disorder TTS models generated about four hours of synthetic
+speech per etiology (the pipeline is described in Chapter~\ref{ch:synthetic}). All these runs used the
+a48 recipe ($\lambda=0.0075$, \ms{80}/\ms{160}/\ms{560} training chunks) unless stated otherwise. Because
+the TTS voices include Dev speakers, any \WER{} of a model trained on this data is labelled
+``Dev seen''. Here only the results that bear on the frontier are summarised.
+
+\subsection{Single runs: within seed noise}
+
+\begin{table}[htbp]
+\centering
+\caption{Synthetic-data single runs on the a48 recipe (Dev seen). \devk{} subset at 80 / 160 /
+\ms{560}; \fulldev{} at 560 / \ms{160}; median \TTFT{}-stable at \ms{160}.}
+\label{tab:lat-synth-single}
+\small
+\begin{tabular}{llccc}
+\toprule
+Run (job) & Synthetic data & \devk{} subset & \fulldev{} & \TTFT{}-st. \\
+\midrule
+a48 (103485), control & none                       & 12.28 / 11.92 / 11.04 & 13.09 / 13.63 & 0.752 \\
+a54 (104803) & CP, 3.8\%                           & 12.25 / 11.91 / 11.38 & 13.14 / 13.62 & 0.765 \\
+a58 (105040) & CP + DS, 4\%                        & 12.19 / 11.87 / 11.29 & 13.07 / 13.56 & 0.772 \\
+a57 (105010) & CP + DS, 8\%                        & 12.15 / 12.05 / 11.56 & -- & -- \\
+a62 (108777) & repeat of a58                       & 12.12 / 12.07 / 11.07 & -- & -- \\
+a61 (108771) & CP + DS + stroke, 6\%               & 11.94 / 11.67 / 11.46 & 13.11 / 13.63 & 0.781 \\
+a64 (109746) & repeat of a61                       & 12.24 / 12.10 / 11.40 & -- & -- \\
+a69 (109993) & 2nd repeat of a61                   & 12.36 / 11.90 / 11.38 & -- & -- \\
+a65 (109834) & a61 + ALS, 8\%                      & 12.26 / 12.14 / 11.28 & -- & -- \\
+a67 (110000) & all five, 10\%                      & 12.33 / 12.00 / 11.38 & -- & -- \\
+a72 (110616) & a61 at $\lambda=0.005$              & 12.04 / 11.67 / 11.10 & 12.99 / 13.53 & 0.875 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The picture is consistent: synthetic speech helps a single run by at most 0.1--0.2 points, inside the
+seed noise. The replicates make the noise visible: the three a61-recipe runs give \pct{11.67},
+\pct{12.10} and \pct{11.90} on the \devk{} subset at \ms{160} (mean 11.89 versus a48's 11.92), and
+a58 versus its repeat a62 differ by 0.2. On the \fulldev{} set a58 and a61 are within 0.07 of the
+control a48. Synthetic data does not change latency (a58 \secs{0.772}, a61 \secs{0.781}, a48
+\secs{0.752}); a72 is slower because of its lower penalty, not its data.
+
+\begin{pitfallbox}[{A mislabelled control}]
+For several days the log compared synthetic runs with ``a48 13.24 / 13.70'' on the \fulldev{} set and
+concluded that synthetic data helped by about 0.15. Those numbers belong to a52 (job 104553), a48's
+replicate. The real a48 (job 103485) is \pct{13.09} / \pct{13.63}, which makes a58 (\pct{13.07} /
+\pct{13.56}) and a61 (\pct{13.11} / \pct{13.63}) indistinguishable from the control. A correction row was
+added to the log. Always resolve a run name to its job ID before quoting it.
+\end{pitfallbox}
+
+\subsection{Synthetic-data soups at $\lambda=0.0075$: c11, c12, c13}
+
+Since single runs gave nothing reliable, the next step was the one that had worked before: put the
+synthetic runs into soups.
+
+\begin{table}[htbp]
+\centering
+\caption{Uniform soups of the \ms{80}-recipe family with synthetic-data members. \devk{} subset at
+80 / 160 / \ms{560}; \fulldev{} \WER{} (and \CER{}) at 560 / \ms{160}; median \TTFT{}-stable at
+160 / \ms{80}. Soup jobs: c9 \code{p8b_105034}, c11 \code{p8b_109986}, c12 \code{p8b_110590},
+c13 \code{p8b_111454}, c5 \code{p8b_100646}.}
+\label{tab:lat-synth-soups}
+\footnotesize\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccc}
+\toprule
+Soup & Members & \devk{} subset & \fulldev{} \WER{} (\CER{}) & \TTFT{}-st. 160 / 80 \\
+\midrule
+c9 & a48, a49, a52, a53            & 11.93 / 11.88 / 11.39 & 12.99 / 13.54 (8.90 / 9.25) & 0.752 / 0.814 \\
+c11 & c9 + a58, a62, a61, a64       & 11.93 / 11.70 / 11.00 & 12.93 / 13.45 (8.85 / 9.17) & 0.751 / 0.808 \\
+c12 & c11 + a65, a67, a68, a69      & 11.88 / 11.63 / 11.21 & 12.93 / 13.43 (8.86 / 9.18) & 0.755 / 0.803 \\
+c13 & c12 + a71, a72, a73, a74      & 11.92 / 11.65 / 11.31 & 12.93 / 13.45 (8.86 / 9.19) & 0.764 / 0.808 \\
+\midrule
+c5 & (no synthetic data)           & -- / 11.33 / 11.15    & 12.90 / 13.45 (8.85 / 9.18) & 0.762 / -- \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+c11 tied c5 at \ms{160} (\pct{13.45}, \CER{} 9.17 versus 9.18) and was \secs{0.011} faster; against c9,
+its synthetic-free counterpart, it was 0.09 better. That soup-versus-soup gap is the clearest effect of
+synthetic speech in the whole period. c12 and c13 added four more runs each and moved nothing:
+\pct{13.43} and \pct{13.45}. The accuracy side had plateaued at about \pct{13.4} on the \fulldev{} set at
+\ms{160}, and on 2026-12-02 the log turned back to the latency target.
+
+\subsection{Synthetic-data soups at $\lambda=0.0125$: c14, c15, c16, c17}
+
+The question now was whether synthetic data and more members could improve the \emph{fast} side of the
+frontier, where c7 sat at \pct{14.95} and \secs{0.634}. The first data point was a63, the a58 recipe at
+$\lambda=0.0125$ (job 108781): \fulldev{} \pct{14.39} / \pct{14.90} (\CER{} 10.33 / 10.62) at
+560 / \ms{160}, with \TTFT{}-stable \secs{0.909} / \secs{0.641} (and \secs{0.687} at \ms{80}). A single
+run was as fast as c7 and slightly more accurate. Synthetic data did not offset the penalty's cost,
+though: a63 is 1.34 worse than a58 at \ms{160}. More $\lambda=0.0125$ members followed (a77, a78:
+repeats of a63; a79: a61 at $\lambda=0.0125$; a80: a65 at $\lambda=0.0125$; a81, a83: repeats of a79).
+
+\begin{table}[htbp]
+\centering
+\caption{$\lambda=0.0125$ soups with synthetic-data members (\devk{} subset at 80 / 160 / \ms{560}).}
+\label{tab:lat-0125-soups}
+\footnotesize
+\begin{tabular}{llcc}
+\toprule
+Soup (job) & Members & Uniform & Greedy \\
+\midrule
+c7 (\code{p8b_103500})  & a42--a46                         & 12.46 at \ms{160}      & -- \\
+c14 (\code{p8b_111554}) & c7's five + a63, a77, a78        & 12.96 / 12.51 / 12.08 & 12.58 (a63, a78, a77) \\
+c15 (\code{p8b_111753}) & c14 + a79, a80                   & 12.74 / 12.40 / 11.79 & 12.58 / 12.29 / 11.76 \\
+c16 (\code{p8b_111796}) & c15's greedy: a79, a63, a78, a42, a80 & 12.58 / 12.29 / 11.76 & (same) \\
+c17 (\code{p8b_112007}) & greedy over all 11 runs          & 12.83 / 12.53 / 11.96 & picked c16's five \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+c14 was no better than c7 or a63 alone; adding a79 and a80 (c15) gave the first $\lambda=0.0125$ soup
+clearly better than c7 on the \devk{} subset (\pct{12.40} uniform, \pct{12.29} greedy). The greedy
+members were saved as c16, and c17, a greedy soup over all eleven $\lambda=0.0125$ runs, picked exactly the
+same five. On the \fulldev{} set:
+
+\begin{table}[htbp]
+\centering
+\caption{The best models under \secs{0.70} (\fulldev{}, \ms{160} unless noted).}
+\label{tab:lat-c15}
+\small
+\begin{tabular}{lcccccccccc}
+\toprule
+Model & \WER{} 560 & \WER{} 160 & \CER{} 160 & CP & DS & Stroke & ALS & PD & \TTFT{}-st. \\
+\midrule
+c15 & 14.20 & 14.72 & 10.50 & 24.25 & 19.86 & 15.64 & 13.69 & 9.37 & 0.645 \\
+a63 & 14.39 & 14.90 & 10.62 & 24.58 & 19.84 & 16.12 & 13.74 & 9.57 & 0.641 \\
+c8  & 14.21 & 14.80 & 10.54 & 24.36 & 20.02 & 15.69 & 13.66 & 9.47 & 0.638 \\
+c7  & 14.45 & 14.95 & 10.72 & 24.67 & 20.18 & 15.83 & 13.84 & 9.52 & 0.634 \\
+\midrule
+c16 & 14.13 & --    & --    & --    & --    & --    & --    & --   & -- \\
+\bottomrule
+\end{tabular}
+\par\smallskip
+{\footnotesize c16's \ms{560} \CER{} is 10.09; its \ms{160} \fulldev{} and latency were still running
+at the end of the period.}
+\end{table}
+
+c15 became ``the most accurate model under \secs{0.70} so far'': \pct{14.72} \WER{} / \pct{10.50}
+\CER{} at a median \TTFT{}-stable of \secs{0.645}. That is 0.23 better than c7 at \secs{0.011} more
+latency, and 0.08 better than c8. Its anatomy is identical to c7's (emit \secs{0.10}); the gain is
+entirely on the accuracy axis. c16, its greedy subset, was 0.07 better than c15 at \ms{560}
+(\pct{14.13} versus \pct{14.20}), and its \ms{160} numbers were pending.
+
+\section{The accuracy--latency frontier}\label{sec:lat-frontier}
+
+\subsection{Pareto dominance}
+
+With two objectives, lower \WER{} and lower \TTFT{}-stable, there is no single best model. Model $A$
+\emph{dominates} model $B$ if it is at least as good on both axes and strictly better on one. The
+\emph{Pareto frontier} is the set of models not dominated by any other. Moving along the frontier is
+the only real choice available: every point off it is beaten by some point on it. The slope of the
+frontier says what one axis costs in units of the other.
+
+\subsection{The frontier at the end of the period}
+
+Table~\ref{tab:lat-frontier} lists every model in this period with both a \fulldev{} \WER{} and a
+latency measurement at \ms{160}, plus the earlier reference points b1, a13 and a22. Figure~\ref{fig:lat-frontier}
+plots them.
+
+\begin{table}[htbp]
+\centering
+\caption{Points on the accuracy--latency plane (\fulldev{} \WER{} and median \TTFT{}-stable, both at
+\ms{160}). F = on the Pareto frontier among these points.}
+\label{tab:lat-frontier}
+\small
+\begin{tabular}{llccc}
+\toprule
+Model & Kind, $\lambda$ & \WER{} & \TTFT{}-st. (s) & F \\
+\midrule
+c7  & soup, 0.0125                & 14.95 & 0.634 & F \\
+c8  & soup, 0.0125                & 14.80 & 0.638 & F \\
+a63 & single, 0.0125, synthetic   & 14.90 & 0.641 &   \\
+c15 & soup, 0.0125, synthetic     & 14.72 & 0.645 & F \\
+a59 & c5 fine-tune, 0.0125        & 14.37 & 0.704 & F \\
+c10 & soup, mixed 0.0075 + 0.0125 & 13.62 & 0.739 & F \\
+a13 & single, 0.0075              & 13.75 & 0.743 &   \\
+a22 & single, 0.0075              & 13.69 & 0.744 &   \\
+c11 & soup, 0.0075, synthetic     & 13.45 & 0.751 & F \\
+a48 & single, 0.0075              & 13.63 & 0.752 &   \\
+c9  & soup, 0.0075                & 13.54 & 0.752 &   \\
+c12 & soup, 0.0075, synthetic     & 13.43 & 0.755 & F \\
+c5  & soup, 0.0075                & 13.45 & 0.762 &   \\
+c13 & soup, 0.0075, synthetic     & 13.45 & 0.764 &   \\
+a52 & single, 0.0075              & 13.70 & 0.764 &   \\
+c6  & soup, 0.0075                & 13.45 & 0.771 &   \\
+a49 & single, 0.0075              & 13.72 & 0.771 &   \\
+a58 & single, 0.0075, synthetic   & 13.56 & 0.772 &   \\
+a61 & single, 0.0075, synthetic   & 13.63 & 0.781 &   \\
+a72 & single, 0.005, synthetic    & 13.53 & 0.875 &   \\
+b1  & soup, no penalty            & 13.23 & 1.192 & F \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.95\textwidth, height=9.5cm,
+  xlabel={median \TTFT{}-stable at 160 ms (s), 114 recordings},
+  ylabel={\fulldev{} \WER{} at 160 ms (\%)},
+  xmin=0.60, xmax=1.23, ymin=13.1, ymax=15.1,
+  grid=major, grid style={gray!20},
+  legend style={at={(0.98,0.98)},anchor=north east,font=\small},
+  legend cell align=left,
+]
+\addplot[const plot mark left, thick, color=accent!60, dashed] coordinates {
+  (0.634,14.95) (0.638,14.80) (0.645,14.72) (0.704,14.37) (0.739,13.62) (0.751,13.45) (0.755,13.43) (1.192,13.23) (1.23,13.23)};
+\addlegendentry{Pareto frontier}
+\addplot[only marks, mark=square*, mark size=2.6pt, color=accent] coordinates {
+  (0.762,13.45) (0.771,13.45) (0.634,14.95) (0.638,14.80) (0.752,13.54) (0.739,13.62)
+  (0.751,13.45) (0.755,13.43) (0.764,13.45) (0.645,14.72) (1.192,13.23)};
+\addlegendentry{soups}
+\addplot[only marks, mark=*, mark size=2.2pt, color=bad] coordinates {
+  (0.704,14.37) (0.641,14.90) (0.744,13.69) (0.743,13.75) (0.752,13.63) (0.771,13.72)
+  (0.764,13.70) (0.772,13.56) (0.781,13.63) (0.875,13.53)};
+\addlegendentry{single runs}
+\addplot[dotted, thick, color=good] coordinates {(0.70,13.1) (0.70,15.1)};
+\addlegendentry{0.70 s target}
+\node[font=\scriptsize, anchor=south west] at (axis cs:0.634,14.95) {c7};
+\node[font=\scriptsize, anchor=north east] at (axis cs:0.638,14.80) {c8};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.643,14.90) {a63};
+\node[font=\scriptsize, anchor=north west] at (axis cs:0.645,14.72) {c15};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.706,14.37) {a59};
+\node[font=\scriptsize, anchor=east] at (axis cs:0.737,13.62) {c10};
+\node[font=\scriptsize, anchor=north] at (axis cs:0.762,13.40) {c5, c11, c12, c13, c6};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.785,13.66) {a22, a13, a48, a49, a52, a58, a61};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.877,13.53) {a72};
+\node[font=\scriptsize, anchor=south east] at (axis cs:1.19,13.25) {b1};
+\end{axis}
+\end{tikzpicture}
+\caption{The accuracy--latency frontier at the end of 2026-12-02 (\fulldev{} \WER{} versus median
+\TTFT{}-stable, both at \ms{160}; all values from Table~\ref{tab:lat-frontier}). The dense cluster near
+\secs{0.75} holds the $\lambda\approx0.0075$ soups (squares, \pct{13.43}--\pct{13.54}) and single runs
+(circles, \pct{13.53}--\pct{13.75}).}
+\label{fig:lat-frontier}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+  width=0.80\textwidth, height=7.2cm,
+  xlabel={median \TTFT{}-stable at 160 ms (s)},
+  ylabel={\fulldev{} \WER{} at 160 ms (\%)},
+  xmin=0.733, xmax=0.788, ymin=13.38, ymax=13.80,
+  xtick={0.74,0.75,0.76,0.77,0.78},
+  xticklabel style={/pgf/number format/fixed,/pgf/number format/precision=2},
+  grid=major, grid style={gray!20},
+]
+\addplot[only marks, mark=square*, mark size=2.6pt, color=accent] coordinates {
+  (0.739,13.62) (0.751,13.45) (0.752,13.54) (0.755,13.43) (0.762,13.45) (0.764,13.45) (0.771,13.45)};
+\addplot[only marks, mark=*, mark size=2.2pt, color=bad] coordinates {
+  (0.743,13.75) (0.744,13.69) (0.752,13.63) (0.764,13.70) (0.771,13.72) (0.772,13.56) (0.781,13.63)};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.740,13.62) {c10};
+\node[font=\scriptsize, anchor=north] at (axis cs:0.751,13.44) {c11};
+\node[font=\scriptsize, anchor=south] at (axis cs:0.752,13.55) {c9};
+\node[font=\scriptsize, anchor=south] at (axis cs:0.755,13.44) {c12};
+\node[font=\scriptsize, anchor=south] at (axis cs:0.762,13.46) {c5};
+\node[font=\scriptsize, anchor=north] at (axis cs:0.764,13.44) {c13};
+\node[font=\scriptsize, anchor=south] at (axis cs:0.771,13.46) {c6};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.7435,13.75) {a13};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.7445,13.69) {a22};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.7525,13.63) {a48};
+\node[font=\scriptsize, anchor=east] at (axis cs:0.7635,13.70) {a52};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.7715,13.72) {a49};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.7725,13.56) {a58};
+\node[font=\scriptsize, anchor=west] at (axis cs:0.7815,13.63) {a61};
+\end{axis}
+\end{tikzpicture}
+\caption{Zoom on the $\lambda\approx0.0075$ cluster of Figure~\ref{fig:lat-frontier}. Squares are soups,
+circles single runs. Within \secs{0.04} of latency the soups (\pct{13.43}--\pct{13.62}) sit mostly
+below the single runs (\pct{13.56}--\pct{13.75}); the frontier points of the cluster are c10 (mixed
+$\lambda$, the fastest) and the synthetic-data soups c11 and c12.}
+\label{fig:lat-frontier-zoom}
+\end{figure}
+
+\subsection{Reading the frontier}
+
+\paragraph{Three regimes.} The frontier has a flat part, a steep part and a gap between them.
+\begin{itemize}
+  \item From b1 (\secs{1.192}, \pct{13.23}) to c12 (\secs{0.755}, \pct{13.43}) latency falls by
+        \secs{0.437} for 0.20 \WER{}. The first unit of delay penalty, combined with souping, is
+        almost free.
+  \item From c12 to c15 (\secs{0.645}, \pct{14.72}), \secs{0.110} costs 1.29 \WER{}: roughly
+        \secs{0.085} per point. The log's estimate from a59 against c5 was about \secs{0.06} per point
+        (\secs{0.058} for 0.92). Either way, the last \secs{0.1} is very expensive.
+  \item Between \secs{0.65} and \secs{0.74} there is only one point, a59 at \secs{0.704}. Everything
+        trained at $\lambda=0.0075$ sits at \secs{0.74}--\secs{0.78}; everything at $\lambda=0.0125$ at
+        \secs{0.63}--\secs{0.65}. Because emit is quantised by the \ms{100} pieces, the penalty
+        moves the median emit in steps of \secs{0.1}, and the frontier is correspondingly lumpy.
+\end{itemize}
+
+\paragraph{Soups dominate single runs.} In both clusters the soups are below the single runs at the
+same latency: at \secs{0.75}, soups reach \pct{13.43}--\pct{13.54} while single runs are
+\pct{13.53}--\pct{13.75}; at \secs{0.64}, c15 and c8 beat a63. Souping is a vertical move on this
+plot: it buys accuracy at constant latency.
+
+\paragraph{The penalty is a horizontal-and-up move.} Raising $\lambda$ moves a model left and up. The
+whole project's latency work in this period amounts to looking for moves that go left without going
+up as much. The ones that worked were souping (vertical, downward) and more diverse members (c15
+over c7). The ones that did not were \ms{80} chunks (rightward), fine-tuning a soup (up-left along a
+worse line), and mixing penalties (an interpolation).
+
+\paragraph{Accuracy balance across etiologies.} The macro-average over the five etiologies (the mean
+of the five per-etiology \WER{}s) and the worst etiology tell the same story as the overall \WER{}: at
+\ms{160}, c5 has macro \pct{15.23} and worst (CP) \pct{22.53}; c12 \pct{15.17} and \pct{22.42}; c15
+\pct{16.56} and \pct{24.25}; c7 \pct{16.81} and \pct{24.67}. The gap between the worst and best
+etiology (CP minus PD) is 14.05--14.19 points for the $\lambda\approx0.0075$ soups (c12: 14.05; c5: 14.19) and
+14.88--15.15 for the $\lambda=0.0125$ soups (c15: 14.88; c8: 14.89; c7: 15.15). The stronger penalty does not just raise all errors; it
+widens the disparity slightly, adding most where the speech is hardest.
+
+\section{Releasing c5}\label{sec:lat-release}
+
+On 2026-12-01 c5 was published as its own public model repository on the Hugging Face Hub, named
+\code{sapc2-streaming-fastconformer-114m}, as the project's best accuracy--latency trade-off at the
+time. The upload was checked after publishing: the repository is public, the uploaded
+\code{model.nemo} is 459,827,200 bytes and identical in size to the tracking copy, and the published
+model card is identical to \code{release/c5/README.md}.
+
+\paragraph{How it is published.} A new script, \code{pilots/hf_publish.py}, uploads exactly two files,
+the \code{.nemo} model and the \code{README.md} model card, and nothing else. It runs on a CPU node of
+the cluster through the \code{publish_models} step of \code{slurm/fetch_data.sbatch}, which reads the
+list of models to publish from \code{data/publish.txt}. In line with the project's rule that only
+trained models, never datasets or audio, go to Hugging Face, the card states that no training or
+evaluation data is distributed with the model.
+
+\paragraph{What the model card says.} The card (\code{release/c5/README.md}) describes:
+\begin{itemize}
+  \item the architecture (NeMo FastConformer hybrid RNN-T/CTC, 114M parameters, cache-aware streaming,
+        left context 70 frames, right context 1 or 6 frames) and greedy RNN-T decoding with no beam search
+        and no language model;
+  \item \fulldev{} results with per-etiology \WER{} and \CER{} and utterance counts (PD 14,543; ALS
+        10,232; stroke 3,963; DS 7,719; CP 11,472), e.g.\ \CER{} at \ms{160} from 4.91 (PD) to 16.57
+        (CP);
+  \item the Track~2 latency table (\ms{160}: median \TTFT{}-stable \secs{0.762}, p90 \secs{1.535},
+        median \TTFT{} \secs{0.745}, median TTLT \secs{0.110}; \ms{560}: \secs{0.989}, \secs{1.928},
+        \secs{0.975}, \secs{0.110}), with the note that about \secs{0.40} of \TTFT{} is the speaker's
+        own time to say the first word, and that one \ms{160} step takes about \ms{49} with four threads;
+  \item the training recipe: ten members of 16,000 steps, AdamW at LR $5\times10^{-5}$ (one at
+        $10^{-4}$), multi-look-ahead contexts, delay penalty $\lambda$ 0.005--0.01 (mostly 0.0075),
+        verbatim and teacher transcripts, LibriSpeech train-clean-100, CP/DS oversampling, speed and
+        volume augmentation, and the plain weight average;
+  \item usage with NeMo (\code{set_default_att_context_size}, \code{change_decoding_strategy}) and
+        limitations (the CP and DS gap, English only, SAPC domain, hardware-dependent latency).
+\end{itemize}
+
+\begin{notebox}[{Why c5 is a clean release}]
+c5 was trained without any synthetic speech. The synthetic-data soups that later tied it (c11, c12, c13)
+used TTS voices that include Dev speakers, so their Dev numbers are ``Dev seen''. c5's \fulldev{}
+\pct{13.45} / \pct{9.18} \CER{} at \ms{160} carries no such qualification.
+\end{notebox}
+
+\section{Operations: outages and fixes in this period}\label{sec:lat-ops}
+
+The experiments above ran on a GPU cluster (training, \devk{} scoring, soups) and a CPU desktop runner
+(\fulldev{} and latency). Several incidents interrupted the work; Table~\ref{tab:lat-ops} lists them in
+order.
+
+\begin{longtable}{p{2.3cm}p{5.4cm}p{6.6cm}}
+\caption{Incidents and fixes, 2026-11-25 to 2026-12-02.}\label{tab:lat-ops}\\
+\toprule
+When & What happened & Fix or consequence \\
+\midrule
+\endfirsthead
+\toprule
+When & What happened & Fix or consequence \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+11-25 & Duplicate-soup detection sorted job IDs as text; the newer duplicate c4 was kept and c3 dropped. &
+  Sorted by numeric job ID; c3 evaluated, c4 skipped. \\
+11-27 & Scratch cleanup could delete \code{$TMPDIR} itself: four scripts used it directly when no
+  \code{/ssd_scratch} or \code{/scratch} was writable and then removed it. On the desktop this wiped the
+  local F5 environment and a smoke test's outputs. &
+  Scratch is always a private \code{<job>_<pid>} subfolder; the F5 CPU environment was rebuilt outside the
+  scratch area. Cluster jobs were not affected. \\
+11-27 12:28 & Laptop reboot stopped the watcher, the site loop and the full-Dev runner (restarted 13:27). &
+  The cluster queue had run dry meanwhile; a51 was queued. \\
+11-27 & After the reboot the Dev-audio partition was not remounted; the first latency test failed on
+  dangling symlinks, and \code{docker -v} created empty root-owned mount points, so a later mount landed
+  at a different path. &
+  Empty directories removed, partition remounted at the expected path; the runner now refuses to start
+  when the Dev audio directory is missing or empty. No \fulldev{} result was produced without audio. \\
+11-28 & The runner never evaluated the \ms{80} mode. &
+  Added \code{_r0} latency and \fulldev{} runs for \ms{80}-trained models and soups. \\
+11-28 05:25 & Cluster login rejected (expired password). Jobs kept running and the cluster refilled from its
+  own queue, but nothing could be monitored, pushed or pulled. &
+  15:45: at the user's request, all automatic logins stopped (watcher, site loop, watchdog) to avoid an
+  account lock. \\
+11-30 18:46 & Login restored; the updated credential had been stored for only one of two host aliases. &
+  Copied to the second alias; watcher, site loop and watchdog restarted. All queued jobs had finished by
+  11-28 11:19, so the GPUs sat idle for about 2.5 days. \\
+11-30 & Node gnode011 failed CUDA initialisation (job 108769). & Excluded in \code{pilot.sbatch}. \\
+12-01 00:55 & Important models waited behind older ones on the runner. &
+  An optional priority file (\code{fulldev_priority.txt} in the results folder) puts listed job IDs first; a59 moved from 11th to next. \\
+12-01 10:47--14:22 & Laptop down; runner (c11 at \ms{160}) stopped; data partition not remounted. &
+  Remounted, services restarted; one GPU had idled since a68 ended, a71 queued. \\
+12-01 15:00 & The power loss left 4,023 NUL bytes at the end of c11's cached hypotheses; the evaluator
+  crashed on restart (JSONDecodeError). &
+  The cache reader drops torn or NUL lines and rewrites the cache (c11 kept 30,712 of 47,929
+  hypotheses); each finished batch is now fsynced. \\
+12-01 & -- & Evaluations now also store \CER{} per etiology (\code{cer_by_etiology}). \\
+12-01 17:05--18:24 & Second power loss and reboot of the day; same services stopped. &
+  Remounted and restarted; cluster unaffected (four GPUs busy). \\
+12-01 19:30 & A priority model whose \ms{160} \fulldev{} was missing (c11) waited behind every other
+  key model. & Such a model now runs first. \\
+12-02 06:55 & a81 failed: CUDA initialisation on gnode042. & Node excluded, a81 requeued. \\
+12-02 & The log had quoted a52's \fulldev{} numbers as a48's. & Correction row added
+  (Section~\ref{sec:lat-synth}). \\
+\end{longtable}
+
+\begin{lessonbox}[{Make every long-running step restartable}]
+Three things turned power cuts from disasters into delays: hypotheses cached per batch (so c11 resumed
+instead of restarting a 90-minute decode), a runner that checks its inputs before starting (so a missing
+drive produces an error, not a wrong number), and a priority list (so the model that matters is decoded
+first after a restart). The one thing that cost the most time, 2.5 idle GPU-days, was the one that
+needed a human: an expired password. Credentials that expire should be renewed before they do.
+\end{lessonbox}
+
+\section{Summary}
+
+\begin{keybox}
+\begin{itemize}
+  \item \textbf{Measure the right thing.} Track~2 ranks latency by median \TTFT{}-stable plus median
+        TTLT; TTLT is about \secs{0.11} for every model, so \TTFT{}-stable at \ms{160} decides. About
+        \secs{0.395} of it is the speaker saying the first word.
+  \item \textbf{Emit is the lever.} Of the remaining components, chunk wait (\secs{0.08}) and compute
+        (\secs{0.05}) are small and nearly fixed; the transducer's emission delay ranges from
+        \secs{0.60} (no penalty) to \secs{0.10} ($\lambda=0.0125$). Only models with median emit
+        \secs{0.10} beat \secs{0.70}.
+  \item \textbf{c5 is the best trade-off.} The uniform soup of ten $\lambda\approx0.0075$ runs reached
+        \fulldev{} \pct{12.90} / \pct{13.45} \WER{} (\ms{560} / \ms{160}) at \TTFT{}-stable
+        \secs{0.989} / \secs{0.762}, 0.22 behind the no-penalty soup and \secs{0.43} faster. It was
+        released publicly with a full model card.
+  \item \textbf{Uniform over greedy} for latency soups: greedy selection on about 500 utterances stops
+        early; the uniform average of all members was better on held-out speakers.
+  \item \textbf{$\lambda=0.0125$ reaches the target at a price.} c7 \secs{0.634} / \pct{14.95}; c15
+        \secs{0.645} / \pct{14.72}, the most accurate model under \secs{0.70}. On the steep part of the
+        frontier the exchange rate is roughly \secs{0.06}--\secs{0.085} per \WER{} point. Souping
+        recovers much less at $\lambda=0.0125$ than at 0.0075, plausibly because the penalty's error
+        is a shared bias rather than run-to-run variance.
+  \item \textbf{Closed levers:} \ms{80} chunks (chunk wait $-\secs{0.03}$ but emit $+\secs{0.05}$, so
+        \TTFT{}-stable rises); fine-tuning a soup (a59 +0.92 \WER{}, a66 worse than c5, a60 collapsed at
+        $\lambda=0.02$); mixing penalties in one soup (c10: an interpolation); shorter attention context
+        without retraining (large \WER{} loss). INT8 is \pct{41} faster per step but saves at most
+        \secs{0.02} of first-word latency; it is a compute-budget tool.
+  \item \textbf{Synthetic speech} is worth about 0.1 \WER{} in a soup (c11 versus c9) and nothing
+        measurable in a single run; it does not change latency, and it does not offset the penalty's
+        cost. The $\lambda\approx0.0075$ soups plateaued at about \pct{13.4} on the \fulldev{} set.
+  \item \textbf{Operations:} resolve every run name to its job ID, sort job IDs numerically, check
+        that every evaluator knows every mode, and make long jobs resumable; two power cuts and a
+        rejected login cost far more time than any bug.
+\end{itemize}
+\end{keybox}

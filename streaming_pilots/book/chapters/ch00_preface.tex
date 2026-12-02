@@ -1,0 +1,71 @@
+\chapter*{Preface: How to Read This Book}
+\addcontentsline{toc}{chapter}{Preface: How to Read This Book}
+\markboth{Preface}{Preface}
+
+This book is a complete, textbook-style record of one research effort: building automatic speech recognition (ASR)
+that works for people whose speech is affected by a neurological or developmental condition, first with large offline
+models and then with a \emph{small model that streams on an ordinary CPU}. It was written from the project's own
+records --- the dated findings log (\code{streaming_pilots/REPORT.md}), the experiment code, the result files and the
+earlier guides and drafts --- so every number in it can be traced back to a file on disk.
+
+\section*{The question the project asks}
+Can a 114-million-parameter model, decoding greedily, chunk by chunk, on a laptop CPU, transcribe dysarthric speech from
+the Speech Accessibility Project accurately (\emph{full-Dev word error rate under 10\%}), \emph{evenly} across the five
+etiologies (Parkinson's disease, ALS, stroke, Down syndrome and cerebral palsy), and \emph{quickly} (median time to the
+first stable word under \secs{0.70})? Chapter~\ref{ch:task} defines each of these words precisely.
+
+\section*{The short answer (as of 2 December 2026)}
+Not yet, but the gap is now well understood.
+\begin{itemize}
+  \item The most accurate streaming model, the soup \textbf{b1}, reaches \pct{12.69} \WER{} on the full Dev set with
+        \ms{560} chunks and \pct{13.23} with \ms{160} chunks, but it waits about \secs{1.19} before its first stable word.
+  \item The best accuracy--latency trade-off, the soup \textbf{c5} (released publicly as a model), reaches \pct{13.45}
+        \WER{} / \pct{9.18} \CER{} at \ms{160} with a median \TTFT-stable of \secs{0.762}. Later soups with synthetic
+        speech (c11--c13) match it at \pct{13.43}--\pct{13.45} and \secs{0.751}--\secs{0.764}.
+  \item The only models under \secs{0.70} pay about 1.3--1.5 points of \WER{}: the best of them, \textbf{c15}, reaches
+        \pct{14.72} at \secs{0.645}.
+  \item Cerebral palsy (about \pct{22.5} \WER{}) and Down syndrome (about \pct{18.6}) remain far behind Parkinson's
+        disease (about \pct{8.3}).
+\end{itemize}
+Chapter~\ref{ch:standing} gives the full scorecard and the reasoning about what to do next.
+
+\section*{Map of the book}
+\begin{center}
+\small
+\begin{tabularx}{\textwidth}{@{}lX@{}}
+\toprule
+Chapter & What it covers \\
+\midrule
+\ref{ch:task} & The task: dysarthria, the SAPC data, the challenge tracks, how \WER{}, \CER{} and streaming latency are measured, and the project targets. \\
+\ref{ch:large} & The first phase: large offline models (Cohere Transcribe, Parakeet, Moonshine and others), distillation, reinforcement learning, submissions and the workshop paper. \\
+\ref{ch:infra} & The streaming model (cache-aware FastConformer with RNN-T and CTC heads) and all the machinery around it: training script, cluster queue, evaluation runner, latency harness, watchdog, website, model tracking --- and the operational failures that shaped it. \\
+\ref{ch:pilots} & The first streaming pilots: zero-shot sweeps, short adaptation, forgetting of typical speech, offline-versus-streaming parity, the error anatomy of the full Dev set, and recipe v2. \\
+\ref{ch:scaling} & Scaling the recipe: data mixes, per-etiology shares, augmentation, model soups and sequence-level distillation from the 2B teacher. \\
+\ref{ch:latency} & Chasing latency: the RNN-T delay penalty, latency anatomy, \ms{80} chunks, latency soups and the accuracy--latency frontier. \\
+\ref{ch:synthetic} & Synthetic dysarthric speech: per-disorder F5-TTS voices reading conversational text, and what it did (and did not) buy. \\
+\ref{ch:standing} & Where the project stands, what worked, what did not, and recommended next steps. \\
+Appendices & Generated tables: every full-Dev result, per-etiology breakdowns, every training run, every model soup, every synthetic-speech job. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+\section*{Conventions}
+\begin{itemize}
+  \item \textbf{Full Dev} means all 47{,}929 Dev utterances (106.6 hours). \textbf{Dev-1000} is a fixed 1{,}000-utterance
+        subset used for quick comparisons during training; it is about two points easier than full Dev, so the two are
+        never mixed in one comparison. Full Dev is the reporting standard.
+  \item All results use \textbf{greedy decoding} (no beam search, no language model) unless a chapter explicitly says
+        otherwise for the offline teacher models of Chapter~\ref{ch:large}.
+  \item Chunk sizes are given by the right context in 80-ms encoder frames: \code{[70,1]} = \ms{160} chunks,
+        \code{[70,6]} = \ms{560}, \code{[70,0]} = \ms{80}; 70 frames (\secs{5.6}) of left context.
+  \item Runs are named by their queue entry (for example \textbf{a48}, \textbf{a61}) and identified by their cluster job
+        id (for example 103485); soups are named \textbf{b1}, \textbf{c5}, \ldots{} and stored as \code{p8b_<job>}.
+  \item $\lambda$ is the RNN-T delay penalty. ``Dev seen'' marks results of models trained with synthetic speech whose
+        voices were cloned from Dev speakers.
+\end{itemize}
+
+\begin{notebox}[A note on corrections]
+The findings log is append-only, so a few early rows contain numbers that were later corrected (for example, one row
+compared runs with ``a48'' using the full-Dev numbers of its replicate a52). This book uses the corrected values, and
+the appendices are regenerated directly from the result files rather than copied from the log.
+\end{notebox}

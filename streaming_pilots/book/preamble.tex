@@ -1,0 +1,80 @@
+% Shared preamble for the project book (pdflatex). Chapters must only use what is loaded here.
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{microtype}
+\DisableLigatures[-]{family=tt*}   % keep -- in flags as two hyphens
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,longtable,tabularx,array,multirow}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage[most]{tcolorbox}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{newunicodechar}
+\usepackage[hidelinks]{hyperref}
+\usepackage{bookmark}
+
+% Safety net for Unicode that may slip into text (pdflatex cannot print these natively).
+\newunicodechar{λ}{\ensuremath{\lambda}}
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{←}{\ensuremath{\leftarrow}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+\newunicodechar{≈}{\ensuremath{\approx}}
+\newunicodechar{±}{\ensuremath{\pm}}
+\newunicodechar{×}{\ensuremath{\times}}
+\newunicodechar{μ}{\ensuremath{\mu}}
+\newunicodechar{Δ}{\ensuremath{\Delta}}
+\newunicodechar{−}{\ensuremath{-}}
+\newunicodechar{…}{\ldots}
+\newunicodechar{–}{--}
+\newunicodechar{—}{---}
+\newunicodechar{’}{'}
+\newunicodechar{‘}{`}
+\newunicodechar{“}{``}
+\newunicodechar{”}{''}
+\newunicodechar{✓}{\ensuremath{\checkmark}}
+
+\definecolor{accent}{HTML}{1F5A96}
+\definecolor{good}{HTML}{1E7B3C}
+\definecolor{bad}{HTML}{A2261C}
+\definecolor{note}{HTML}{8A6100}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[LE,RO]{\thepage}
+\fancyhead[RE]{\small\leftmark}
+\fancyhead[LO]{\small\rightmark}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\titleformat{\chapter}[display]{\normalfont\huge\bfseries\color{accent}\raggedright}{\chaptertitlename\ \thechapter}{16pt}{\Huge}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+
+\lstset{basicstyle=\ttfamily\small,breaklines=true,columns=fullflexible,frame=single,
+        framerule=0.3pt,rulecolor=\color{gray!50},backgroundcolor=\color{gray!5},
+        keepspaces=true,showstringspaces=false}
+
+% ---- Boxes used throughout the book ----
+\newtcolorbox{keybox}[1][Key takeaways]{colback=accent!5,colframe=accent,fonttitle=\bfseries,title={#1},breakable}
+\newtcolorbox{lessonbox}[1][Lesson]{colback=good!5,colframe=good,fonttitle=\bfseries,title={#1},breakable}
+\newtcolorbox{pitfallbox}[1][Pitfall]{colback=bad!5,colframe=bad,fonttitle=\bfseries,title={#1},breakable}
+\newtcolorbox{notebox}[1][Note]{colback=note!5,colframe=note,fonttitle=\bfseries,title={#1},breakable}
+
+% ---- Macros ----
+\DeclareRobustCommand{\code}[1]{\texttt{\detokenize{#1}}}   % file names, flags, identifiers (no braces inside)
+\newcommand{\WER}{WER}
+\newcommand{\CER}{CER}
+\newcommand{\TTFT}{TTFT}
+\newcommand{\fulldev}{full Dev}
+\newcommand{\devk}{Dev-1000}
+\newcommand{\ms}[1]{#1\,ms}
+\newcommand{\secs}[1]{#1\,s}
+\newcommand{\pct}[1]{#1\%}
